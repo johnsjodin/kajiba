@@ -685,6 +685,55 @@
   <dt data-for="gen-hr-prompt gen-hr-negative">Prompt, Negative</dt>
   <dd>Under More: a prompt and a negative for the second pass only. They are sent as they are written: styles, LoRA tags and wildcards are not read in them (the LoRA rows are the first pass's, and work in both). Empty takes the first pass's.</dd>
 
+  <dt data-for="gen-ad-on">Detailer</dt>
+  <dd>Makes the faces, hands or anything you name in each picture again at a larger size, as Forge's ADetailer, before the picture is saved. For each pass that is On, SAM 3 finds what the Words name; each part found is cut out with Padding round it, made again at about as many pixels as Create's Width × Height (with the workflow, model, LoRAs and seed of the picture), and put back cut by its mask, so that only the part changes. The passes run one after another, each on the picture the one before left. The progress line says which pass and part is being made, and the picture shows each part as it is put back; the picture comes in the row and is saved once all the passes are done, with ADetailer's own keys in its infotext. While it is ticked, the group's heading ends with the first word of each pass that is On; while it is not, the boxes under it are greyed out. The settings are the same for every workflow. Escape or Cancel while it works saves the picture as it was after the last pass done whole, or as it came. It needs a SAM 3 model in ComfyUI's <code>checkpoints</code> folder.
+    <p class="example"><b>Example:</b> tick Detailer and Generate with the prompt <i>two women at a cafe</i>. The progress line says <i>Detailer pass 1 of 1: face 1 of 2</i>, then <i>face 2 of 2</i>, and the faces come back sharper.</p></dd>
+
+  <dt data-for="gen-ad-add gen-ad-remove gen-ad-pass-on">Add pass, Remove pass, On</dt>
+  <dd>The passes are buttons named by their number and first word, as <i>1 · face</i> and <i>2 · hand</i>; clicking one shows its settings in the boxes below. Add pass makes a new one, up to 4, and puts the cursor in its Words; Remove pass takes away the one shown (the last can not be removed). On runs the pass shown; a pass that is not On is kept, but skipped. Bloom starts with a pass for faces, On, and one for hands, not On.</dd>
+
+  <dt data-for="gen-ad-model">Find with</dt>
+  <dd>The SAM 3 model that finds what the Words name: those in ComfyUI's <code>checkpoints</code> folder whose name starts with sam and a number (such as <i>sam3.1_multiplex_fp16</i>). They are not in Create's Model list.</dd>
+
+  <dt data-for="gen-ad-words">Words</dt>
+  <dd>What to find, in words, between commas: <i>face</i>, <i>hand</i>, <i>eyes</i>, <i>the sword</i>. Up to 20 of each are taken, and each part found is made again; a word can say how many at most, as <i>face:2</i>.</dd>
+
+  <dt data-for="gen-ad-confidence">Confidence</dt>
+  <dd>How sure SAM 3 must be of a part, 0 to 1. Lower finds more, and more wrongly. ADetailer starts at 0.3, and so does Bloom.</dd>
+
+  <dt data-for="gen-ad-prompt">Prompt</dt>
+  <dd>The prompt each part is made again with, sent as it is written. Empty takes the picture's own prompt, as it was made (its styles and wildcards in it).</dd>
+
+  <dt data-for="gen-ad-denoise">Denoise</dt>
+  <dd>How much of each part is made again, 0 to 1: near 0 keeps it, 1 makes it anew. ADetailer's denoising strength; it starts at 0.4.</dd>
+
+  <dt data-for="gen-ad-padding">Padding</dt>
+  <dd>How many pixels of the picture round each part are made with it, 0 to 1024, so that the part fits in with what is round it. Only the part's mask is put back. ADetailer's inpaint padding; it starts at 32.</dd>
+
+  <dt data-for="gen-ad-negative">Negative</dt>
+  <dd>Under More: the negative each part is made with, sent as it is written. Empty takes Create's Negative box (without its styles).</dd>
+
+  <dt data-for="gen-ad-blur">Mask blur</dt>
+  <dd>Under More: how soft the edge of each part's mask is, in pixels, 0 to 200. The soft edge is where the made part fades into the picture. It starts at 4.</dd>
+
+  <dt data-for="gen-ad-grow">Grow</dt>
+  <dd>Under More: makes each mask larger by this many pixels, or smaller with a minus, -128 to 128. ADetailer's dilate erode; it starts at 4. A mask made smaller than nothing is skipped.</dd>
+
+  <dt data-for="gen-ad-top">Keep top</dt>
+  <dd>Under More: only the largest parts found, this many, 0 to 20; the largest is the one with the most pixels in its mask. 0 makes all of them again.</dd>
+
+  <dt data-for="gen-ad-order">Order</dt>
+  <dd>Under More: the order the parts are made in. As found is SAM 3's order, the surest first for each word; Left to right and Largest first sort them. It matters where parts take each other's place: the later one is put back over the one before.</dd>
+
+  <dt data-for="gen-ad-size">Make at</dt>
+  <dd>Under More: each part is made at about this many pixels square, 64 to 2048, in the part's shape, then made the part's size again and put back: 1024 makes a part at about 1024 × 1024's worth of pixels. Empty takes as many pixels as Create's Width × Height. A part larger than that is made at its own size.</dd>
+
+  <dt data-for="gen-ad-steps gen-ad-cfg">Steps, CFG</dt>
+  <dd>Under More: the steps and the CFG each part is made with, Steps 1 to 1000 and CFG 0 to 100. Empty takes Create's. CFG shows for workflows that have it.</dd>
+
+  <dt data-for="gen-ad-sampler gen-ad-checkpoint">Sampler, Model</dt>
+  <dd>Under More: the sampler and the model each part is made with. Same takes Create's. The model must be one Create's workflow can run.</dd>
+
   <dt data-for="gen-style-add gen-style-more">Style, +N</dt>
   <dd>Opens the Styles menu beside the prompt. A style is text that goes into the prompt and the negative when they are sent, as in Forge: <code>{prompt}</code> in a style is where your prompt goes, and a style without it comes after your prompt, with a comma. Tick as many as you like; the ones ticked show as names after <span class="ui">Style</span>, on one line and in the order ticked, and the × on one takes it away. Those with no room are counted at the end, as +2 for two: pointing at it names them, and clicking it opens the menu. <span class="ui">Style</span> itself never moves. The prompt box itself does not change. Pointing at a style shows its text at the bottom of the menu. Bloom has its own list of styles, copied from Forge's <code>styles.csv</code> the first time Bloom started; it lies in Kajiba's settings folder, in <code>bloom\styles.csv</code>.
     <p class="example"><b>Example:</b> the style <i>IL quality</i> is <i>masterpiece, best quality, {prompt}</i>: with the prompt <i>a fox</i>, ComfyUI gets <i>masterpiece, best quality, a fox</i>.</p></dd>

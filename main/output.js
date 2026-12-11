@@ -40,7 +40,7 @@ const weight = (w) => String(Math.round(Number(w) * 10000) / 10000);
 const quote = (s) => (/[,:\n]/.test(String(s)) ? JSON.stringify(String(s)) : String(s));
 
 // The Detailer's passes as a job record keeps them: only these fields, as text and numbers (a page sends them; main/runner.js keep).
-const PASS_TEXT = ['model', 'words', 'prompt', 'negative', 'sampler'];
+const PASS_TEXT = ['model', 'words', 'prompt', 'negative', 'sampler', 'checkpoint'];
 const PASS_NUMBER = ['confidence', 'top', 'grow', 'blur', 'denoise', 'padding', 'steps', 'cfg'];
 function detailPasses(passes) {
   return passes.slice(0, 20).filter((p) => p && typeof p === 'object').map((p) => {
@@ -79,6 +79,7 @@ function detailSettings(passes) {
     add('inpaint padding', p.padding);
     if (p.steps !== undefined) { add('use separate steps', 'True'); add('steps', p.steps); }
     if (p.cfg !== undefined) { add('use separate CFG scale', 'True'); add('CFG scale', p.cfg); }
+    if (p.checkpoint) { add('use separate checkpoint', 'True'); add('checkpoint', stem(p.checkpoint)); }
     if (p.sampler) { add('use separate sampler', 'True'); add('sampler', SAMPLERS[p.sampler] || p.sampler); }
   });
   return rows;

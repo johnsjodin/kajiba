@@ -459,6 +459,8 @@
       if (taken.missing.length) note = ' Not on this computer, left in the prompt: ' + taken.missing.join(', ') + '.';
     }
     stored.byWorkflow[target] = { values, loras, styles: got.styles || base.styles };
+    // The Detailer's passes (ADetailer's keys): its settings are the same for every workflow (src/detailer.js).
+    if (got.detailer && window.BloomDetailer) window.BloomDetailer.take(got.detailer);
     pngBox.close();
     choose(target);
     say('Took the settings of ' + png.name + '.' + note, !!note);
@@ -1315,7 +1317,21 @@
       return renderGo();
     }
     waiting = false;
-    const mine = (job = { id: null, runs: request.count, started: Date.now(), seen: null });
+    // The Detailer (src/detailer.js): its passes as they are now, and the parts made with Create's settings as Refine's (no Hires fix).
+    // Each picture is held until it has been through them (main/runner.js keep).
+    const Detailer = window.BloomDetailer;
+    if (Detailer) Detailer.unmark();
+    const detail = Detailer ? Detailer.prepare() : null;
+    if (detail && detail.error) {
+      renderGo();
+      Detailer.mark(detail.field, detail.pass);
+      return say(detail.error, true);
+    }
+    if (detail) request.hold = true;
+    const mine = (job = {
+      id: null, runs: request.count, started: Date.now(), seen: null,
+      detail: detail && detail.passes, base: detail && Form.request(readForm(), current, { hires: false }).request, held: [], detailing: false, ended: null,
+    });
     $('gen-progress').textContent = 'Starting';
     renderGo();
     try {
@@ -1334,12 +1350,50 @@
     if (!job || job.cancelling) return;
     job.cancelling = true;
     renderGo();
-    if (job.id !== null) await comfy.cancel(job.id);
+    if (window.BloomDetailer) window.BloomDetailer.cancel();
+    if (job.id !== null && !job.ended) await comfy.cancel(job.id);
+  }
+
+  // The pictures held for the Detailer, one at a time, each shown and in the row once it is saved. After Cancel the rest are saved as
+  // they came.
+  async function pump(mine) {
+    if (mine.detailing) return;
+    mine.detailing = true;
+    const D = window.BloomDetailer;
+    const hooks = {
+      say: (text) => { if (!mine.cancelling) $('gen-progress').textContent = text; },
+      show: showPicture,
+      progress: (e) => {
+        if (e.max > 0) $('gen-progress-bar').style.setProperty('--done', (e.value / e.max) * 100 + '%');
+        mine.seen = Form.heardStep(mine.seen, e, Date.now());
+      },
+    };
+    while (mine.held.length) {
+      const r = mine.held.shift();
+      let out;
+      try {
+        out = mine.cancelling ? await D.keepAsMade(r) : await D.run(r, mine.detail, mine.base, hooks);
+      } catch (err) {
+        say(String(err && err.message), true);
+        continue;
+      }
+      if (out.error) say('Detailer: ' + out.error + '. The picture is saved as far as the Detailer came', true);
+      addResult({ file: out.file, seed: r.seed, prompt: r.prompt, picture: out.picture, width: r.width, height: r.height });
+    }
+    mine.detailing = false;
+    if (mine.ended && job === mine) finish(mine.ended);
+  }
+
+  // Create's job is over: its run, and the Detailer's work on what it made.
+  function finish(type) {
+    job = null;
+    if (type === 'cancelled' && shown) showPicture(shown.picture);
+    renderGo();
   }
 
   comfy.onJob((e) => {
     // Edit's Refine and Inpaint (src/refine.js) hear their own jobs.
-    if (e.kind === 'refine' || e.kind === 'inpaint' || e.kind === 'layer' || e.kind === 'mask' || e.kind === 'detect') return; // Edit's, and the Detailer's
+    if (e.kind === 'refine' || e.kind === 'inpaint' || e.kind === 'layer' || e.kind === 'mask' || e.kind === 'detect' || e.kind === 'detailer') return; // Edit's, and the Detailer's
 
     if (!job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
     const text = Form.progress(e, job.runs);
@@ -1351,13 +1405,22 @@
     }
     if (e.type === 'preview') showPicture(e.picture);
     // The picture's own size, which the main process reads from it: a workflow without Width has none in the form.
-    if (e.type === 'result') addResult({ file: e.file, seed: e.seed, prompt: e.prompt, picture: e.picture, width: e.width, height: e.height });
+    // A picture held for the Detailer is shown and saved once the Detailer has made its parts again (pump).
+    if (e.type === 'result' && e.held !== undefined) {
+      job.held.push(e);
+      pump(job);
+    } else if (e.type === 'result') {
+      addResult({ file: e.file, seed: e.seed, prompt: e.prompt, picture: e.picture, width: e.width, height: e.height });
+    }
     if (e.type === 'done' || e.type === 'cancelled' || e.type === 'error') {
       lastDone = Math.max(lastDone, e.id);
-      job = null;
       if (e.type === 'error') say(e.message, true);
-      if (e.type === 'cancelled' && shown) showPicture(shown.picture);
-      renderGo();
+      if (job.held.length || job.detailing) {
+        job.ended = e.type;
+        renderGo();
+      } else {
+        finish(e.type);
+      }
     }
   });
 
@@ -1473,6 +1536,8 @@
     // stops on one ComfyUI has not got, and says which.
     blockedWith: (name) => Form.blocked({ workflow: workflows.some((w) => w.name === name), missing: 0, engine: engine && engine.state }),
     ready,
+    // What ComfyUI offers for Create's workflow (its last answer), or null before it is ready (the Detailer's lists).
+    lists: () => lists,
     workflow: () => current,
     workflows: () => workflows,
     // What ComfyUI offers for every workflow, { <name>: lists or null }, after Create's own asking: with fresh, ComfyUI is asked once

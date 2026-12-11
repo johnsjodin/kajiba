@@ -66,6 +66,12 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `Derive.background`, händelsesorten `mask`, som bara den hör). Masken visas som en visad ändring av sorten `cutout` (`SHOWN`,
   `Matte.cutByGrey`, som tar maskens ändar som hela), med Background-gruppens Apply, Reset och Compare; har bilden eller det aktiva
   lagret ändrats under tiden visas inget.
+  **Detailer** (Creates grupp under Hires fix, etapp 4c, Forges ADetailer): `src/detail-form.js` (rena regler: passen, orden som
+  SAM 3 tar dem, vilka delar, Grow, posten till infotexten) och `src/detailer.js` (gruppen och arbetet). Med Detailer ikryssad ber
+  Create om `hold`: bilden sparas inte utan hålls i huvudprocessen, och sidan lämnar sedan den färdiga (`comfy.keep`), som sparas med
+  ADetailers nycklar. För varje pass hittar SAM 3 delarna (`kind: 'detect'`), och varje del görs om som Inpaints maskerade del
+  (`kind: 'detailer'`, sparas inte) och läggs tillbaka skuren av den mjuka masken. Cancel sparar bilden efter senaste hela pass, eller
+  som den kom; en hållen bild släpps bara osparad när sidan går (`cancelAll`). `tests/generate.e2e.test.js`.
   **Image > Upscale** (etapp 3c, Forges Extras): `src/upscale.js` skickar varje lager med något på genom ComfyUI:s
   uppskalningsmodell (`kind: 'upscale'`, grafen `Derive.upscale`) till Image-menyns storlek, ett lager i taget, och
   `ImageEditor.upscale.apply` gör bilden om som ett ångra-steg; varken lagren eller rutorna sparas i output (jobbets `layer`,
@@ -86,7 +92,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
   `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js`,
-  `refine-form.js`, `refine.js`, `upscale.js`, `bg-model.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `detail-form.js`, `detailer.js`, `refine-form.js`, `refine.js`, `upscale.js`, `bg-model.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop

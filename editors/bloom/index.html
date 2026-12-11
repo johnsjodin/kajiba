@@ -287,6 +287,57 @@
         </details>
       </div>
     </details>
+    <details class="fold" id="gen-detail">
+      <summary class="ic-text ic-magnifying-glass-plus" title="Detailer: find faces, hands or anything you name in each picture made and make each again at a larger size, as Forge's ADetailer. The passes run one after another">Detailer <span id="gen-ad-out" class="gen-hr-out" aria-live="polite" title="What the Detailer finds, while it is ticked"></span></summary>
+      <div class="group-body">
+        <div class="row">
+          <label class="check" title="Run the Detailer on each picture made, before it is saved"><input id="gen-ad-on" type="checkbox"> Detailer</label>
+        </div>
+        <div class="row gen-ad-head">
+          <div id="gen-ad-passes" class="gen-ad-passes" role="group" aria-label="Passes" title="The passes, run one after another. Click one to show its settings"></div>
+          <button id="gen-ad-add" class="ic-only ic-plus" title="Add a pass, up to 4">Add pass</button>
+          <button id="gen-ad-remove" class="ic-only ic-trash" title="Remove the pass shown">Remove pass</button>
+          <label class="check" title="Run the pass shown. Off: it is kept but skipped"><input id="gen-ad-pass-on" type="checkbox"> On</label>
+        </div>
+        <div class="row">
+          <label title="The model that finds the parts: SAM 3 in ComfyUI's checkpoints folder, which finds what the Words name">Find with <select id="gen-ad-model" title="The SAM 3 model that finds what the Words name, from ComfyUI's checkpoints folder"></select></label>
+        </div>
+        <div class="row stack">
+          <label class="gen-ad-words" title="What to find, in words, between commas: face, hand, eyes, the sword. A word can say how many to take at most: face:2">Words <input id="gen-ad-words" type="text" autocomplete="off" spellcheck="false" title="What to find, in words, between commas, such as face or hand"></label>
+          <label title="How sure the model must be, 0 to 1. Lower finds more, and more wrongly">Confidence <input id="gen-ad-confidence" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.3" title="How sure the model must be, 0 to 1. Lower finds more, and more wrongly"></label>
+        </div>
+        <label class="gen-hr-text" title="The prompt each part is made again with. Empty takes the picture's own prompt">Prompt <textarea id="gen-ad-prompt" rows="2" spellcheck="false" placeholder="Empty: the picture's prompt" title="The prompt each part is made again with. Empty takes the picture's own prompt"></textarea></label>
+        <div class="row stack">
+          <label title="How much of each part is made again: 0 keeps it, 1 makes it anew (ADetailer's denoising strength)">Denoise <input id="gen-ad-denoise" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.4" title="How much of each part is made again, 0 to 1"></label>
+          <label title="Pixels of the picture round each part that are made with it, so that it fits in (ADetailer's inpaint padding)">Padding <input id="gen-ad-padding" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1024" step="8" value="32" title="Pixels round each part that are made with it, 0 to 1024"></label>
+        </div>
+        <details class="sub" id="gen-detail-more">
+          <summary title="The pass's negative, its masks, which parts, and its own size, steps, CFG, sampler and model">More</summary>
+          <div class="group-body">
+            <label class="gen-hr-text" title="The negative each part is made with. Empty takes Create's negative">Negative <textarea id="gen-ad-negative" rows="1" spellcheck="false" placeholder="Empty: Create's negative" title="The negative each part is made with. Empty takes Create's negative"></textarea></label>
+            <div class="row stack">
+              <label title="How soft the edge of each part's mask is, in pixels, 0 to 200">Mask blur <input id="gen-ad-blur" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="200" step="1" value="4" title="How soft the edge of each part's mask is, in pixels, 0 to 200"></label>
+              <label title="Grow each mask by this many pixels, or shrink it with a minus, -128 to 128 (ADetailer's dilate erode)">Grow <input id="gen-ad-grow" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-128" max="128" step="4" value="4" title="Grow each mask by this many pixels, or shrink it with a minus, -128 to 128"></label>
+              <label title="Only the largest parts, this many. 0 makes all that are found">Keep top <input id="gen-ad-top" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="20" step="1" value="0" title="Only the largest parts, 0 to 20. 0 makes all"></label>
+            </div>
+            <div class="row">
+              <label title="The order the parts are made in. As found is the model's order, the surest first for each word">Order <select id="gen-ad-order" title="The order the parts are made in"><option value="found">As found</option><option value="left">Left to right</option><option value="largest">Largest first</option></select></label>
+            </div>
+            <div class="row stack">
+              <label title="Each part is made at about this many pixels square, in the part's shape, then put back. Empty: as many pixels as Create's size, never smaller than the part">Make at <input id="gen-ad-size" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="2048" step="64" value="" title="Each part is made at about this size square, 64 to 2048. Empty: Create's size"></label>
+              <label title="Steps for each part. Empty takes Create's">Steps <input id="gen-ad-steps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="" title="Steps for each part, 1 to 1000. Empty takes Create's"></label>
+              <label data-key="cfg" title="CFG for each part. Empty takes Create's">CFG <input id="gen-ad-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for each part, 0 to 100. Empty takes Create's"></label>
+            </div>
+            <div class="row">
+              <label data-key="sampler" title="The sampler for each part. Same is Create's">Sampler <select id="gen-ad-sampler" title="The sampler for each part. Same is Create's"></select></label>
+            </div>
+            <div class="row">
+              <label data-key="model" title="The model each part is made again with. Same is Create's">Model <select id="gen-ad-checkpoint" title="The model each part is made again with. Same is Create's"></select></label>
+            </div>
+          </div>
+        </details>
+      </div>
+    </details>
   </aside>
 
   <section id="stage" aria-label="Image and tools">
@@ -805,6 +856,8 @@
 <script src="src/gen-form.js"></script>
 <script src="src/gen-menus.js"></script>
 <script src="src/generate.js"></script>
+<script src="src/detail-form.js"></script>
+<script src="src/detailer.js"></script>
 <script src="src/refine-form.js"></script>
 <script src="src/refine.js"></script>
 <script src="src/upscale.js"></script>

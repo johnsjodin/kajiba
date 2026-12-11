@@ -295,9 +295,19 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-ratios { gap: 0; }
 .gen-ratios button { flex: 1; padding: 0 4px; }
 /* Hires fix (mockup varv 4): the lists' names in one column as in Sampling; three boxes a row with their names above. */
-#gen-hires .row > label:not(.check):has(select) { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
-#gen-hires .row label.check { flex: none; gap: 8px; color: var(--text); white-space: nowrap; }
-#gen-hires .row label.check input { flex: none; width: auto; margin: 0; }
+#gen-hires .row > label:not(.check):has(select), #gen-detail .row > label:not(.check):has(select) { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
+#gen-hires .row label.check, #gen-detail .row label.check { flex: none; gap: 8px; color: var(--text); white-space: nowrap; }
+#gen-hires .row label.check input, #gen-detail .row label.check input { flex: none; width: auto; margin: 0; }
+/* The Detailer (etapp 4c): its passes as buttons in a row, the one shown pressed; Words takes the room Confidence leaves. */
+#gen-ad-out { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+#gen-detail > summary::after { margin-left: 0; }
+.gen-ad-head { gap: 4px; }
+.gen-ad-passes { display: flex; gap: 4px; flex: 1; min-width: 0; overflow: hidden; }
+.gen-ad-passes button { flex: 0 1 auto; min-width: 0; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gen-ad-head label.check { margin-left: 6px; }
+#gen-settings .row.stack label.gen-ad-words { flex: 2.2; min-width: 0; }
+#gen-detail details.sub { width: 100%; }
+#gen-detail details.sub > .group-body { display: flex; flex-direction: column; gap: 6px; }
 /* The size Hires fix ends at, at the end of its heading as Refine's note is: seen also when the group is closed (John, 2026-12-10,
    UX review L8). */
 #gen-hr-out { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
