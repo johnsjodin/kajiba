@@ -19,7 +19,8 @@
   async function toPng(source) {
     let bitmap;
     try {
-      bitmap = source instanceof Blob ? await createImageBitmap(source) : await new Promise((resolve, reject) => {
+      // Edit's picture comes as its canvas, drawn as it is: not made a PNG first and read again (optimizer, stage 5).
+      bitmap = source instanceof HTMLCanvasElement ? source : source instanceof Blob ? await createImageBitmap(source) : await new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => resolve(img);
         img.onerror = () => reject(new Error('not a picture'));
@@ -75,8 +76,27 @@
     await add(picked.map((f) => ({ source: new Blob([f.data], { type: Values ? Values.imageType(f.name) : '' }), name: f.name })), at);
   }
 
+  // The pictures are made again only when they, or what the workflow takes, have changed: render comes with every change in Create
+  // (Gen.onChange), and each is an <img> of a data URL of megabytes (optimizer, stage 5).
+  let drawn = null;
   function render() {
     const list = $('gen-refs-list'), most = takes();
+    const key = { refs, most, name: workflowName() };
+    if (!drawn || drawn.refs !== key.refs || drawn.most !== key.most || drawn.name !== key.name) drawPictures(list, most);
+    drawn = key;
+    const room = F.room(refs, most);
+    $('gen-ref-add').disabled = !room;
+    $('gen-ref-edit').disabled = !room || !(window.ImageEditor && window.ImageEditor.state && window.ImageEditor.state.doc);
+    $('gen-ref-add').title = room ? ADD_TITLE : most ? workflowName() + ' takes ' + most + ' references: take one out first' : F.note(workflowName(), 0, 0);
+    $('gen-ref-edit').title = $('gen-ref-edit').disabled && room ? 'There is no picture open in Edit' : room ? EDIT_TITLE : $('gen-ref-add').title;
+    // The row shows when the workflow takes them, or while some are here (so they are not out of sight); the LoRAs take the rest.
+    $('gen-refs').hidden = !most && !refs.length;
+    // The heading says how many go, or that none do; its hover text the whole sentence.
+    $('gen-refs-what').textContent = F.what(most, refs.length);
+    $('gen-refs-what').title = F.note(workflowName(), most, refs.length);
+    for (const fn of listeners) fn();
+  }
+  function drawPictures(list, most) {
     for (const el of [...list.querySelectorAll('.gen-ref-item')]) el.remove();
     refs.forEach((r, i) => {
       const goes = i < most;
@@ -112,17 +132,6 @@
       // After Add reference and From Edit, so that they stay where they were clicked (UX review of stage 5, M3).
       list.append(fig);
     });
-    const room = F.room(refs, most);
-    $('gen-ref-add').disabled = !room;
-    $('gen-ref-edit').disabled = !room || !(window.ImageEditor && window.ImageEditor.state && window.ImageEditor.state.doc);
-    $('gen-ref-add').title = room ? ADD_TITLE : most ? workflowName() + ' takes ' + most + ' references: take one out first' : F.note(workflowName(), 0, 0);
-    $('gen-ref-edit').title = $('gen-ref-edit').disabled && room ? 'There is no picture open in Edit' : room ? EDIT_TITLE : $('gen-ref-add').title;
-    // The row shows when the workflow takes them, or while some are here (so they are not out of sight); the LoRAs take the rest.
-    $('gen-refs').hidden = !most && !refs.length;
-    // The heading says how many go, or that none do; its hover text the whole sentence.
-    $('gen-refs-what').textContent = F.what(most, refs.length);
-    $('gen-refs-what').title = F.note(workflowName(), most, refs.length);
-    for (const fn of listeners) fn();
   }
   const listeners = []; // Edit's Refine (src/refine.js), whose hover text says what goes with it
 
@@ -131,7 +140,7 @@
     const c = window.ImageEditor && window.ImageEditor.refine && window.ImageEditor.refine.picture('shown');
     if (!c) return Gen.say('There is no picture open in Edit', true);
     const name = window.ImageEditor.state.name || 'The picture in Edit';
-    add([{ source: c.toDataURL('image/png'), name }]);
+    add([{ source: c, name }]);
   });
 
   // A file or a result dropped on the group is a reference (elsewhere in Create a file is read by PNG Info: generate.js).
@@ -173,8 +182,6 @@
     },
     count: () => refs.length,
     toPng, // ControlNet's picture is read the same way (src/control.js)
-    add: (url, name) => add([{ source: url, name }]),
-    clear() { refs = []; render(); },
     render,
     onChange(fn) { listeners.push(fn); },
   };

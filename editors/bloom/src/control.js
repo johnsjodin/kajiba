@@ -16,6 +16,7 @@
   try { settings = { ...C.DEFAULTS, ...(JSON.parse(localStorage.getItem(STORE)) || {}) }; } catch { /* the defaults */ }
   const keep = () => { try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch { /* full: kept for this time */ } };
   let picture = null; // { url (a PNG data URL), name, width, height }
+  let shown; // the picture the button shows: undefined until it is first drawn, null for none
 
   const takes = () => { const w = Gen.workflow(); return !!(w && w.control); };
   const options = () => { const l = Gen.lists(); return (l && l.control) || { models: [], types: [], modules: ['none'] }; };
@@ -41,7 +42,8 @@
   function renderPicture() {
     // The button keeps its name: an icon without a picture, the picture with its name for the screen reader.
     const pick = $('gen-cn-pick');
-    if (picture) {
+    // Made again only for another picture: this comes with every key in the tab's boxes (optimizer, stage 5).
+    if (picture && picture !== shown) {
       const img = document.createElement('img');
       img.alt = '';
       img.src = picture.url;
@@ -51,7 +53,9 @@
       pick.className = 'has-picture';
       pick.replaceChildren(img, name);
       pick.title = 'The control picture: ' + (picture.full || picture.name) + ', ' + picture.width + ' × ' + picture.height + '. Click to pick another file, or drop one here';
-    } else {
+      shown = picture;
+    } else if (!picture && shown !== null) {
+      shown = null;
       pick.className = 'ic-only ic-plus';
       pick.textContent = 'Pick picture';
       pick.title = PICK_TITLE;
@@ -89,7 +93,7 @@
   $('gen-cn-edit').addEventListener('click', () => {
     const c = window.ImageEditor && window.ImageEditor.refine && window.ImageEditor.refine.picture('shown');
     if (!c) return Gen.say('There is no picture open in Edit', true);
-    set(c.toDataURL('image/png'), window.ImageEditor.state.name || 'The picture in Edit');
+    set(c, window.ImageEditor.state.name || 'The picture in Edit');
   });
   $('gen-cn-clear').addEventListener('click', () => {
     picture = null;
