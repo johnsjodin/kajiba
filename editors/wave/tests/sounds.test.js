@@ -65,6 +65,22 @@ test('Close project: undo takes the same work back to its project and redo away 
   assert.equal(Sounds.goBack(work, null), null);
 });
 
+// Code review 2026-12-11 (first-run, 1): Close project right after Open project took the way back to what was open before it.
+test('Open project, then Close project: undo goes back into the project, and then to what was open before it, and redo comes back', () => {
+  const old = { ...Sounds.work(7, {}), song: {} }, work = Sounds.work(7);
+  Sounds.openOver(work, old, 'Bea');
+  Sounds.closeOver(work, 'Ada');
+  const ways = [];
+  const say = (to) => ways.push(to && [to.work === work ? 'work' : 'old', to.project]);
+  say(Sounds.goBack(work, null));
+  say(Sounds.goBack(work, 'Ada'));
+  say(Sounds.goForward(old, 'Bea'));
+  say(Sounds.goForward(work, 'Ada'));
+  say(Sounds.goBack(work, null));
+  say(Sounds.goBack(work, 'Ada'));
+  assert.deepEqual(ways, [['work', 'Ada'], ['old', 'Bea'], ['work', 'Ada'], ['work', null], ['work', 'Ada'], ['old', 'Bea']]);
+});
+
 test('Close project is the newest step: undo and redo go to the project before the sounds\' own steps, Open project\'s do not', () => {
   const work = Sounds.work(7);
   assert.deepEqual([Sounds.projectFirst(work, 'back'), Sounds.projectFirst(work, 'forward')], [false, false]);

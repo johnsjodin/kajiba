@@ -187,9 +187,10 @@
   // The work (with its project) that undo goes back to from this one, whose project is `project`, or null.
   // From there, redo comes back here.
   // Close project (docs/first-run.md): the same work goes on with no project, and undo goes back to it in `project`, as across Open
-  // project: only while nothing is done after it.
+  // project: only while nothing is done after it. The link it takes the place of (Open project's, while nothing was done since) goes
+  // with it as `then`, and is back once undo has crossed it (code review 2026-12-11, first-run 1).
   function closeOver(work, project) {
-    work.before = { work, project };
+    work.before = { work, project, then: untouched(work) ? work.before : null };
     work.after = null;
     work.touched = false;
   }
@@ -206,13 +207,13 @@
   function goBack(work, project) {
     const to = untouched(work) ? work.before : null;
     if (to) to.work.after = { work, project };
-    if (to && to.work === work) work.before = null;
+    if (to && to.work === work) work.before = to.then || null;
     return to;
   }
 
   function goForward(work, project) {
     const to = work.after;
-    if (to) to.work.before = { work, project };
+    if (to) to.work.before = { work, project, ...(to.work === work ? { then: work.before } : {}) };
     if (to && to.work === work) work.after = null;
     return to;
   }

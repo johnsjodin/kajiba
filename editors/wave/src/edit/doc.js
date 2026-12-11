@@ -68,8 +68,9 @@
     const shown = work.sounds.filter((s) => s.doc).flatMap((s) => s.doc.chs);
     const held = (steps) => DSP.heldBytes(steps.map((s) => s.doc.chs), shown);
     for (const way of ['after', 'before']) {
-      // A set: after Close project the work before is this one, counted once.
-      const works = [...new Set([work, work.before && work.before.work, work.after && work.after.work].filter(Boolean))];
+      // A set: after Close project the work before is this one, counted once, and what was open before Open project is its `then`.
+      const then = work.before && work.before.then;
+      const works = [...new Set([work, work.before && work.before.work, then && then.work, work.after && work.after.work].filter(Boolean))];
       const all = works.flatMap(({ sounds, brought }) => [...brought.values(), ...sounds.flatMap((s) => [s, ...History.steps(s.history)])]).filter((s) => s.doc);
       if (held(all) > UNDO_BYTES) work[way] = null;
     }
