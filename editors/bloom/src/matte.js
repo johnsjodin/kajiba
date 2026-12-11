@@ -277,6 +277,23 @@
     return dst;
   }
 
+  // One image cut by a grey mask (Background with a model: the mask a model found, white where the figure is): a pixel keeps as
+  // much of its alpha as the mask is light there. The mask's ends are taken as whole: BiRefNet says 252 to 254 for a third of a
+  // fox's picture, all inside the fox, and 1 to 3 in specks of the sky (measured 2026-12-11), so the figure would be a little
+  // see-through and the background never quite clear. Returns `out` (or a new array); when the two do not have the same length, a
+  // plain copy.
+  const GREY_SOLID = 252, GREY_CLEAR = 3;
+  function cutByGrey(src, grey, out) {
+    const dst = out || new Uint8ClampedArray(src.length);
+    dst.set(src.subarray(0, dst.length));
+    if (!grey || grey.length !== src.length) return dst;
+    for (let i = 3; i < src.length; i += 4) {
+      const g = grey[i - 3];
+      dst[i] = g >= GREY_SOLID ? src[i] : g <= GREY_CLEAR ? 0 : Math.round((src[i] * g) / 255);
+    }
+    return dst;
+  }
+
   // How many pixels are fully transparent, half transparent and opaque.
   function count(data) {
     const c = { clear: 0, soft: 0, solid: 0 };
@@ -300,7 +317,7 @@
     return width * height * perPixel;
   }
 
-  const api = { MODES, defaults, clean, distance, keep, guessKey, reachable, apply, copyAlpha, count, bytes };
+  const api = { MODES, defaults, clean, distance, keep, guessKey, reachable, apply, copyAlpha, cutByGrey, count, bytes };
   root.Matte = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

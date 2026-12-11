@@ -618,7 +618,7 @@
     // Background and Filters follow the same rule as Light and colour.
     for (const key of MATTE_SLIDERS) $('mat-' + key).disabled = !adjustable;
     for (const id of ['mat-mode', 'mat-clean', 'btn-mat-edge', 'btn-mat-brush']) $(id).disabled = !adjustable;
-    for (const id of ['btn-mat-apply', 'btn-mat-reset', 'btn-mat-compare']) $(id).disabled = state.busy || !shownIs('matte');
+    for (const id of ['btn-mat-apply', 'btn-mat-reset', 'btn-mat-compare']) $(id).disabled = state.busy || !backgroundShown();
     $('btn-mat-all').disabled = none || count < 2;
     $('btn-save-layers').disabled = none;
     for (const key of FILTER_SLIDERS) $('fx-' + key).disabled = !adjustable;
@@ -2378,6 +2378,11 @@
   let matteAuto = true;      // no colour has been chosen for this image yet: the first change takes it from the layer's border
   let matteCount = null;     // how see-through the result is: { clear, soft, solid }
   let fxSettings = Filters.defaults();
+  // Background with a model (src/bg-model.js): the mask the model found, as a picture's RGBA at the layer's size (white: the figure),
+  // while it is shown. Each mask has a number, so that a new one is worked out again (settingsKey) and Redo brings back the one dropped.
+  let cut = null;            // { n, mask, model } shown, or null
+  let cutKept = null;        // the last one, for Redo after Reset
+  let cuts = 0;
 
   const SHOWN = {
     colour: {
@@ -2426,6 +2431,21 @@
       dropped: 'The background is back',
       back: 'Removed the background again. Enter or Apply keeps it, Escape or Reset drops it',
     },
+    // Quick (one pass), so worked out here; the model's run in ComfyUI came before it.
+    cutout: {
+      label: 'Remove background with a model',
+      what: 'background removal',
+      paint: (source, out) => Matte.cutByGrey(source.data, cut && cut.mask, out.data),
+      changes: () => !!cut,
+      reset() { cut = null; },
+      take: () => ({ n: cut ? cut.n : 0 }),
+      give: (settings) => { cut = cutKept && cutKept.n === settings.n ? cutKept : null; },
+      shown: (where) => 'The background ' + (cut ? cut.model + ' found ' : '') + 'is removed on ' + where + '. Enter or Apply keeps it, Escape or Reset drops it',
+      nothing: 'The background is as it was',
+      applied: 'Removed the background with a model on ',
+      dropped: 'The background is back',
+      back: 'Removed the background again. Enter or Apply keeps it, Escape or Reset drops it',
+    },
     filter: {
       label: 'Filters',
       what: 'filters',
@@ -2444,6 +2464,8 @@
   };
 
   const shownIs = (kind) => !!adjust && adjust.kind === kind;
+  // The Background group's Apply, Reset and Compare serve both its kinds: a colour taken away, and a model's mask.
+  function backgroundShown() { return shownIs('matte') || shownIs('cutout'); }
 
   function renderShown() {
     renderAdjust();
@@ -2488,8 +2510,9 @@
     }
     $('mat-mode').value = matteSettings.mode;
     $('mat-clean').checked = matteSettings.clean;
-    setText('mat-scope', scopeLine('matte', 'Removes from'));
-    const known = !matteAuto;
+    setText('mat-scope', scopeLine(adjust ? adjust.kind : 'matte', 'Removes from'));
+    const model = shownIs('cutout') && cut;
+    const known = !matteAuto && !model;
     // The swatch: the colour over its checkerboard, or the bare checkerboard while there is none.
     $('mat-key').style.backgroundColor = known ? hexOfKey(matteSettings.key) : '';
     $('mat-key').style.backgroundImage = known ? 'none' : '';
@@ -2497,7 +2520,8 @@
     setText('mat-all-hint', state.doc && state.doc.layers.length > 1
       ? 'Cuts every other layer to the shape of ' + giver + '. Remove its background first.'
       : 'For pictures of one figure, one on each layer.');
-    let info = 'The colour to remove is taken from the border of the layer.';
+    let info = model ? 'Removes what ' + model.model + ' found to be background' + (state.sel ? ' inside the selection.' : '.')
+      : 'The colour to remove is taken from the border of the layer.';
     if (known) {
       info = 'Removes ' + hexOfKey(matteSettings.key) + (state.sel ? ' inside the selection.' : '.');
       if (shownIs('matte') && matteCount && !state.sel) {
@@ -2506,7 +2530,7 @@
       }
     }
     setText('mat-info', info);
-    $('btn-mat-compare').setAttribute('aria-pressed', String(shownIs('matte') && adjust.compare));
+    $('btn-mat-compare').setAttribute('aria-pressed', String(backgroundShown() && adjust.compare));
   }
 
   // A control of the group changed: the background is (still) being removed.
@@ -2549,12 +2573,42 @@
     matteChanged({ key: { r: parseInt(state.color.slice(1, 3), 16), g: parseInt(state.color.slice(3, 5), 16), b: parseInt(state.color.slice(5, 7), 16) } });
   });
   $('btn-mat-apply').addEventListener('click', () => {
-    if (ready() && shownIs('matte')) keepFocus($('btn-mat-apply'), $('mat-tolerance'), applyShown);
+    if (ready() && backgroundShown()) keepFocus($('btn-mat-apply'), $('mat-tolerance'), applyShown);
   });
   $('btn-mat-reset').addEventListener('click', () => {
-    if (ready() && shownIs('matte')) keepFocus($('btn-mat-reset'), $('mat-tolerance'), () => dropAdjust('matte'));
+    if (ready() && backgroundShown()) keepFocus($('btn-mat-reset'), $('mat-tolerance'), () => dropAdjust(adjust.kind));
   });
-  $('btn-mat-compare').addEventListener('click', () => toggleCompare('matte'));
+  $('btn-mat-compare').addEventListener('click', () => toggleCompare(adjust ? adjust.kind : 'matte'));
+
+  // Background with a model (src/bg-model.js): the active layer is sent to ComfyUI as it is at the last step, and the mask that comes
+  // back is shown on it, as the colour's removal is. Nothing is shown when the image or the active layer changed in between.
+  const cutout = {
+    // The active layer for the model: { id, png (a PNG data URL), since }, or null (the status line says why). Changes only shown of
+    // another kind are applied first, as for any change; a mask already shown stays, and the new one takes its place.
+    layer() {
+      if (!beginShown('cutout')) {
+        setStatus(state.doc ? 'The active layer is hidden. Show it first' : 'Open an image first', true);
+        return null;
+      }
+      const id = state.doc.active;
+      return { id, png: state.snaps.get(id).canvas.toDataURL('image/png'), since: pictureChanges };
+    },
+    // The mask (a loaded picture, any size) for the layer `from` (layer()'s answer), found by `model`: shown, and true. False when the
+    // image changed after `from`, or another layer is active (the status line says so).
+    show(picture, from, model) {
+      if (!canAdjust() || pictureChanges !== from.since || state.doc.active !== from.id) {
+        setStatus('The image changed while the model looked at it: nothing was done. Press With a model again', true);
+        return false;
+      }
+      const c = makeCanvas(state.doc.width, state.doc.height), ctx = c && c.getContext('2d');
+      if (!ctx) return false;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(picture, 0, 0, c.width, c.height);
+      cut = cutKept = { n: ++cuts, mask: ctx.getImageData(0, 0, c.width, c.height).data, model };
+      adjustChanged('cutout');
+      return true;
+    },
+  };
 
   // Every other layer gets the active layer's transparency on top of its own,
   // so that pictures of one figure get one and the same outline.
@@ -3804,6 +3858,7 @@
     state,
     refine,
     upscale,
+    cutout,
     buildLayerImages,
     buildMask,
     buildBatch,

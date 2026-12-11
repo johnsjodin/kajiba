@@ -255,4 +255,24 @@ function upscale(image) {
   return { name: 'Upscale', family: '', kind: 'layer', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
 }
 
-module.exports = { derive, hires, upscale, why, find, temp, SAMPLERS };
+// Edit's Background with a model (etapp 4a, Forge's background removal): the picture uploaded as `image` through a background removal
+// model (BiRefNet), and the mask it finds, white where the figure is, as a picture (MaskToImage). Its control is the model (bg_model).
+// Of kind 'mask', as Upscale's 'layer' a kind no workflow file has: the mask is Edit's, not saved, and its events are the
+// Background group's alone.
+function background(image) {
+  const graph = {
+    kajiba_image: { class_type: 'LoadImage', inputs: { image: temp(image) }, _meta: { title: 'The picture (Bloom)' } },
+    kajiba_bg_model: { class_type: 'LoadBackgroundRemovalModel', inputs: { bg_removal_name: '' } },
+    kajiba_bg: { class_type: 'RemoveBackground', inputs: { bg_removal_model: ['kajiba_bg_model', 0], image: ['kajiba_image', 0] } },
+    kajiba_mask: { class_type: 'MaskToImage', inputs: { mask: ['kajiba_bg', 0] } },
+    kajiba_out: { class_type: 'PreviewImage', inputs: { images: ['kajiba_mask', 0] } },
+  };
+  const controls = { bg_model: { node: 'kajiba_bg_model', input: 'bg_removal_name' } };
+  return { name: 'Background', family: '', kind: 'mask', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
+}
+
+// The kinds of Edit's own graphs (upscale, background): never in a workflow file (main/workflow.js KINDS), and their pictures are
+// parts of Edit's image, not saved in output.
+const EDIT_KINDS = ['layer', 'mask'];
+
+module.exports = { derive, hires, upscale, background, why, find, temp, SAMPLERS, EDIT_KINDS };

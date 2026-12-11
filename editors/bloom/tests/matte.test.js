@@ -169,6 +169,20 @@ test('copyAlpha: as see-through as the more see-through of the two', () => {
   assert.deepEqual(Array.from(Matte.copyAlpha(src, null)), Array.from(src));
 });
 
+test('cutByGrey: a pixel keeps as much of its alpha as the mask is light there', () => {
+  const src = Uint8ClampedArray.from([10, 20, 30, 255, 40, 50, 60, 128, 70, 80, 90, 255]);
+  const grey = Uint8ClampedArray.from([0, 0, 0, 255, 255, 255, 255, 255, 128, 128, 128, 255]);
+  const out = Matte.cutByGrey(src, grey);
+  assert.deepEqual(Array.from(out), [10, 20, 30, 0, 40, 50, 60, 128, 70, 80, 90, 128]);
+  assert.notEqual(out, src);
+  assert.deepEqual(Array.from(Matte.cutByGrey(src, grey.slice(0, 4))), Array.from(src), 'a mask of another size is not used');
+  assert.deepEqual(Array.from(Matte.cutByGrey(src, null)), Array.from(src));
+  // The mask's ends are whole: 252 and above keeps the pixel as it is, 3 and below clears it.
+  const ends = Matte.cutByGrey(Uint8ClampedArray.from([1, 1, 1, 255, 1, 1, 1, 255, 1, 1, 1, 200, 1, 1, 1, 255]),
+    Uint8ClampedArray.from([252, 0, 0, 255, 3, 0, 0, 255, 254, 0, 0, 255, 4, 0, 0, 255]));
+  assert.deepEqual([ends[3], ends[7], ends[11], ends[15]], [255, 0, 200, 4]);
+});
+
 test('count', () => {
   assert.deepEqual(Matte.count(Uint8ClampedArray.from([0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 7])), { clear: 1, soft: 1, solid: 1 });
 });

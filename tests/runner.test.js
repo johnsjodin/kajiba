@@ -338,6 +338,26 @@ test('Upscale sends the picture through the upscale model to the size, with no w
   assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no hr_upscaler called nothing\.pth/);
 });
 
+test('Background with a model sends the picture through the background removal model, and its events say mask', async (t) => {
+  const { events, runner, until, asked } = await setUp(t);
+  runner.run({ kind: 'background', images: { image: pngUrl(48, 32) }, values: { bg_model: 'birefnet.safetensors' } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.ok(events.every((e) => e.kind === 'mask'), 'the Background group\'s events, a kind no workflow file has');
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(asked())[1]);
+  assert.equal(graph.kajiba_bg_model.inputs.bg_removal_name, 'birefnet.safetensors');
+  assert.deepEqual(graph.kajiba_bg.inputs, { bg_removal_model: ['kajiba_bg_model', 0], image: ['kajiba_image', 0] });
+  assert.deepEqual(graph.kajiba_mask.inputs, { mask: ['kajiba_bg', 0] });
+  const r = events.find((e) => e.type === 'result');
+  assert.deepEqual([r.width, r.height, r.file], [48, 32, null], 'the mask in the picture\'s size, not saved in output');
+  // A model ComfyUI has not got stops it before anything runs, and so does no picture.
+  events.length = 0;
+  runner.run({ kind: 'background', images: { image: pngUrl(48, 32) }, values: { bg_model: 'nothing.safetensors' } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no bg_model called nothing\.safetensors/);
+  assert.throws(() => runner.run({ kind: 'background', values: { bg_model: 'birefnet.safetensors' } }), /The picture must be a PNG/);
+});
+
 test('Generate with Hires fix sends a second pass whose upscale model ComfyUI has, and refuses one it has not got before anything is sent', async (t) => {
   const { events, runner, until, asked } = await setUp(t);
   const values = { prompt: 'a fox', seed: 3, steps: 2, hr_upscaler: '4x_NMKD-Superscale-SP_178000_G.pth', hr_width: 64, hr_height: 48, hr_denoise: 0.4, hr_steps: 3 };

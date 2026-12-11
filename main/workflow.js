@@ -26,7 +26,9 @@ const HIRES_KEYS = {
   hr_upscaler: 'choice', hr_width: 'int', hr_height: 'int', hr_denoise: 'number', hr_steps: 'int', hr_cfg: 'number',
   hr_sampler: 'choice', hr_scheduler: 'choice', hr_prompt: 'text', hr_negative: 'text',
 };
-const kindOf = (key) => KEYS[key] || HIRES_KEYS[key];
+// Edit's own graphs (main/derive.js background), never in a workflow file: the background removal model.
+const EDIT_KEYS = { bg_model: 'choice' };
+const kindOf = (key) => KEYS[key] || HIRES_KEYS[key] || EDIT_KEYS[key];
 const MAX_SEED = 2 ** 53 - 1; // what a JSON number holds whole; ComfyUI takes up to 2^64 - 1
 const MAX_SIDE = 8192;
 const MAX_BATCH = 16;

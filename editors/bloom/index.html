@@ -525,6 +525,10 @@
           <button id="btn-mat-edge" title="Remove the colour that the border of the layer mostly has">From the border</button>
           <button id="btn-mat-brush" title="Remove the brush colour (pick it from the image with the pipette first)">Brush colour</button>
         </div>
+        <div class="row mat-model-row">
+          <button id="btn-mat-model" title="Let a background removal model in ComfyUI find the figure, and remove the rest, for a background of any colours">With a model</button>
+          <label title="The background removal model, from ComfyUI's background_removal folder">Model <select id="mat-model" title="The background removal model, from ComfyUI's background_removal folder"></select></label>
+        </div>
         <label class="wide slide" title="Border inwards removes the colour only where it is joined to the edge of the picture. Everywhere also removes it inside the figure.">Remove it
           <select id="mat-mode">
             <option value="edges" selected>Border inwards</option>
@@ -804,5 +808,6 @@
 <script src="src/refine-form.js"></script>
 <script src="src/refine.js"></script>
 <script src="src/upscale.js"></script>
+<script src="src/bg-model.js"></script>
 </body>
 </html>

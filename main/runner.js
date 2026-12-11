@@ -275,6 +275,11 @@ function create(options) {
       const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
       return { workflow: Derive.upscale(image.name), uploads: [image] };
     }
+    // Edit's Background with a model: the picture's mask from a background removal model (main/derive.js background).
+    if (kind === 'background') {
+      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      return { workflow: Derive.background(image.name), uploads: [image] };
+    }
     const workflow = options.workflow(String(request && request.workflow));
     if (kind === 'generate') return { workflow: request.hires ? Derive.hires(workflow, hiresOf(request.hires)) : workflow, uploads: [] };
     if (kind !== 'refine' && kind !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
@@ -299,7 +304,7 @@ function create(options) {
     // The soft edge, for the infotext only (Forge's Mask blur): the page has made the mask with it.
     if (values.mask_blur !== undefined && !(Number.isInteger(values.mask_blur) && values.mask_blur >= 0 && values.mask_blur <= 200)) throw new Error('Mask blur must be a whole number from 0 to 200');
     const job = {
-      id, owner, workflow, uploads, values: { ...values, batch }, layer: workflow.kind === 'layer' || request.layer === true, loras: Array.isArray(request.loras) ? request.loras : [],
+      id, owner, workflow, uploads, values: { ...values, batch }, layer: Derive.EDIT_KINDS.includes(workflow.kind) || request.layer === true, loras: Array.isArray(request.loras) ? request.loras : [],
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
     };
@@ -367,7 +372,9 @@ function create(options) {
     const modelFamilies = got.model ? Library.modelFamilies((await comfyFolders()).models, got.model) : {};
     // Hires fix's upscalers (main/derive.js hires): LatentUpscale's methods and the models in ComfyUI's upscale_models.
     const hires = { latent: Workflow.optionsOf(info, 'LatentUpscale', 'upscale_method'), models: Workflow.optionsOf(info, 'UpscaleModelLoader', 'model_name') };
-    return { ...got, modelFamilies, hires, missingNodes: missingNodes(info, workflow) };
+    // Background with a model (main/derive.js background): the models in ComfyUI's background_removal.
+    const background = Workflow.optionsOf(info, 'LoadBackgroundRemovalModel', 'bg_removal_name');
+    return { ...got, modelFamilies, hires, background, missingNodes: missingNodes(info, workflow) };
   }
 
   return { run, cancel, cancelAll, forget, close, loras, loraPicture, info: objectInfo, lists, saved };

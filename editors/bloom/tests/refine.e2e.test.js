@@ -359,6 +359,59 @@ test('a change to the image while Upscale runs: nothing is done, and the change 
   assert.deepEqual(errors, []);
 });
 
+// Etapp 4a: Forge's background removal. The stand-in's mask is white on the left half (the figure) and black on the right.
+test('Background with a model shows the model\'s mask on the active layer; Apply keeps it as one step, and a change meanwhile drops it', { skip }, async (t) => {
+  const { page, errors, asked } = await open(t, '--step 200');
+  const active = () => page.evaluate(() => window.ImageEditor.state.doc.layers.find((l) => l.id === window.ImageEditor.state.doc.active).name);
+  const name = await active();
+  // After two frames: a shown change is drawn on the next one.
+  const alpha = async (x) => {
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    return (await pixel(page, name, x, 48))[3];
+  };
+  await page.click('#grp-background summary');
+  await page.waitForFunction(() => document.getElementById('mat-model').options.length === 1 && !document.getElementById('btn-mat-model').disabled);
+  assert.equal(await page.inputValue('#mat-model'), 'birefnet.safetensors');
+  assert.match(await page.getAttribute('#btn-mat-model', 'title'), /\. Model: birefnet$/);
+  assert.equal(await page.isDisabled('#btn-mat-apply'), true);
+
+  await page.click('#btn-mat-model');
+  await page.waitForFunction(() => document.getElementById('btn-mat-model').textContent === 'Cancel');
+  await page.waitForFunction(() => /^Finding the background with birefnet, step \d+ of \d+$/.test(document.getElementById('status').textContent));
+  await page.waitForFunction(() => document.getElementById('btn-mat-model').textContent === 'With a model', null, { timeout: 15000 });
+  assert.equal(await text(page, 'status'), 'The background birefnet found is removed on ' + name + '. Enter or Apply keeps it, Escape or Reset drops it');
+  assert.ok(asked().some((l) => /"class_type":"RemoveBackground"/.test(l)), 'the graph had RemoveBackground');
+  assert.deepEqual([await alpha(10), await alpha(120)], [255, 0], 'the figure kept, the background see-through');
+  assert.equal(await text(page, 'mat-info'), 'Removes what birefnet found to be background.');
+  // Compare shows the layer as it was; Reset puts it back; Redo brings the mask back; Apply keeps it as one undo step.
+  await page.click('#btn-mat-compare');
+  assert.equal(await alpha(120), 255);
+  await page.click('#btn-mat-compare');
+  await page.click('#btn-mat-reset');
+  assert.equal(await alpha(120), 255);
+  await page.evaluate(() => window.ImageEditor.redo());
+  assert.equal(await alpha(120), 0, 'Redo brought the mask back');
+  await page.click('#btn-mat-apply');
+  assert.match(await text(page, 'status'), /^Removed the background with a model on /);
+  assert.equal(await alpha(120), 0);
+  await page.evaluate(() => window.ImageEditor.undo());
+  assert.equal(await alpha(120), 255, 'one undo step');
+
+  // A change to the image while the model works: nothing is shown, and the line says so. Escape stops a run.
+  await page.click('#btn-mat-model');
+  await page.waitForFunction(() => document.getElementById('btn-mat-model').textContent === 'Cancel');
+  await page.click('#btn-layer-add');
+  await page.waitForFunction(() => document.getElementById('btn-mat-model').textContent === 'With a model', null, { timeout: 15000 });
+  assert.match(await text(page, 'status'), /The image changed while the model looked at it: nothing was done. Press With a model again$/);
+  assert.equal(await alpha(120), 255);
+  await page.click('#btn-mat-model');
+  await page.waitForFunction(() => document.getElementById('btn-mat-model').textContent === 'Cancel');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('btn-mat-model').textContent === 'With a model', null, { timeout: 15000 });
+  assert.equal(await text(page, 'status'), 'Background with a model cancelled: the layer is as it was');
+  assert.deepEqual(errors, []);
+});
+
 // Etapp 3d: Forge's SD upscale. Create at 128 × 128, so that a 256 × 192 picture is 3 × 2 tiles with 64 over (R.tiles).
 test('Refine in tiles refines the upscaled picture tile by tile with one seed, as a new layer in the same undo step', { skip }, async (t) => {
   const { page, errors, asked, projects } = await open(t);

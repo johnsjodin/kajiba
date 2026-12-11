@@ -46,12 +46,16 @@ const INFO = {
   LatentUpscale: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'bislerp']), crop: combo(['disabled', 'center']) } } },
   ImageScale: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'lanczos']), crop: combo(['disabled', 'center']) } } },
   UpscaleModelLoader: { input: { required: { model_name: combo(['4x_NMKD-Superscale-SP_178000_G.pth', 'OmniSR_X2_DIV2K.safetensors']) } } },
+  // Background with a model (main/derive.js background): its models, and the mask as a picture.
+  LoadBackgroundRemovalModel: { input: { required: { bg_removal_name: combo(['birefnet.safetensors']) } } },
+  RemoveBackground: { input: { required: {} } }, MaskToImage: { input: { required: {} } },
   // A node from a pack, as ComfyUI says it (python_module: the folder it was loaded from), which writes a file of its own.
   'Text Save': { input: { required: {} }, output_node: true, python_module: 'custom_nodes.was-node-suite-comfyui' },
 };
 
-// A PNG in one colour, so that each picture is a real one: 2 × 2, or the size the graph's latent has, as ComfyUI's are.
-function picture(colour, width = 2, height = 2) {
+// A PNG in one colour, so that each picture is a real one: 2 × 2, or the size the graph's latent has, as ComfyUI's are. With
+// half, the left half white and the right half black: a mask as RemoveBackground's, through MaskToImage.
+function picture(colour, width = 2, height = 2, half = false) {
   const chunk = (type, data) => {
     const head = Buffer.alloc(8);
     head.writeUInt32BE(data.length, 0);
@@ -64,7 +68,7 @@ function picture(colour, width = 2, height = 2) {
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8; ihdr[9] = 2;
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => colour).flat())]);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, (_, x) => (half ? (x < width / 2 ? [255, 255, 255] : [0, 0, 0]) : colour)).flat())]);
   const rows = Buffer.concat(Array.from({ length: height }, () => row));
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
@@ -85,6 +89,7 @@ const sendBytes = (client, bytes) => { const s = sockets.get(client); if (s) s.w
 
 const prompts = [];
 const sizes = new Map(); // a picture's name: its [width, height]
+const masks = new Set(); // the pictures that are masks (RemoveBackground's)
 const uploads = new Map(); // an uploaded picture, as a LoadImage names it ("name [temp]"): its [width, height]
 let running = null, interrupted = false, number = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -126,6 +131,7 @@ async function runAll() {
         const [w, h] = hr || (scale && [scale.inputs.width, scale.inputs.height])
           || (loaded ? uploads.get(loaded.inputs.image) || [0, 0] : [latent && Number(latent.inputs.width), latent && Number(latent.inputs.height)]);
         for (const image of images) sizes.set(image.filename, w > 0 && h > 0 ? [w, h] : [2, 2]);
+        if (Object.values(p.graph).some((n) => n.class_type === 'RemoveBackground')) for (const image of images) masks.add(image.filename);
         sendJson(client, 'executed', { node, display_node: node, output: { images }, prompt_id: id });
       }
       sendJson(client, 'execution_success', { prompt_id: id });
@@ -172,7 +178,7 @@ if (diesNow) {
         }
       } else if (req.method === 'GET' && url.pathname === '/view') {
         const name = url.searchParams.get('filename'), n = Number((/(\d+)/.exec(name) || [0, 0])[1]);
-        send(200, picture([n * 40 % 256, 120, 60], ...(sizes.get(name) || [2, 2])), 'image/png');
+        send(200, picture([n * 40 % 256, 120, 60], ...(sizes.get(name) || [2, 2]), masks.has(name)), 'image/png');
       } else if (req.method === 'POST' && url.pathname === '/interrupt') { if (!late) interrupted = true; send(200, {}); }
       else if (req.method === 'POST' && url.pathname === '/queue') {
         const del = (JSON.parse(body || '{}').delete) || [];
