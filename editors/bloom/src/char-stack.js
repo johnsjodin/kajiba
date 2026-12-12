@@ -53,26 +53,23 @@
   // sheet whose solid pixels are hidden on COVERED, and colours a ramp or null for each material. Every sheet has the same size; a part that is
   // missing for the animation (sheet null) is left out.
   function stack(body, worn) {
-    const { width, height } = body.sheet, out = new Uint8ClampedArray(width * height * 4), layers = { body: { data: recolour(body.sheet.data, body.materials, body.colours) } };
+    const { width, height } = body.sheet, out = new Uint32Array(width * height), hidden = new Uint8Array(out.length), layers = { body: { data: recolour(body.sheet.data, body.materials, body.colours) } };
     for (const slot of SLOTS) {
       const part = worn[slot];
       if (!part || !part.sheet) continue;
       for (const sheet of [part.sheet, part.over, part.hides]) if (sheet && (sheet.width !== width || sheet.height !== height)) throw new Error(`The ${slot} has another size than the body.`);
-      layers[slot] = { data: recolour(part.sheet.data, part.materials, part.colours), hides: part.hides };
+      layers[slot] = { data: recolour(part.sheet.data, part.materials, part.colours) };
+      if (part.hides) for (let k = 0; k < hidden.length; k++) if (part.hides.data[k * 4 + 3]) hidden[k] = 1;
       if (slot === 'back' && part.over) layers.over = { data: recolour(part.over.data, part.materials, part.colours) };
     }
-    const hides = Object.values(layers).filter((layer) => layer.hides).map((layer) => layer.hides.data);
     DIRECTIONS.forEach((direction, r) => {
       for (const name of ORDER[direction]) {
         if (!layers[name]) continue;
-        const from = layers[name].data, covered = COVERED.includes(name);
-        for (let i = r * CELL.size * width * 4, end = i + CELL.size * width * 4; i < end; i += 4) {
-          if (!from[i + 3] || (covered && hides.some((mask) => mask[i + 3]))) continue;
-          out[i] = from[i]; out[i + 1] = from[i + 1]; out[i + 2] = from[i + 2]; out[i + 3] = from[i + 3];
-        }
+        const { data } = layers[name], from = new Uint32Array(data.buffer), covered = COVERED.includes(name); // whole pixels; recolour gives a buffer of its own
+        for (let k = r * CELL.size * width, end = k + CELL.size * width; k < end; k++) if (data[k * 4 + 3] && !(covered && hidden[k])) out[k] = from[k];
       }
     });
-    return { data: out, width, height };
+    return { data: new Uint8ClampedArray(out.buffer), width, height };
   }
 
   const api = { DIRECTIONS, SLOTS, ORDER, COVERED, HELD, sheetSize, emptySheet, layCells, holdSheet, stack };
