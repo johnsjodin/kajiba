@@ -51,6 +51,16 @@ test('a link to somewhere else is not followed', (t) => {
   assert.deepEqual(C.saved(root, part('hat')), { characters: [], broken: [] });
 });
 
+test('a whole folder of parts that is a link is not followed, and no more than a certain number are read', (t) => {
+  const { dir, root } = library(t), parts = path.join(root, 'parts', 'doll'), away = path.join(dir, 'away');
+  fs.renameSync(parts, away);
+  fs.symlinkSync(away, parts, 'junction');
+  assert.deepEqual([C.list(root).parts, C.list(root).broken], [[], []]);
+  for (let i = 0; i < C.MOST.bodies + 5; i++) fs.mkdirSync(path.join(root, 'bodies', 'b' + i));
+  const got = C.list(root);
+  assert.equal(got.bodies.length + got.broken.length, C.MOST.bodies);
+});
+
 test('pictures: those of a body and of a part, as they are on the disk', (t) => {
   const { root, part } = library(t);
   assert.deepEqual(C.pictures(root, 'doll').map((p) => [p.file, p.animation, p.kind]), [['stand.png', 'stand', 'sheet'], ['walk.png', 'walk', 'sheet']]);
@@ -62,7 +72,7 @@ test('pictures: those of a body and of a part, as they are on the disk', (t) => 
 
 test('pictures: refused for another size, another kind of file, one that is not there, and a name that is no id', (t) => {
   const { root, part } = library(t), file = path.join(part('hat'), 'walk.png'), picture = (width, height) => png({ data: new Uint8Array(width * height * 4), width, height });
-  for (const [bytes, why] of [[picture(64, 64), /Hat: walk\.png is 64 × 64 pixels/], [Buffer.from('RIFF a picture of another kind'), /not a PNG/], [picture(128, 256).subarray(0, 20), /not a PNG/], [Buffer.alloc(C.MOST.picture + 1), /too large/]]) {
+  for (const [bytes, why] of [[picture(64, 64), /Hat: walk\.png is 64 × 64 pixels/], [Buffer.from('RIFF a picture of another kind'), /not a PNG/], [picture(128, 256).subarray(0, 20), /not a PNG/], [Buffer.concat([Buffer.from('RIFF....'), picture(128, 256).subarray(8)]), /not a PNG/], [Buffer.alloc(C.MOST.picture + 1), /too large/]]) {
     fs.writeFileSync(file, bytes);
     assert.throws(() => C.pictures(root, 'doll', 'hat'), why);
   }

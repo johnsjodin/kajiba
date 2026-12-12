@@ -117,6 +117,7 @@ test('dress: what is worn and drawn for the animation, in its colours, with a he
 
 test('still: standing, or the first animation a part is drawn for', () => {
   assert.equal(F.still(body('human')), 'stand');
+  assert.equal(F.still({ ...body('human'), animations: { walk: body('human').animations.walk, stand: body('human').animations.stand } }), 'stand', 'wherever it is in the list');
   assert.equal(F.still(body('human'), library.parts.find((p) => p.id === 'boots')), 'walk');
   assert.equal(F.still(body('human'), part('x', 'feet', { animations: ['jump'] })), null);
 });
@@ -134,6 +135,8 @@ test('boxOf and reach: how large what is drawn is, in a part of a picture and in
   assert.deepEqual(F.boxOf(sheet, 0, 0, 64, 64), { x: 30, y: 20, w: 4, h: 32 });
   assert.deepEqual(F.boxOf(sheet, 64, 64, 64, 64), { x: 69, y: 94, w: 1, h: 1 });
   assert.equal(F.reach(sheet, 10), 54, 'the dot 27 from the middle of its own cell');
+  dot(62, 30);
+  assert.equal(F.reach(sheet, 10), 62, 'to the outer edge of the pixel');
   dot(63, 0);
   assert.equal(F.reach(sheet, 10), 64);
 });

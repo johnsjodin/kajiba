@@ -66,7 +66,7 @@ test('RPG Maker: the step where the feet are widest apart, standing, and the ste
   const { files, lost } = E.files({ name: 'Mage', kind: 'rpg', size: 48, animations: [stand(), step], bodyWalk: step.sheet });
   assert.deepEqual([files.length, files[0].name, files[0].sheet.width, files[0].sheet.height, lost], [1, '$Mage.png', 144, 192, 0]);
   assert.deepEqual([0, 1, 2].map((c) => at(files[0].sheet, c * 48 + 24, 48 + 45)), [hex(2, 2, 4), hex(2, 1, 1), hex(2, 4, 4)]);
-  assert.ok(E.canRpg(['stand', 'walk']) && !E.canRpg(['walk']));
+  assert.ok(E.canRpg(['stand', 'walk']) && !E.canRpg(['walk']) && !E.canRpg(['stand']));
   assert.equal(E.widestStep(sheetOf(1), 1), 0);
 });
 
@@ -92,4 +92,10 @@ test('gather: a piece that an animation has not is an empty sheet there', () => 
   assert.deepEqual(got[0].sheets, animations.map((a) => a.sheet));
   assert.equal(got[1].sheets[0], robe);
   assert.deepEqual([got[1].sheets[1].width, got[1].sheets[1].data.some((v) => v)], [4 * C, false]);
+});
+
+test('files: what there was no room for is counted over all the sheets', () => {
+  const far = () => walk([[0, 1, 2, 30]]), given = { name: 'Mage', size: 48, bodyWalk: far().sheet, animations: [stand(), far()], pieces: null };
+  assert.equal(E.files({ ...given, kind: 'png' }).lost, 1);
+  assert.equal(E.files({ ...given, kind: 'png', pieces: ['body', 'clothes'].map((id) => ({ id, sheets: [sheetOf(1), far().sheet] })) }).lost, 2);
 });

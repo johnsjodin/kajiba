@@ -34,6 +34,7 @@ test('stack: the collar of a cape lies over the clothes', () => {
   const back = part(3, [], { over: sheetOf({ '5,5': ramp(3)[1] }, 1, [0]) }), out = K.stack(part(1, ['5,5']), { clothes: part(2, ['5,5']), back });
   assert.deepEqual(seen(out), ['3', '2', '2', '2']);
   assert.deepEqual(seen(K.stack(part(1, ['5,5']), { back: { ...back, colours: [ramp(7)] } })), ['7', '1', '1', '1'], 'in the colours of the cape');
+  assert.deepEqual(seen(K.stack(part(1, ['5,5']), { clothes: { ...back } })), ['1', '1', '1', '1'], 'nothing else has a collar');
 });
 
 test('stack: a hat hides the head, the hair and the eyes under it, not the clothes', () => {
