@@ -1046,6 +1046,9 @@
     if (name) await openProject(name);
   }
 
+  // Characters has a line of its own, and the project counts there too.
+  const tellCharacters = (text, isError) => { if (window.BloomCharacters) window.BloomCharacters.tell(text, isError); };
+
   // Rebuilds the picture from the project's project.json and layer files:
   // pixels, order and settings, as one undo step. A layer file that is
   // missing, no picture, of another size or changed since the save is said;
@@ -1062,6 +1065,7 @@
         KajibaProject.setCurrent(name);
         renderAll();
         setStatus(name + ' has no Bloom picture yet. Save project saves the picture there.');
+        tellCharacters('Opened the project ' + name);
         return;
       }
       const saved = BloomProject.read(data);
@@ -1100,8 +1104,10 @@
       KajibaProject.setCurrent(name);
       const opened = 'Opened the project ' + name + ': ' + doc.layers.length + (doc.layers.length === 1 ? ' layer' : ' layers') + ', ' + doc.width + ' × ' + doc.height;
       setStatus([opened].concat(problems.map(BloomProject.note)).join('. '), problems.length > 0);
+      tellCharacters('Opened the project ' + name);
     } catch (err) {
       setStatus('Could not open the project ' + name + ': ' + err.message, true);
+      tellCharacters('Could not open the project ' + name + ': ' + err.message, true);
     } finally {
       setBusy(false);
     }
@@ -1128,9 +1134,10 @@
     }
     KajibaProject.setCurrent(null);
     renderAll();
-    // Both modes' lines: it counts in both, and Create's says where its pictures go now.
+    // Every mode's line: it counts in them all, and the others' say where what they make goes now.
     setStatus(Session.closedSaid(name));
     if (window.BloomGenerate) window.BloomGenerate.say(Session.closedSaid(name) + ". Create saves in Kajiba's Pictures folder");
+    tellCharacters(Session.closedSaid(name) + '. Characters are saved in the Characters folder');
   }
 
   // Export: the finished picture, all layers merged, in the format beside

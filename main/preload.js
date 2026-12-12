@@ -56,7 +56,7 @@ contextBridge.exposeInMainWorld('kajiba', {
     export: call('projects:export'),
     exportFolder: call('projects:exportFolder'),
   },
-  // Bloom's characters: library and saved(project or null) give text to parse; pictures(body, part or null) the PNGs of one; save(project or null,
+  // Bloom's characters: library and saved(project or null) give text to parse; pictures(body, part or null, animation) the PNGs of one; save(project or null,
   // character, replace) gives { name, file }, or { taken: true } when there is one of that name and replace is not true.
   characters: {
     library: call('characters:library'),

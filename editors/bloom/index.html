@@ -785,9 +785,9 @@
   </aside>
   <section id="ch-stage" class="ch" aria-label="The figure" hidden>
     <div class="ch-bar">
-      <span id="ch-animations-label">Animation</span><div id="ch-animations" class="ch-seg" role="group" aria-labelledby="ch-animations-label"></div>
+      <span id="ch-animations-label" title="What the figure does. The body says which there are, and a part must be drawn for each">Animation</span><div id="ch-animations" class="ch-seg" role="group" aria-labelledby="ch-animations-label"></div>
       <div class="spacer"></div>
-      <span id="ch-grounds-label">Ground</span>
+      <span id="ch-grounds-label" title="What the figure stands on here. It is not exported">Ground</span>
       <div id="ch-grounds" class="ch-seg" role="group" aria-labelledby="ch-grounds-label">
         <button id="ch-grass" data-ground="grass" aria-pressed="true" title="Show it on grass. Only to look at: the ground is not exported">Grass</button>
         <button id="ch-stone" data-ground="stone" aria-pressed="false" title="Show it on a stone floor. Only to look at: the ground is not exported">Stone</button>
@@ -807,7 +807,7 @@
       <p id="ch-empty-text"></p>
       <button id="ch-empty-settings" title="Choose the folder the bodies and parts are in, under Characters">Open Settings</button>
     </div>
-    <p id="ch-say"></p>
+    <p id="ch-say" role="status"></p>
     <div id="ch-steps">
       <button id="ch-play" class="ic-only ic-pause" title="Stop or go on with the movement">Play</button>
       <ol id="ch-times"></ol>
@@ -1037,7 +1037,7 @@
 
 <dialog id="ch-open" class="kajiba-dialog" aria-labelledby="ch-open-title">
   <h2 id="ch-open-title">Open character</h2>
-  <p id="ch-open-where" class="kajiba-dialog-label"></p>
+  <p id="ch-open-where" class="kajiba-dialog-label" title="A character is saved in the open project, and in the Characters folder when no project is open"></p>
   <div id="ch-open-list" role="group" aria-labelledby="ch-open-title"></div>
   <p id="ch-open-status" class="kajiba-dialog-status" role="status"></p>
   <div class="kajiba-dialog-buttons"><button id="ch-open-cancel" title="Close without opening (Escape)">Cancel</button></div>
@@ -1053,7 +1053,7 @@
         <option value="rpg">RPG Maker: PNG with 3 steps</option>
       </select></label>
       <label class="ch-line" title="The square each step has in the sheet. The figure keeps its size, and stands on the same spot in every step">Cell <select id="ch-export-cell"><option value="32">32 × 32 pixels</option><option value="48">48 × 48 pixels</option><option value="64">64 × 64 pixels</option></select></label>
-      <label class="ch-line" title="The finished character in one sheet, or a sheet for the body and one for each part, so that the game can change clothes. What a hat hides is cut away from the hair">Sheet <select id="ch-export-sheet"><option value="one">The finished character</option><option value="parts">A sheet for each part</option></select></label>
+      <label class="ch-line" title="The finished character in one sheet, or a sheet for the body and one for each part, so that the game can change clothes: the JSON file says which lies in front. What a hat hides is cut away from the hair">Sheet <select id="ch-export-sheet"><option value="one">The finished character</option><option value="parts">A sheet for each part</option></select></label>
       <div id="ch-export-animations" role="group" aria-label="Animations"></div>
     </div>
     <div>

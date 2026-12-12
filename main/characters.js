@@ -10,7 +10,7 @@ const Library = require('../editors/bloom/src/char-library.js');
 
 const SAVED = 'saved'; // in the library's folder: the characters saved with no project open
 const FOLDER = 'characters'; // in a project's image folder
-const MOST = { json: 256 * 1024, picture: 2 * 1024 * 1024, bodies: 64, parts: 2000, saved: 1000 };
+const MOST = { json: 256 * 1024, picture: 2 * 1024 * 1024, bodies: 64, parts: 2000, saved: 1000 }; // parts: for all the bodies together
 
 function read(root, file, most) {
   if (!Files.linkFree(root, file)) throw new Error(path.basename(file) + ' is a link to somewhere else');
@@ -39,27 +39,30 @@ const readBody = (root, body) => Library.body(readJson(root, path.join(bodyFolde
 const readPart = (root, body, part) => Library.part(readJson(root, path.join(partFolder(root, body, part), 'part.json')), part, body);
 
 // Everything in the library: { bodies, parts, broken }, where broken says in words what could not be read and why.
-function list(root) {
+function list(root, most = MOST) {
   const out = { bodies: [], parts: [], broken: [] };
   const take = (to, name, one) => { try { to.push(one()); } catch (err) { out.broken.push(name + ': ' + err.message); } };
-  for (const body of foldersIn(root, path.join(root, 'bodies'), MOST.bodies)) take(out.bodies, body, () => readBody(root, body));
+  for (const body of foldersIn(root, path.join(root, 'bodies'), most.bodies)) take(out.bodies, body, () => readBody(root, body));
   for (const { id: body } of out.bodies) {
-    for (const part of foldersIn(root, path.join(root, 'parts', body), MOST.parts)) take(out.parts, part, () => readPart(root, body, part));
+    for (const part of foldersIn(root, path.join(root, 'parts', body), most.parts - out.parts.length)) take(out.parts, part, () => readPart(root, body, part));
   }
   return out;
 }
 
-// The pictures of a body (part left out) or of a part, as they lie in the library: [{ file, animation, kind, bytes }] (char-library.js files). One
-// that is missing, or has not the size it must have, stops it all: half a figure is worse than a sentence.
-function pictures(root, body, part) {
-  if (!Library.isId(body) || (part !== undefined && part !== null && !Library.isId(part))) throw new Error('There is no such part');
+// The pictures of a body (part null) or of a part for one animation, as they lie in the library: [{ file, kind, bytes }] (char-library.js files),
+// or the one picture of a held thing, whatever the animation. One that is missing, or has not the size it must have, stops it all: half a figure is
+// worse than a sentence.
+function pictures(root, body, part, animation) {
+  if (!Library.isId(body) || (part !== null && !Library.isId(part))) throw new Error('There is no such part');
   const own = readBody(root, body), item = part ? readPart(root, body, part) : own, folder = part ? partFolder(root, body, part) : bodyFolder(root, body);
-  return Library.files(item, own).map((want) => {
+  const wanted = Library.files(item, own).filter((want) => item.held || want.animation === animation);
+  if (!wanted.length) throw new Error(item.name + ' is not drawn for that animation');
+  return wanted.map((want) => {
     const bytes = read(root, path.join(folder, want.file), MOST.picture), said = item.name + ': ' + want.file;
     if (!Png.isPng(bytes) || bytes.length < 24 || bytes.toString('latin1', 12, 16) !== 'IHDR') throw new Error(said + ' is not a PNG picture');
     const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
     if (!Library.fits(want, width, height)) throw new Error(`${said} is ${width} × ${height} pixels, which is not the size it must have`);
-    return { file: want.file, animation: want.animation || null, kind: want.kind || 'held', bytes: new Uint8Array(bytes) };
+    return { file: want.file, kind: want.kind || 'held', bytes: new Uint8Array(bytes) };
   });
 }
 
@@ -72,10 +75,11 @@ function saved(base, dir) {
     .map((e) => ({ name: e.name, time: fs.statSync(path.join(dir, e.name)).mtimeMs })).sort((a, b) => b.time - a.time).slice(0, MOST.saved);
   for (const { name } of files) {
     try {
-      const json = readJson(base, path.join(dir, name));
-      out.characters.push(Library.character({ ...json, name: Files.splitName(name).stem }));
+      const { stem } = Files.splitName(name), one = Library.character({ ...readJson(base, path.join(dir, name)), name: stem });
+      if (one.name !== stem) throw new Error('its name begins or ends with a space: rename the file'); // Save would write over the one without the space
+      out.characters.push(one);
     } catch (err) {
-      out.broken.push(name + ': ' + err.message);
+      out.broken.push(err.message.startsWith(name) ? err.message : name + ': ' + err.message);
     }
   }
   return out;
@@ -85,6 +89,7 @@ function saved(base, dir) {
 // { taken: true }. Else { name, file }.
 function save(base, dir, json, replace) {
   const character = Library.character(json);
+  if (Files.reserved(character.name)) throw new Error('Windows keeps the name ' + character.name + ' for itself: choose another one');
   if (!Files.isSafeName(character.name)) throw new Error('"' + character.name + '" cannot be a file name: leave out < > : " / \\ | ? * and a dot at the end');
   const file = path.join(dir, character.name + '.json');
   if (!Files.linkFree(base, file)) throw new Error('The folder of the characters is a link to somewhere else');

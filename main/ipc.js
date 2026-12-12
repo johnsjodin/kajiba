@@ -432,9 +432,9 @@ function register() {
 
   // ---- Bloom's characters (main/characters.js) ----
 
-  // The library as text (a large object through IPC holds up the page), and the pictures of one of its bodies, or of a part.
+  // The library as text (a large object through IPC holds up the page), and the pictures of one of its bodies, or of a part, for an animation.
   handle('characters:library', () => JSON.stringify({ folder: folderOf('charactersRoot'), ...Characters.list(folderOf('charactersRoot')) }));
-  handle('characters:pictures', (win, body, part) => Characters.pictures(folderOf('charactersRoot'), body, part));
+  handle('characters:pictures', (win, body, part, animation) => Characters.pictures(folderOf('charactersRoot'), body, part, animation));
   // Where a page's characters are saved: its project's image\characters, or saved\ in the library's folder with no project open.
   const charactersIn = (project) => {
     if (project) there(project);

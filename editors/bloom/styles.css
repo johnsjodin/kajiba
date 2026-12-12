@@ -732,7 +732,7 @@ main > .ch[hidden] { display: none; }
 /* What is chosen keeps its look under the pointer (shared/base.css fills a pressed button with the accent). */
 .ch button[aria-pressed="true"]:hover:not(:disabled) { background: var(--select); color: var(--text); filter: none; }
 .ch .ch-pick:hover, .ch .ch-pick[aria-pressed="true"]:hover:not(:disabled), .ch .ch-swatch:hover, .ch .ch-swatch[aria-pressed="true"]:hover:not(:disabled) { background: none; }
-.ch .ch-pick:focus-visible, .ch .ch-card:focus-visible { outline-offset: -2px; }
+.ch .ch-pick:focus-visible, .ch .ch-card:focus-visible, .kajiba-dialog .ch-card:focus-visible { outline-offset: -2px; }
 .ch-pick canvas { width: 36px; height: 36px; background: var(--stage); }
 .ch-names { min-width: 0; line-height: 17px; }
 .ch-names small { display: block; font-size: 12px; color: var(--muted); }
@@ -755,6 +755,7 @@ main > .ch[hidden] { display: none; }
 #ch-large { width: 512px; height: 512px; flex: none; }
 #ch-directions { display: flex; flex-direction: column; gap: 6px; }
 #ch-directions button { position: relative; width: 128px; height: 128px; padding: 0; border: 0; background: none; flex: none; }
+#ch-directions button:hover, #ch-times .ch-step:hover { box-shadow: 0 0 0 2px var(--control-border); }
 #ch-directions button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
 #ch-directions canvas { width: 128px; height: 128px; }
 #ch-directions span { position: absolute; left: 0; bottom: 0; padding: 1px 5px; font-size: 12px; background: var(--panel); color: var(--text); }
@@ -790,6 +791,7 @@ main > .ch[hidden] { display: none; }
 
 #ch-save { width: 420px; }
 #ch-save label { display: grid; gap: 4px; }
+#ch-save-status { min-height: 2.8em; margin-top: 12px; }
 #ch-open { width: 620px; }
 #ch-open-list { max-height: 390px; padding: 2px; margin-top: 8px; }
 #ch-export { width: 860px; }

@@ -30,7 +30,7 @@ test('a part goes on in place of another, off again, and nothing given is change
 test('colour: of the body and of a part, with null for the ones before it', () => {
   const c = F.colour(F.wear(start(), 'clothes', 'robe'), 'clothes', 1, RED);
   assert.deepEqual(whole(c).wear.clothes.colours, [null, RED]);
-  assert.deepEqual(F.colour(c, 'clothes', 1, null).wear.clothes.colours, [null, null]);
+  assert.deepEqual(F.colour(c, 'clothes', 1, null).wear.clothes.colours, [], 'as it was drawn, as if none had been chosen');
   assert.deepEqual(whole(F.colour(c, 'body', 0, RED)).colours, [RED]);
   assert.equal(F.colour(c, 'head', 0, RED), c, 'nothing is worn there');
 });
@@ -102,13 +102,13 @@ const { CELL } = require('../src/char-map.js');
 const K = require('../src/char-stack.js');
 
 test('dress: what is worn and drawn for the animation, in its colours, with a held thing laid in the hand', () => {
-  const sheet = (steps) => K.emptySheet(steps), drawn = { null: { stand: { sheet: sheet(1) }, walk: { sheet: sheet(2) } }, robe: { stand: { sheet: sheet(1) }, walk: { sheet: sheet(2) } }, boots: { walk: { sheet: sheet(2) } }, hat: { stand: { sheet: sheet(1), hides: sheet(1) } }, staff: { held: { data: new Uint8ClampedArray([1, 2, 3, 255]), width: 1, height: 1 } } };
-  const asked = [], of = (id) => { asked.push(id); return drawn[id] || null; };
+  const sheet = (steps) => K.emptySheet(steps), drawn = { null: { sheet: sheet(1) }, robe: { sheet: sheet(1) }, boots: { sheet: sheet(1) }, hat: { sheet: sheet(1), hides: sheet(1) }, staff: { held: { data: new Uint8ClampedArray([1, 2, 3, 255]), width: 1, height: 1 } } };
+  const asked = [], of = (part) => { const id = part && part.id; asked.push(id); return drawn[id] || null; };
   const c = F.hide(F.wear(F.wear(F.wear(F.wear(F.colour(start(), 'body', 0, RED), 'clothes', 'robe', [RED]), 'feet', 'boots'), 'right', 'staff'), 'head', 'hat'), 'head', true);
   const { body: own, worn } = F.dress(library, c, 'stand', of);
-  assert.deepEqual([own.sheet, own.colours], [drawn.null.stand.sheet, [RED]]);
+  assert.deepEqual([own.sheet, own.colours], [drawn.null.sheet, [RED]]);
   assert.deepEqual(Object.keys(worn), ['clothes', 'right'], 'not the hidden hat, the boots that are not drawn for Stand, nor the eyes whose pictures are not here');
-  assert.deepEqual([worn.clothes.sheet, worn.clothes.colours, worn.clothes.materials], [drawn.robe.stand.sheet, [RED], [{ name: 'Cloth' }]]);
+  assert.deepEqual([worn.clothes.sheet, worn.clothes.colours, worn.clothes.materials], [drawn.robe.sheet, [RED], [{ name: 'Cloth' }]]);
   assert.deepEqual([...worn.right.sheet.data.slice((40 * CELL.size + 10) * 4, (40 * CELL.size + 10) * 4 + 4)], [1, 2, 3, 255], 'in the hand, by its grip');
   assert.deepEqual(asked, [null, 'robe', 'staff', 'eyes'].sort((a, b) => asked.indexOf(a) - asked.indexOf(b)), 'nothing is read that does not show');
   assert.equal(F.dress(library, c, 'stand', () => null), null, 'the body is not here yet');
@@ -139,4 +139,14 @@ test('boxOf and reach: how large what is drawn is, in a part of a picture and in
   assert.equal(F.reach(sheet, 10), 62, 'to the outer edge of the pixel');
   dot(63, 0);
   assert.equal(F.reach(sheet, 10), 64);
+});
+
+test('the same character however it came to be so: no order counts, and no colour that was not chosen', () => {
+  const c = F.wear(F.wear(start(), 'clothes', 'robe', [RED]), 'hair', 'boots'), again = F.wear(c, 'clothes', 'robe', [RED]);
+  assert.ok(F.same(again, c), 'put on again');
+  assert.ok(!F.same(F.wear(c, 'clothes', 'robe', []), c));
+  assert.ok(F.same(F.colour(F.colour(c, 'clothes', 1, RED), 'clothes', 1, null), c), 'a colour, and as it was drawn again');
+  assert.deepEqual(F.wear(c, 'clothes', 'robe', [null, RED, null, null]).wear.clothes.colours, [null, RED]);
+  assert.ok(!F.same([1, 2], [2, 1]), 'the order of a list counts');
+  assert.ok(F.same(null, undefined));
 });

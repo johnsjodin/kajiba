@@ -116,7 +116,7 @@ test('a character is put together, each part shows, and every change can be undo
   assert.equal(await text(page, '#ch-cards [data-key="trousers"] mark'), 'No Stand');
   await page.click('#ch-animations [data-key="walk"]');
   await still();
-  assert.equal(await text(page, '#ch-say'), 'Everything it wears is drawn for Walk');
+  assert.equal(await text(page, '#ch-say'), '', 'all of it shows');
 
   // The steps' times, in the box and with its arrows.
   assert.equal(await text(page, '#ch-lap'), '200 ms a lap');
@@ -135,7 +135,7 @@ test('a character is put together, each part shows, and every change can be undo
   assert.equal(await text(page, '#ch-cards'), 'Nothing called “zzz”');
   await place('feet');
   assert.equal(await page.inputValue('#ch-find'), '');
-  assert.equal(await text(page, '#ch-cards .ch-none'), 'No feet for this body yet');
+  assert.equal(await text(page, '#ch-cards .ch-none'), 'No parts for Feet yet');
   // The arrows go from card to card and from colour to colour, and Tab past them all.
   await place('head');
   await page.focus('#ch-cards [data-key=" "]');
@@ -199,7 +199,7 @@ test('saved in the Characters folder or in the project, opened again, and never 
   await still();
   await wear('clothes', 'robe');
   await page.keyboard.press('Control+s');
-  assert.equal(await text(page, '#ch-save-status'), 'Saved in the Characters folder', 'where it will be');
+  assert.equal(await text(page, '#ch-save-status'), 'Goes in the Characters folder');
   await page.fill('#ch-save-name', '  ');
   await page.click('#ch-save-go');
   assert.equal(await text(page, '#ch-save-status'), 'Give it a name');
@@ -266,7 +266,7 @@ test('saved in the Characters folder or in the project, opened again, and never 
   await page.evaluate(() => window.kajiba.projects.create('Game'));
   await show('?project=Game');
   await page.keyboard.press('Control+s');
-  assert.equal(await text(page, '#ch-save-status'), 'Saved in the project Game');
+  assert.equal(await text(page, '#ch-save-status'), 'Goes in the project Game');
   await page.keyboard.press('Enter');
   await closed('ch-save');
   const inProject = fs.readdirSync(path.join(projects, 'Game'), { recursive: true }).filter((f) => /Nils/.test(f));
@@ -281,14 +281,12 @@ test('saved in the Characters folder or in the project, opened again, and never 
 function expected(parts, ids, size) {
   const made = build(Doll.source(), Doll.read), one = (id) => made.find((m) => path.basename(m.folder) === id);
   const library = { bodies: [one('doll').json], parts: made.filter((m) => m.json.kajiba === 'part').map((m) => m.json) };
-  const pictures = (id) => Object.entries(one(id || 'doll').sheets).reduce((all, [file, sheet]) => {
+  const pictures = (now) => (part) => Object.entries(one(part ? part.id : 'doll').sheets).reduce((all, [file, sheet]) => {
     const [animation, kind] = file.replace('.png', '').split('.');
-    if (animation === 'held') return { held: sheet };
-    (all[animation] = all[animation] || {})[kind || 'sheet'] = sheet;
-    return all;
+    return animation === 'held' ? { held: sheet } : animation === now ? { ...all, [kind || 'sheet']: sheet } : all;
   }, {});
   const who = parts.reduce((c, [slot, part]) => Form.wear(c, slot, part), Form.fresh(library, 'doll'));
-  return Export.lay(ids.map((id) => { const f = Form.dress(library, who, id, pictures); return { id, ms: library.bodies[0].animations[id].ms, sheet: Stack.stack(f.body, f.worn) }; }), size).sheet;
+  return Export.lay(ids.map((id) => { const f = Form.dress(library, who, id, pictures(id)); return { id, ms: library.bodies[0].animations[id].ms, sheet: Stack.stack(f.body, f.worn) }; }), size).sheet;
 }
 // A PNG file's pixels, read by the page.
 const pixels = (page, file) => page.evaluate(async (data) => {
@@ -338,8 +336,13 @@ test('exported for a game: each kind of file, pixel for pixel what the rules giv
 
   // RPG Maker: both animations or none, three pictures wide.
   await box();
+  await page.click('#ch-export-animations label:first-child input');
+  const ticks = () => page.$$eval('#ch-export-animations input', (l) => l.map((b) => [b.checked, b.disabled]));
   await page.selectOption('#ch-export-for', 'rpg');
-  assert.deepEqual(await page.$$eval('#ch-export-animations input', (l) => l.map((b) => [b.checked, b.disabled])), [[true, true], [true, true]]);
+  assert.deepEqual(await ticks(), [[true, true], [true, true]]);
+  await page.selectOption('#ch-export-for', 'png');
+  assert.deepEqual(await ticks(), [[false, false], [true, false]], 'what was ticked before is again');
+  await page.selectOption('#ch-export-for', 'rpg');
   await page.selectOption('#ch-export-cell', '48');
   assert.equal(await text(page, '#ch-export-size'), '144 × 192 pixels');
   await go();
@@ -383,5 +386,122 @@ test('without a library it says where one goes, and reads it when the folder is 
   await page.waitForFunction(() => document.getElementById('ch-empty').hidden && window.BloomCharacters.settled());
   assert.equal((await character(page)).body, 'doll');
   assert.deepEqual(Object.keys((await character(page)).wear), ['eyes']);
+  assert.deepEqual(errors, []);
+});
+
+test('a time box and the history: undo takes back what is half typed, then the step; a click beside it counts', E2E, async (t) => {
+  const { page, errors, settled, wear } = await open(t);
+  await wear('clothes', 'robe');
+  const box = '#ch-times li:first-child input', now = async () => [await page.inputValue(box), ((await character(page)).times.walk || [])[0]];
+  await page.click('#ch-animations [data-key="walk"]');
+  await settled();
+  const type = async (digits) => { await page.click(box); await page.keyboard.press('Control+a'); await page.keyboard.type(digits); };
+  await type('250');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await now(), ['250', 250]);
+  await page.keyboard.type('1');
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await now(), ['250', 250], 'only what was half typed');
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await now(), ['100', undefined]);
+  await page.keyboard.press('Control+y');
+  assert.deepEqual(await now(), ['250', 250]);
+  // Five presses of the arrow are one step.
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
+  assert.deepEqual(await now(), ['300', 300]);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await now(), ['250', 250]);
+  // Half typed, then a click: the number counts and so does the click, on a colour and on an animation.
+  await type('400');
+  await page.click('#ch-colours [data-key="clothes0Crimson"]');
+  assert.deepEqual([await now(), !!(await character(page)).wear.clothes.colours[0]], [['400', 400], true]);
+  await type('500');
+  await page.click('#ch-animations [data-key="stand"]');
+  await settled();
+  assert.deepEqual([(await character(page)).times.walk[0], await page.getAttribute('#ch-animations [data-key="stand"]', 'aria-pressed')], [500, 'true']);
+  assert.deepEqual(errors, []);
+});
+
+test('the focus is where it was when a box closes, and the one that opens has it on the first character', E2E, async (t) => {
+  const { page, errors, wear, folder, menu } = await open(t);
+  const focus = () => page.evaluate(() => { const e = document.activeElement; return e.id || e.dataset.key || (e.closest('[id]') || e).id; });
+  await wear('clothes', 'robe');
+  for (const id of ['btn-char-save-as', 'btn-char-export', 'btn-char-open']) {
+    await page.focus('#ch-find');
+    await page.click('#menu-file > summary');
+    await page.click('#' + id);
+    await page.waitForFunction(() => document.querySelector('dialog[open]'));
+    await page.keyboard.press('Escape');
+    assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY', id);
+  }
+  for (const [at, want] of [['#ch-colours [data-key="clothes0Crimson"]', 'clothes0Crimson'], ['#ch-times li:first-child input', 'ch-times']]) {
+    await page.focus(at);
+    await page.keyboard.press('Control+Shift+s');
+    await page.waitForFunction(() => document.getElementById('ch-save').open);
+    await page.keyboard.press('Escape');
+    assert.equal(await focus(), want);
+  }
+  // So many that the list scrolls.
+  fs.mkdirSync(path.join(folder, 'saved'));
+  for (let i = 0; i < 30; i++) fs.writeFileSync(path.join(folder, 'saved', 'C' + i + '.json'), JSON.stringify({ ...(await character(page)), name: 'C' + i }));
+  await menu('file', 'btn-char-open');
+  await page.waitForFunction(() => document.getElementById('ch-open').open && document.activeElement.className === 'ch-card');
+  assert.deepEqual(errors, []);
+});
+
+test('another Characters folder: a character of the same name in it is asked about before it is written over', E2E, async (t) => {
+  const { page, errors, dir, wear, settled, answer } = await open(t);
+  const other = path.join(dir, 'other'), saved = path.join(other, 'saved', 'Mira.json');
+  await wear('clothes', 'robe');
+  await page.keyboard.press('Control+s');
+  await page.fill('#ch-save-name', 'Mira');
+  await page.keyboard.press('Enter');
+  await said(page, '^Saved Mira');
+  writeLibrary(other);
+  fs.mkdirSync(path.dirname(saved));
+  const theirs = JSON.stringify({ ...Form.fresh({ parts: [] }, 'doll'), name: 'Mira' });
+  fs.writeFileSync(saved, theirs);
+  await answer([other]);
+  await page.evaluate(() => window.KajibaSettings.revealFolder('charactersRoot'));
+  await page.waitForFunction(() => document.activeElement.dataset.folder === 'charactersRoot');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction((want) => document.getElementById('kajiba-settings').textContent.includes(want), other);
+  await page.keyboard.press('Escape');
+  await settled();
+  await wear('head', 'hat');
+  await page.keyboard.press('Control+s');
+  await page.waitForFunction(() => document.getElementById('ch-save').open);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#replace-box');
+  await page.click('#btn-replace-no');
+  assert.equal(fs.readFileSync(saved, 'utf8'), theirs);
+  assert.deepEqual(errors, []);
+});
+
+test('a part that cannot be read, or is gone, is said under the figure and in the Export box, and nothing is exported without it', E2E, async (t) => {
+  const { page, errors, folder, wear, menu, show, settled } = await open(t);
+  fs.writeFileSync(path.join(folder, 'parts', 'doll', 'hat', 'walk.png'), 'no picture');
+  await wear('head', 'hat');
+  await page.click('#ch-animations [data-key="walk"]');
+  await settled();
+  assert.equal(await text(page, '#ch-say'), 'Its pictures cannot be read: Hat');
+  assert.equal(await page.$eval('[data-place="head"] .ch-worn', (e) => e.classList.contains('ch-warn')), true);
+  const why = async () => { await menu('file', 'btn-char-export'); await page.waitForFunction(() => document.getElementById('ch-export').open); await settled(); const got = [await text(page, '#ch-export-size'), await page.isDisabled('#ch-export-go')]; await page.keyboard.press('Escape'); return got; };
+  assert.deepEqual(await why(), ['Its pictures cannot be read: Hat. Take it off or hide it to export', true]);
+  await page.click('[data-place="head"] .ch-eye');
+  await settled();
+  assert.equal(await text(page, '#ch-say'), '');
+  assert.equal((await why())[1], false, 'hidden, it is not missed');
+  await page.click('[data-place="head"] .ch-eye');
+  fs.rmSync(path.join(folder, 'parts', 'doll', 'hat'), { recursive: true });
+  await show();
+  assert.equal(await text(page, '#ch-say'), 'Not in the library: hat');
+  assert.deepEqual(await why(), ['Not in the library: hat. Take it off or hide it to export', true]);
+  // The body itself: nothing of the figure before it stays.
+  await wear('head', null);
+  fs.writeFileSync(path.join(folder, 'bodies', 'doll', 'walk.png'), 'no picture');
+  await show();
+  assert.equal(await text(page, '#ch-say'), 'Its pictures cannot be read: Doll');
+  assert.match((await why())[0], /cannot be read: Doll/);
   assert.deepEqual(errors, []);
 });

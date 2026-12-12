@@ -36,7 +36,9 @@
     return [main.map((c) => c * 0.4), main.map((c) => c * 0.7), main, main.map((c) => toward(c, 255, 0.42))].map(text);
   }
   const EYES = Object.entries({ Green: '3fa860', Brown: '8a5a35', Amber: 'e0a030', Red: 'd04048', Violet: '9a5ad0', Grey: '8a94a4' }).map(([name, hex]) => ({ name, ramp: rampOf(hex) }));
-  const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
+  // Anything as text, in which the order something was put on in, or a time was set in, makes no difference.
+  const textOf = (v) => JSON.stringify(v || null, (key, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+  const same = (a, b) => textOf(a) === textOf(b);
 
   // --- A character -----------------------------------------------------------------------------------------------------------
 
@@ -52,15 +54,17 @@
     const eyes = partsFor(library, body, 'eyes')[0];
     return { kajiba: 'character', version: Library.VERSION, name: 'New character', body, colours: [], wear: eyes ? { eyes: { part: eyes.id, colours: [] } } : {}, times: {} };
   }
+  // Colours without the nulls at the end, which say nothing.
+  const chosen = (list) => list.slice(0, list.findLastIndex((c) => c) + 1);
   // Puts a part on, in place of the one there, or takes it off (null). colours: the ones it had the last time it was worn.
   function wear(character, slot, part, colours = []) {
     const { [slot]: gone, ...rest } = character.wear;
-    return { ...character, wear: part ? { ...rest, [slot]: { part, colours } } : rest };
+    return { ...character, wear: part ? { ...rest, [slot]: { part, colours: chosen(colours) } } : rest };
   }
   const bare = (character) => ({ ...character, wear: character.wear.eyes ? { eyes: character.wear.eyes } : {} });
   // Another colour (four tones, or null for as it was drawn) for material `i` of what is in `slot`, or of the body.
   function colour(character, slot, i, ramp) {
-    const change = (list) => { const out = Array.from({ length: Math.max(list.length, i + 1) }, (_, k) => list[k] || null); out[i] = ramp; return out; };
+    const change = (list) => { const out = Array.from({ length: Math.max(list.length, i + 1) }, (_, k) => list[k] || null); out[i] = ramp; return chosen(out); };
     if (slot === 'body') return { ...character, colours: change(character.colours) };
     const worn = character.wear[slot];
     return worn ? { ...character, wear: { ...character.wear, [slot]: { ...worn, colours: change(worn.colours) } } } : character;
@@ -117,18 +121,18 @@
 
   // --- Its pictures ----------------------------------------------------------------------------------------------------------
 
-  // What char-stack.js puts together for an animation: { body, worn }, or null before the body's pictures are here. picturesOf(id of a part, or null
-  // for the body) gives { held: picture } or { <animation>: { sheet, over, hides } }, or null.
+  // What char-stack.js puts together for an animation: { body, worn }, or null before the body's pictures are here. picturesOf(a part, or null for the
+  // body) gives { held: picture }, or { sheet, over, hides } for the animation, or null.
   function dress(library, character, animation, picturesOf) {
     const body = bodyOf(library, character), drawn = body && picturesOf(null), out = {};
     if (!drawn) return null;
     for (const slot of worn(character)) {
-      const part = partOf(library, character, slot), pictures = part && draws(part, animation) ? picturesOf(part.id) : null;
+      const part = partOf(library, character, slot), pictures = part && draws(part, animation) ? picturesOf(part) : null;
       if (!pictures) continue;
-      const sheets = part.held ? { sheet: holdSheet({ ...pictures.held, grip: part.held.grip }, body.animations[animation].hands[slot]) } : pictures[animation];
+      const sheets = part.held ? { sheet: holdSheet({ ...pictures.held, grip: part.held.grip }, body.animations[animation].hands[slot]) } : pictures;
       out[slot] = { ...sheets, materials: part.materials, colours: character.wear[slot].colours };
     }
-    return { body: { sheet: drawn[animation].sheet, materials: body.materials, colours: character.colours }, worn: out };
+    return { body: { sheet: drawn.sheet, materials: body.materials, colours: character.colours }, worn: out };
   }
   // The animation a small picture of something shows: standing, or the first it is drawn for.
   const still = (body, part) => { const has = Object.keys(body.animations).filter((id) => !part || draws(part, id)); return has.includes('stand') ? 'stand' : has[0] || null; };
@@ -146,7 +150,7 @@
     return most * 2;
   }
 
-  const api = { dress, still, boxOf, reach, PLACES, COLOURS, SKINS, EYES, LEAST_MS, rampOf, same, partsFor, partOf, bodyOf, fresh, wear, bare, colour, hide, times, setTime, randomly, onBody, gone, draws, lacking };
+  const api = { dress, still, boxOf, reach, PLACES, COLOURS, SKINS, EYES, LEAST_MS, rampOf, textOf, same, partsFor, partOf, bodyOf, fresh, wear, bare, colour, hide, times, setTime, randomly, onBody, gone, draws, lacking };
   root.CharForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
