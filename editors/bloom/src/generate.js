@@ -708,7 +708,7 @@
     missing = files.concat(nodes, loras);
     const parts = [];
     if (files.length) parts.push('Not on this computer: ' + files.join(', ') + '. Pick another, or put the file in ComfyUI\'s models folder.');
-    if (nodes.length) parts.push('ComfyUI has not got the node' + (nodes.length > 1 ? 's ' : ' ') + nodes.join(', ') + ': install the node pack, or pick another workflow.');
+    if (nodes.length) parts.push('ComfyUI has not got the node' + (nodes.length > 1 ? 's ' : ' ') + nodes.join(', ') + ': add the node pack (File > Settings, Bloom, Node packs), or pick another workflow.');
     if (loras.length) {
       parts.push(loras.length > 1 ? 'The LoRAs ' + loras.join(', ') + ' are not on this computer: untick their rows or take them out.'
         : 'The LoRA ' + loras[0] + ' is not on this computer: untick its row or take it out.');
@@ -721,6 +721,13 @@
     note.textContent = parts.join(' ');
   }
   $('gen-files').addEventListener('change', () => { renderMissing(); renderGo(); remember(); });
+  $('nodes-open').addEventListener('click', async () => {
+    try {
+      await window.kajiba.comfy.openNodes();
+    } catch (err) {
+      say(String(err.message), true);
+    }
+  });
   $('gen-own').addEventListener('change', () => { if (lists) { renderMissing(); renderGo(); } });
   // A LoRA row ticked, unticked, added, taken out or given another file.
   const lorasChanged = () => { if (lists) { renderMissing(); renderGo(); } };

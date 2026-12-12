@@ -128,6 +128,8 @@ contextBridge.exposeInMainWorld('kajiba', {
     keep: call('comfy:keep'),
     // reveal opens File Explorer at a picture a job saved, with it chosen.
     reveal: call('comfy:reveal'),
+    // openNodes opens Kajiba's own folder of node packs in File Explorer.
+    openNodes: call('comfy:openNodes'),
     onJob(fn) { ipcRenderer.on('comfy:job', (ev, event) => fn(event)); },
   },
   // The gallery On Civitai (stage 8b): search ({ tab, query, sort, family, cursor }) gives { hits, next, narrowed }; picture a card's

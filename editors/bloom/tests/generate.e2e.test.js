@@ -501,7 +501,7 @@ test('A node ComfyUI has not got, or a ticked LoRA row whose file is not there, 
   await page.waitForFunction(() => !document.getElementById('gen-files-missing').hidden);
   const klein = await state();
   assert.equal(klein.run, true);
-  assert.match(klein.line, /(^|\. )ComfyUI has not got the nodes .*UnetLoaderGGUF.*: install the node pack, or pick another workflow\.$/);
+  assert.match(klein.line, /(^|\. )ComfyUI has not got the nodes .*UnetLoaderGGUF.*: add the node pack \(File > Settings, Bloom, Node packs\), or pick another workflow\.$/);
   // Its text encoder is not in the stand-in either: its list shows the one asked for, the mark first (L4); the others are there.
   const shown = await page.evaluate(() => [...document.querySelectorAll('#gen-files select')].map((s) => s.selectedOptions[0].textContent));
   assert.deepEqual(shown, ['flux-2-klein-9b-Q8_0', 'Missing: qwen_3_8b_fp8mixed', 'flux2-vae']);

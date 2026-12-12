@@ -18,7 +18,7 @@ function killTree(pid) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // options: root (the install), apps (where ComfyUI Desktop's app may be, Comfy.layouts), port, command (instead of the install's,
-// for a stand-in), log (a file for its output), every (ms between knocks while it starts), limit (ms before giving up), off (no
+// for a stand-in), extra (gives the file of extra paths it starts with, main/own-nodes.js prepare), log (a file for its output), every (ms between knocks while it starts), limit (ms before giving up), off (no
 // engine at all: test apps).
 function create(options = {}) {
   const port = options.port || Comfy.PORT, every = options.every || 500, limit = options.limit || 180000;
@@ -39,7 +39,7 @@ function create(options = {}) {
     if (there) return set({ state: 'ready', version: there.version, ours: false });
     const cmd = options.command || (() => {
       const why = Comfy.missing(root, exists, options.apps);
-      return why ? { why } : Comfy.command(Comfy.install(root, exists, options.apps), port);
+      return why ? { why } : Comfy.command(Comfy.install(root, exists, options.apps), port, options.extra ? options.extra() : null);
     })();
     if (cmd.why) return set({ state: 'missing', message: cmd.why });
     set({ state: 'starting' });

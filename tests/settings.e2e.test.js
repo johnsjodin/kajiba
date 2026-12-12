@@ -145,7 +145,7 @@ test('Settings', async (t) => {
     await page.waitForFunction(() => document.getElementById('kajiba-settings') && document.getElementById('kajiba-settings').open);
     let shown = await box();
     assert.deepEqual(shown.tabs, ['Bloom*', 'General']);
-    assert.deepEqual(shown.rows, ['Export as [select] [input] %', 'Upscale model [select]', 'Background model [select]', 'Detailer model [select]', 'ControlNet model [select]',
+    assert.deepEqual(shown.rows, ['Export as [select] [input] %', 'Upscale model [select]', 'Background model [select]', 'Detailer model [select]', 'ControlNet model [select]', 'Node packs Open folder',
       'Tag autocomplete [input]', 'Enhance endpoint [input]', 'Enhance model [input]', 'Enhance API key [input] Forget key', 'Enhance preset [select]',
       'Civitai API key [input] Forget key']);
     assert.equal(shown.focus, 'settings-tab-0');
@@ -155,6 +155,12 @@ test('Settings', async (t) => {
       return s.value + '|' + [...s.options].map((o) => o.textContent).join(',');
     })), ['|None yet', '|None yet', '|None yet', '|None yet']);
     assert.equal(await page.textContent('#upscale-using'), 'No model yet (File > Settings)');
+    // Kajiba's own node folder (main/own-nodes.js), made and opened in File Explorer; here only said.
+    await app.evaluate(({ shell }) => { globalThis.__opened = []; shell.openPath = async (dir) => { globalThis.__opened.push(dir); return ''; }; });
+    await page.click('#nodes-open');
+    const opened = async () => { for (let i = 0; i < 100; i++) { const o = await app.evaluate(() => globalThis.__opened); if (o.length) return o; await new Promise((r) => setTimeout(r, 50)); } return []; };
+    assert.deepEqual(await opened(), [path.join(userData, 'nodes')]);
+    assert.ok(fs.statSync(path.join(userData, 'nodes')).isDirectory());
     // The format chosen here is the one the controls' code reads: the quality box comes alive for WebP.
     assert.equal(await page.isDisabled('#export-quality'), true, 'PNG has no quality');
     await page.selectOption('#export-format', 'webp');

@@ -52,6 +52,7 @@ function writable(dir) {
 }
 
 // Bloom's engine and its pages: the rules, tested apart from Electron (main/comfy-setup.js).
+const OwnNodes = require('./own-nodes.js');
 const { engineOptions, forgeFolder, onNavigate, pageWrites } = require('./comfy-setup.js');
 
 function register() {
@@ -778,6 +779,11 @@ function register() {
   handle('comfy:reveal', (win, file) => {
     if (!runner.saved(file)) throw new Error('Bloom shows only the pictures it saved');
     shell.showItemInFolder(file);
+  });
+  // Settings, Bloom, Node packs: Kajiba's own folder of them (main/own-nodes.js), opened in File Explorer. No path comes from a page.
+  handle('comfy:openNodes', async () => {
+    const why = await shell.openPath(OwnNodes.folder(settingsDir));
+    if (why) throw new Error('The node folder could not be opened: ' + why);
   });
   // A page stops its own jobs and no other's.
   handle('comfy:cancel', (win, id) => runner.cancel(Number(id), win.webContents));

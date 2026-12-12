@@ -46,6 +46,8 @@ test('the command starts the install\'s own Python on Bloom\'s port, only on thi
   assert.deepEqual([cmd.file, cmd.cwd, cmd.args[0]], [python, path.join(R, 'ComfyUI'), main]);
   assert.deepEqual(cmd.args.slice(1), ['--port', '8189', '--listen', '127.0.0.1', '--disable-auto-launch']);
   assert.notEqual(Comfy.PORT, 8188, 'not the port of a ComfyUI started by hand');
+  // With Kajiba's own node folder (main/own-nodes.js), last: the option takes every name after it.
+  assert.deepEqual(Comfy.command(Comfy.install(R, has(python, main)), 8189, 'D:\\s\\nodes.yaml').args.slice(-2), ['--extra-model-paths-config', 'D:\\s\\nodes.yaml']);
 });
 
 // docs/first-run.md: the check takes the ways ComfyUI is installed, not only John's.
