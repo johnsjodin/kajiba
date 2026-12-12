@@ -180,7 +180,7 @@
 
   // The values a workflow starts with: the ones last used with it, or its own. own: what its own controls start with.
   function valuesOf(d) {
-    const first = { ...Form.hiresDefaults(d.family), ...d.values, seed: -1, batch: 1 };
+    const first = { ...Form.hiresDefaults(d.family, d.values), ...d.values, seed: -1, batch: 1 };
     const last = stored.byWorkflow[d.name] || {};
     return { values: { ...first, ...last.values }, loras: last.loras || [], styles: last.styles || [], own: OwnForm.values(d.own || [], last.own) };
   }

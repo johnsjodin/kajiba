@@ -41,9 +41,11 @@
   };
   // A workflow's Hires fix as it starts: Forge's, with its family's steps and CFG (another family's: the first pass's, 0 and empty),
   // and its upscaler where Forge's does not suit it.
-  function hiresDefaults(family) {
-    const f = HIRES_FAMILY[family];
-    return { ...HIRES, hr_steps: f ? f.steps : 0, hr_cfg: f ? f.cfg : '', ...(f && f.upscaler ? { hr_upscaler: f.upscaler } : {}) };
+  // values: the workflow's own. One without Steps has its noise levels fixed (Qwen-Image 2.1 Turbo), and the second pass takes its CFG:
+  // the family's is for the model without its turbo.
+  function hiresDefaults(family, values) {
+    const f = HIRES_FAMILY[family], fixed = !!values && !('steps' in values) && 'cfg' in values;
+    return { ...HIRES, hr_steps: f && !fixed ? f.steps : 0, hr_cfg: fixed ? values.cfg : f ? f.cfg : '', ...(f && f.upscaler ? { hr_upscaler: f.upscaler } : {}) };
   }
   // The size the second pass ends at, as Forge's (processing.py calculate_target_resolution): the size times Upscale by, or Width to
   // and Height to (one of them alone keeps the shape), each rounded to John's Forge's step of 16 (res_step), from 64 to 8192.

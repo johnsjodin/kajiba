@@ -707,7 +707,7 @@
   <dd>How the picture is made out of noise, step by step: the sampler takes each step, and the scheduler says how much noise goes at each. The lists are ComfyUI's own names. The workflow starts with the ones its family is made for (Krea 2 Turbo: euler and simple).</dd>
 
   <dt data-for="gen-steps gen-steps-slide">Steps</dt>
-  <dd>How many steps the sampler takes, 1 to 1000. More steps take longer; a turbo model is made for few (Krea 2 Turbo: 8). The slider goes from 1 to 150, as in Forge; type more in the box, and the slider stands at its end.</dd>
+  <dd>How many steps the sampler takes, 1 to 1000. More steps take longer; a turbo model is made for few (Krea 2 Turbo: 8). The slider goes from 1 to 150, as in Forge; type more in the box, and the slider stands at its end. <i>Qwen-Image 2.1 Turbo: text to image</i> has no Steps and no Scheduler: it always takes the eight steps it was made for. Edit's Strength and Hires fix's Denoise then take the last of the eight, so they go in larger jumps and change more than the same number does with <i>Qwen-Image 2.1: text to image</i>.</dd>
 
   <dt data-for="gen-cfg gen-cfg-slide">CFG</dt>
   <dd>How closely the picture follows the prompt, 0 to 100. At 1 the negative does nothing, and its box is greyed; turbo models are made for 1. The slider goes from 1 to 30 in halves, as in Forge; the box takes 0 to 100.</dd>
