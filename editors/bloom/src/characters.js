@@ -114,8 +114,8 @@
     return asked;
   }
   // A character as one sheet, or null when its pictures are not here (yet).
-  function sheetOf(one, animation) {
-    const asked = ask(one, animation), figure = Form.dress(library, one, animation, asked.of);
+  function sheetOf(one, animation, asked = ask(one, animation)) {
+    const figure = Form.dress(library, one, animation, asked.of);
     return figure && !asked.waiting ? Stack.stack(figure.body, figure.worn) : null;
   }
   const canvasOf = (sheet) => { const canvas = el('canvas', { width: sheet.width, height: sheet.height }); canvas.getContext('2d').putImageData(new ImageData(sheet.data, sheet.width, sheet.height), 0, 0); return canvas; };
@@ -354,17 +354,14 @@
     $('ch-play').disabled = times.length < 2;
     renderPlay();
   }
-  // What it wears that does not show, and why.
-  function renderSay() {
-    const own = body(), id = animation(), one = character();
-    if (!own) return;
-    const asked = ask(one, id), name = (slot) => { const part = Form.partOf(library, one, slot); return part ? part.name : one.wear[slot].part; }, gone = Form.gone(library, one), late = Form.lacking(library, one, id);
-    Form.dress(library, one, id, asked.of);
-    $('ch-say').textContent = gone.length ? 'Not in the library: ' + gone.map(name).join(', ') : asked.unread.length ? 'Its pictures cannot be read: ' + asked.unread.join(', ') : late.length ? `Not drawn for ${own.animations[id].name} yet: ${late.map(name).join(', ')}` : '';
-    $('ch-say').classList.toggle('ch-warn', gone.length + late.length + asked.unread.length > 0);
+  // What it wears that does not show, and why. unread: what drawing it could not read (ask).
+  function renderSay(unread) {
+    const own = body(), id = animation(), one = character(), name = (slot) => { const part = Form.partOf(library, one, slot); return part ? part.name : one.wear[slot].part; }, gone = Form.gone(library, one), late = Form.lacking(library, one, id);
+    $('ch-say').textContent = gone.length ? 'Not in the library: ' + gone.map(name).join(', ') : unread.length ? 'Its pictures cannot be read: ' + unread.join(', ') : late.length ? `Not drawn for ${own.animations[id].name} yet: ${late.map(name).join(', ')}` : '';
+    $('ch-say').classList.toggle('ch-warn', gone.length + late.length + unread.length > 0);
     for (const r of rows) {
       const part = Form.partOf(library, one, r.id);
-      if (!part || !asked.unread.includes(part.name)) continue;
+      if (!part || !unread.includes(part.name)) continue;
       r.worn.classList.add('ch-warn');
       r.pick.title = `${r.name}: ${part.name}, whose pictures cannot be read. Click to see the parts for it`;
     }
@@ -447,8 +444,11 @@
 
   let figure = null, at = 0, timer = 0, next = 0; // figure: the animation shown, { canvas, seen }; at: the step shown
   function drawFigure(one) {
-    const id = animation(), sheet = id && sheetOf(one, id);
-    if (!sheet && id && load(one.body, null, id).error) { // nothing of the one before it stays
+    const id = animation();
+    if (!id) return;
+    const asked = ask(one, id), sheet = sheetOf(one, id, asked);
+    renderSay(asked.unread);
+    if (!sheet && load(one.body, null, id).error) { // nothing of the one before it stays
       figure = null;
       for (const canvas of [large, ...directions.map((d) => d.canvas), ...steps.map((s) => s.canvas)]) pen(canvas, canvas.clientWidth);
     }
@@ -495,7 +495,6 @@
     const one = character();
     round++;
     drawFigure(one);
-    renderSay();
     for (const r of rows) thumb(r, one);
     for (const c of cards) {
       if (!cardsInSight.has(c.button)) continue;
