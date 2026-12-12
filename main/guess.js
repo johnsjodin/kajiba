@@ -1,10 +1,12 @@
 // Load workflow's guess (docs/bloom-generate.md, "Load workflow, och verktyget tools/workflow.js"): which field of a ComfyUI graph
 // in the API form is the prompt, the seed, the size, the model and the rest, where the LoRA chain goes, and which nodes give the
 // pictures. Each Bloom control gets every field that could be it (for the dialog, where John ticks what shows) and a guess: the
-// field nearest the sampler along the links, a node titled for it first. A field that is fed by a link (a size from a resolution
-// node) gets a plain value, so that Bloom's box sets it. Pure; tests/guess.test.js. The same code serves tools/workflow.js.
+// field nearest the sampler along the links, a node titled for it first. A field that is fed by a node that is only a value is set
+// there (what else that node feeds follows, and a switch between it and the field goes on working); one fed by anything else gets a
+// plain value, so that Bloom's box sets it. Pure; tests/guess.test.js. The same code serves tools/workflow.js.
 'use strict';
 const Families = require('./families.js');
+const Own = require('./own-controls.js');
 
 // The inputs that can be each control, by name.
 const FIELDS = {
@@ -27,8 +29,14 @@ const FIELDS = {
 const PLAIN = { width: 1024, height: 1024, batch: 1, steps: 20, cfg: 1, denoise: 1, seed: 0 };
 const SAMPLERS = /^(KSampler|KSamplerAdvanced|SamplerCustom|SamplerCustomAdvanced)$/;
 // The nodes that give the pictures: Save Image, Preview Image and Save Image (Advanced), which Qwen-Image 2.1's templates use. Each
-// has its pictures in `images`, which Bloom gives a Preview Image instead.
+// has its pictures in `images`, which Bloom gives a Preview Image instead. A node pack's own counts when ComfyUI says it is an output
+// node that takes pictures there (docs/bloom-custom-nodes.md).
 const OUTPUTS = /^(SaveImage|PreviewImage|SaveImageAdvanced)$/;
+function givesPictures(node, info) {
+  if (OUTPUTS.test(node.class_type)) return true;
+  const spec = Own.specOf(info, node.class_type, 'images');
+  return !!(spec && spec[0] === 'IMAGE' && info[node.class_type].output_node && isLink(node.inputs.images));
+}
 // ComfyUI's CLIPLoader type: the family it is (main/families.js). stable_diffusion says none: Anima loads its encoder as that too.
 const CLIP_TYPES = { krea2: 'krea2', qwen_image: 'qwen21', flux2: 'klein', sdxl: 'sdxl', moss_image: 'moss' };
 
@@ -55,17 +63,34 @@ function distances(graph, starts) {
   return far;
 }
 
-// Every field of the graph that could be `key`: { node, input, title, value }, nearest the sampler first.
-function candidates(graph, key, far) {
+// Where the number in a field fed by a link is set: the field of the node at the other end, when that node is only a value (Integer,
+// Seed), or has a field of the same name and takes nothing in (a size node's width). null: it is reckoned from something.
+function source(graph, link, input) {
+  const node = graph[link[0]], fields = Object.entries((node && node.inputs) || {});
+  if (!fields.length || fields.some(([, v]) => isLink(v))) return null;
+  const named = fields.find(([name]) => name === input) || (fields.length === 1 && fields[0]);
+  return named && typeof named[1] === 'number' ? { node: String(link[0]), input: named[0] } : null;
+}
+
+// Every field of the graph that could be `key`: { node, input, title, value }, nearest the sampler first. feeds: the nodes that feed
+// the pictures; a note's text, or a node nothing uses, is no field of a control.
+function candidates(graph, key, far, feeds) {
   const out = [];
   for (const [id, node] of Object.entries(graph)) {
+    if (!feeds.has(id)) continue;
     for (const input of FIELDS[key]) {
       if (!Object.prototype.hasOwnProperty.call(node.inputs || {}, input)) continue;
       const v = node.inputs[input];
       const text = key === 'prompt' || key === 'negative';
       if (text && (isLink(v) || typeof v !== 'string')) continue;
       if (text && node.class_type === 'CLIPLoader') continue;
-      out.push({ node: id, input, title: title(node), value: v, far: far.has(id) ? far.get(id) : Infinity });
+      const c = { node: id, input, title: title(node), value: v, far: far.has(id) ? far.get(id) : Infinity };
+      const at = key in PLAIN && isLink(v) && source(graph, v, input);
+      if (at) Object.assign(c, at, { title: title(graph[at.node]), value: graph[at.node].inputs[at.input] });
+      // A node that sets two fields (a size node both samplers take) is there once, and so is one found by its own name as well.
+      const twin = out.find((x) => x.node === c.node && x.input === c.input);
+      if (twin) twin.far = Math.min(twin.far, c.far);
+      else out.push(c);
     }
   }
   return out.sort((a, b) => a.far - b.far);
@@ -81,17 +106,21 @@ function pick(list, key, reach) {
     const plain = reached.find((c) => !/system|trigger/i.test(c.title));
     return plain || null;
   }
+  // A size of 0 is a node's word for "reckon it yourself" (a resize by megapixels): no size for Bloom's boxes.
+  if (key === 'width' || key === 'height') return reached.find((c) => isLink(c.value) || c.value > 0) || null;
   return reached[0];
 }
 
-// The draft of a Bloom workflow from a graph in the API form: { name, family, kind, graph, controls, loras, outputs, fields }.
+// The draft of a Bloom workflow from a graph in the API form: { name, family, kind, graph, controls, loras, outputs, fields, own }.
 // fields: for each control, every field that could be it, and which one the guess took (`guess`, an index, or -1: none).
-function guess(api, name) {
+// own: the fields that can be controls of the workflow's own (main/own-controls.js find). info: ComfyUI's /object_info; ui: the
+// file's text when it is in ComfyUI's own form, which says what its author put forward.
+function guess(api, name, { info = {}, ui = '' } = {}) {
   const graph = JSON.parse(JSON.stringify(api));
   for (const node of Object.values(graph)) {
     if (!node || typeof node.class_type !== 'string' || !node.inputs) throw new Error('This is not a ComfyUI workflow in the API form');
   }
-  const outputs = Object.keys(graph).filter((id) => OUTPUTS.test(graph[id].class_type));
+  const outputs = Object.keys(graph).filter((id) => givesPictures(graph[id], info));
   if (!outputs.length) throw new Error('The workflow gives no picture: it has no Save Image or Preview Image node');
   const reachOut = distances(graph, outputs);
   const sampler = [...reachOut.keys()].find((id) => SAMPLERS.test(graph[id].class_type))
@@ -116,7 +145,7 @@ function guess(api, name) {
 
   const fields = {}, controls = {};
   for (const key of Object.keys(FIELDS)) {
-    const list = candidates(graph, key, near);
+    const list = candidates(graph, key, near, reachOut);
     if (!list.length) continue;
     if (key === 'text_encoders') {
       const reached = list.filter((c) => near.has(c.node));
@@ -141,13 +170,15 @@ function guess(api, name) {
   }
   const clipType = Object.values(graph).map((n) => n.class_type === 'CLIPLoader' && n.inputs.type).find(Boolean);
   const family = CLIP_TYPES[clipType] || '';
-  const takesPictures = Object.values(graph).some((n) => n.class_type === 'LoadImage');
+  const own = Own.find(graph, info, { forward: Own.hints(ui), reach: new Set(reachOut.keys()), skip: outputs, taken: Object.values(controls).flat() });
+  const takesPictures = own.some((c) => c.type === 'picture') || Object.values(graph).some((n) => n.class_type === 'LoadImage');
   const kind = takesPictures ? 'other' : 'generate';
-  return { name: String(name || 'Loaded workflow'), family, label: Families.label(family), kind, graph, controls, loras, outputs, fields };
+  return { name: String(name || 'Loaded workflow'), family, label: Families.label(family), kind, graph, controls, loras, outputs, fields, own };
 }
 
 // The Bloom workflow file from a draft, with the controls John kept: { name, family, kind, source, graph, controls, loras, outputs }.
 // kept: { key: index into fields[key].list, or -1 to leave it out }; for text_encoders, a list of indexes.
+// own: the indexes of the workflow's own controls that show (those ticked at first, when nothing is said).
 // A page's answer is only ever an index into the list it was shown, a name, a family Bloom knows and whether to have LoRA rows.
 const MAX_NAME = 80;
 function finish(draft, choices) {
@@ -171,6 +202,12 @@ function finish(draft, choices) {
       if (isLink(graph[one.node].inputs[one.input])) graph[one.node].inputs[one.input] = key in PLAIN ? PLAIN[key] : '';
     }
   }
+  // A field one of Bloom's controls sets is not one of the workflow's own too.
+  const bloom = Object.values(controls).flat(), free = (f) => !bloom.some((b) => b.node === f.node && b.input === f.input);
+  const wanted = Array.isArray(c.own) ? [...new Set(c.own)].map((i) => (Number.isInteger(i) ? draft.own[i] : null)).filter(Boolean) : draft.own.filter((o) => o.on);
+  if (wanted.length > Own.MOST) throw new Error('Bloom shows at most ' + Own.MOST + ' of a workflow\'s own controls');
+  if (wanted.filter((o) => o.type === 'picture').length > Own.MOST_PICTURES) throw new Error('Bloom shows at most ' + Own.MOST_PICTURES + ' pictures of a workflow\'s own');
+  const own = wanted.filter((o) => o.at.every(free)).map(Own.kept);
   const name = String(typeof c.name === 'string' ? c.name : draft.name).trim();
   if (!name) throw new Error('The workflow needs a name');
   if (name.length > MAX_NAME) throw new Error('The name can have at most ' + MAX_NAME + ' characters');
@@ -178,7 +215,7 @@ function finish(draft, choices) {
   if (family && !Object.prototype.hasOwnProperty.call(Families.LABELS, family)) throw new Error('Bloom knows no family called ' + family);
   return {
     name, family, kind: draft.kind, source: { loaded: String(c.from || ''), when: String(c.when || '') },
-    graph, controls, loras: c.loras === false ? null : draft.loras, outputs: draft.outputs,
+    graph, controls, loras: c.loras === false ? null : draft.loras, outputs: draft.outputs, ...(own.length ? { own } : {}),
   };
 }
 
@@ -196,6 +233,7 @@ function shown(draft, lacking, foreign = []) {
   }
   return {
     name: draft.name, family: draft.family, kind: draft.kind, loras: !!draft.loras, fields,
+    own: draft.own.map(({ type, label, group, value, multiline, tip, on }) => ({ type, label, group, value: type === 'text' || type === 'picture' ? '' : short(value), multiline: !!multiline, tip, on })),
     families: Object.entries(Families.LABELS).map(([id, label]) => ({ id, label })), missing: lacking || { nodes: [], values: [] },
     foreign: foreign.map(({ type, title, pack, output, online, missing }) => ({ type, title, pack, output, online, missing })),
   };

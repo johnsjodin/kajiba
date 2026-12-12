@@ -8,10 +8,13 @@
 //     The VAE may have builtin: [node, slot], the checkpoint's own VAE output; its value "" is that one (the loader at node is
 //     taken out of the graph, and what took it takes the checkpoint's), a file's name a loader of its own (L12, design varv 7).
 //   loras: { model: [node, slot], clip: [node, slot] or null }: the outputs the LoRA chain starts from; null: no LoRAs.
-//   outputs: the ids of the nodes that give the pictures (SaveImage or PreviewImage).
+//   outputs: the ids of the nodes that give the pictures (SaveImage, PreviewImage, or a node pack's own with `images`).
+//   own: the workflow's own controls, the fields Create shows beside Bloom's (main/own-controls.js); none: it has none.
 'use strict';
 const Families = require('./families.js');
 const Derive = require('./derive.js');
+const Own = require('./own-controls.js');
+const LocalFiles = require('./local-files.js');
 // A LoRA's weight has its bounds in one place, Bloom's form rules (ComfyUI's own: -100 to 100), so the page and this agree.
 const WEIGHT = require('../editors/bloom/src/gen-form.js').NUMBERS.weight;
 
@@ -75,9 +78,10 @@ function read(text, from = 'the workflow') {
     if (w.loras.clip && (!isLink(w.loras.clip) || !w.graph[w.loras.clip[0]])) bad('its LoRA place for the text encoder is not a node\'s output');
   }
   if (!Array.isArray(w.outputs) || !w.outputs.length || !w.outputs.every((id) => w.graph[id])) bad('it says no node gives the pictures');
+  const own = Own.read(w.own, w.graph, bad);
   return {
     name: w.name.trim(), family: String(w.family || ''), kind: w.kind, source: w.source || {}, graph: w.graph,
-    controls, loras: w.loras || null, outputs: w.outputs.map(String),
+    controls, loras: w.loras || null, outputs: w.outputs.map(String), own,
   };
 }
 
@@ -126,9 +130,10 @@ function valueFor(key, v, list) {
   }
 }
 
-// The graph for a job. job: { values: { <key>: value }, loras: [{ name, weight }] }. lists: { <key>: [names] } for choices and
-// loras, from ComfyUI's /object_info (names it does not have are refused, so that a page can only pick what is there). The workflow
-// is never changed.
+// The graph for a job. job: { values: { <key>: value }, loras: [{ name, weight }], own: { <id>: value }, pictures: { <id>: the uploaded
+// picture } } (main/own-controls.js fill). lists: { <key>: [names] } for choices and loras, and own: { <id>: [names] }, from ComfyUI's
+// /object_info (names it does not have are refused, so that a page can only pick what is there); allLoras: every LoRA ComfyUI has,
+// when the graph's own LoRAs that are not among them are left out. The workflow is never changed.
 function build(workflow, job, lists = {}) {
   const graph = JSON.parse(JSON.stringify(workflow.graph));
   const values = (job && job.values) || {};
@@ -156,6 +161,8 @@ function build(workflow, job, lists = {}) {
     const by = workflow.controls[at.over], d = by ? Number(graph[by.node].inputs[by.input]) : 1;
     if (d > 0 && d < 1) graph[at.node].inputs[at.input] = Math.min(MAX_OVER, Math.floor(Number(graph[at.node].inputs[at.input]) / d));
   }
+  if (workflow.own && job) Own.fill(graph, workflow.own, job.own, job.pictures, lists.own);
+  if (lists.allLoras) LocalFiles.leaveOut(graph, lists.allLoras);
   for (const at of Object.values(workflow.controls)) if (at.builtin && graph[at.node].inputs[at.input] === '') useBuiltin(graph, at);
   chainLoras(graph, workflow.loras, (job && job.loras) || [], lists.loras || null);
   for (const id of workflow.outputs) {
@@ -227,6 +234,8 @@ function describe(workflow) {
     references: workflow.kind === 'generate' ? Derive.takesReferences(workflow) : 0,
     // Whether it takes a ControlNet (main/derive.js takesControl): the SDXL families'.
     control: workflow.kind === 'generate' && Derive.takesControl(workflow),
+    // The controls of the workflow's own, in a column of Create's.
+    own: Own.describe(workflow.own || [], workflow.graph),
   };
 }
 

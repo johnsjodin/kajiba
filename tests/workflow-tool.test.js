@@ -5,7 +5,9 @@ const assert = require('node:assert/strict');
 const Tool = require('../tools/workflow.js');
 
 test('the arguments: a file, where to write, and the controls set by number or left out', () => {
-  const got = Tool.parse(['a.json', '--out', 'b.json', '--set', 'prompt=1', '--set', 'text_encoders=0,2', '--hide', 'negative', '--no-loras', '--family', '']);
+  const got = Tool.parse(['a.json', '--out', 'b.json', '--set', 'prompt=1', '--set', 'text_encoders=0,2', '--hide', 'negative', '--no-loras', '--own', '0,3', '--family', '']);
+  assert.deepEqual([got.own, Tool.parse(['a.json', '--own', 'none']).own, Tool.parse(['a.json']).own], [[0, 3], [], undefined]);
+  assert.throws(() => Tool.parse(['a.json', '--own', 'all']), /--own takes the numbers/);
   assert.deepEqual([got.file, got.out, got.loras, got.family], ['a.json', 'b.json', false, '']);
   assert.deepEqual(got.controls, { prompt: 1, text_encoders: [0, 2], negative: -1 });
   assert.throws(() => Tool.parse([]), /Which workflow file/);

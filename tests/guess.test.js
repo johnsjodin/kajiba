@@ -50,15 +50,25 @@ test('through switches, a custom sampler and a size from a resolution node, the 
   assert.deepEqual(d.controls.text_encoders, [{ node: '2', input: 'clip_name' }]);
   assert.deepEqual([d.family, d.outputs, d.loras], ['qwen21', ['18'], { model: ['1', 0], clip: null }]);
   assert.ok(d.fields.prompt.list.some((c) => c.node === '4'), 'the System Prompt is there to choose, not chosen');
+  assert.ok(!d.fields.prompt.list.some((c) => c.node === '19'), 'a field nothing uses is not there: setting it would do nothing');
   // The size, fed by a link, gets a plain value; the prompt can be another field, and a control can be left out.
-  const file = Guess.finish(d, { name: ' Mine ', prompt: d.fields.prompt.list.findIndex((c) => c.node === '19'), negative: -1 });
+  const file = Guess.finish(d, { name: ' Mine ', prompt: d.fields.prompt.list.findIndex((c) => c.node === '4'), negative: -1 });
   assert.equal(file.name, 'Mine');
   assert.deepEqual([file.graph[11].inputs.width, file.graph[11].inputs.height], [1024, 1024]);
   assert.deepEqual(TEMPLATE[11].inputs.width, ['10', 0], 'the graph it came from is not changed');
-  assert.deepEqual(file.controls.prompt, { node: '19', input: 'value' });
+  assert.deepEqual(file.controls.prompt, { node: '4', input: 'value' });
   assert.equal(file.controls.negative, undefined);
   Workflow.read(JSON.stringify(file));
   assert.throws(() => Guess.finish(d, { name: ' ' }), /needs a name/);
+});
+
+test('a size from a node that takes nothing in is set there; a size of 0, a node\'s own reckoning, is no size', () => {
+  const size = (inputs) => ({ ...TEMPLATE, 10: { class_type: 'Pack Latent Size', inputs } });
+  const one = Guess.guess(size({ width: 1152, height: 1728, ratio: '2:3' }), 'T');
+  assert.deepEqual([one.controls.width, one.controls.height], [{ node: '10', input: 'width' }, { node: '10', input: 'height' }]);
+  assert.equal(one.fields.width.list.length, 1, 'found by its own name and through the link, there once');
+  const resize = { ...TEMPLATE, 11: { class_type: 'Pack Resize', inputs: { width: 0, height: 0, megapixels: 2 } } };
+  assert.deepEqual([Guess.guess(resize, 'T').controls.width, Guess.guess(resize, 'T').fields.width.guess], [undefined, -1]);
 });
 
 test('a page answers with indexes only: anything else leaves the control out, and a family must be one Bloom knows', () => {

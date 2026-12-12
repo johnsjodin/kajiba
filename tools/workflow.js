@@ -4,9 +4,10 @@
 // writes the Bloom workflow. ComfyUI is started for it when none answers on the port, and stopped after. Runs in Electron:
 //
 //   npm run workflow -- <file.json|file.png> [--out <bloom workflow.json>] [--name <name>] [--family <krea2|sdxl|...|"">]
-//                       [--set <control>=<n>[,<n>...]] [--hide <control>] [--no-loras] [--kind <generate|refine|...>] [--port <n>]
+//                       [--set <control>=<n>[,<n>...]] [--hide <control>] [--own <n,n,...|none>] [--no-loras] [--kind <generate|refine|...>] [--port <n>]
 //
 // --set picks field n of the list printed for a control (several for text_encoders), --hide leaves the control out. Both repeat.
+// --own picks the controls of the workflow's own that Create shows beside Bloom's, from the list "own".
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -15,6 +16,7 @@ const Comfy = require('../main/comfy.js');
 const Engine = require('../main/engine.js');
 const Convert = require('../main/convert.js');
 const Guess = require('../main/guess.js');
+const Draft = require('../main/draft.js');
 const Workflow = require('../main/workflow.js');
 const Form = require('../editors/bloom/src/gen-form.js');
 
@@ -32,6 +34,11 @@ function parse(argv) {
     else if (a === '--kind') got.kind = next();
     else if (a === '--port') got.port = Number(next());
     else if (a === '--no-loras') got.loras = false;
+    else if (a === '--own') {
+      const list = next();
+      if (!/^(none|\d+(,\d+)*)$/.test(list)) throw new Error('--own takes the numbers of the workflow\'s own controls, as 0,3,4, or none');
+      got.own = list === 'none' ? [] : list.split(',').map(Number);
+    }
     else if (a === '--hide') got.controls[next()] = -1;
     else if (a === '--set') {
       const m = /^([a-z_]+)=([\d,]+)$/.exec(next());
@@ -53,12 +60,18 @@ function report(page) {
   const lines = ['Name: ' + page.name + '   Family: ' + (page.family || '(none)') + '   Kind: ' + page.kind + '   LoRA rows: ' + (page.loras ? 'yes' : 'no')];
   const lack = page.missing.nodes.map((n) => 'node ' + n).concat(page.missing.values);
   if (lack.length) lines.push('ComfyUI has not got: ' + lack.join(', '));
+  if (page.leftOut && page.leftOut.length) lines.push('LoRAs left out, not on this computer: ' + page.leftOut.join(', '));
   // The nodes Load workflow asks about before it saves: they run as code on this computer each time the workflow generates.
   if (page.foreign.length) lines.push('Runs more than ComfyUI\'s own nodes:', ...page.foreign.map((n) => '  ' + Form.foreignLine(n)));
   for (const [key, f] of Object.entries(page.fields)) {
     const chosen = Array.isArray(f.guess) ? f.guess : [f.guess];
     lines.push(key + (chosen.every((i) => i < 0) ? '   (not shown)' : ''));
     f.list.forEach((c, i) => lines.push('  ' + (chosen.includes(i) ? '*' : ' ') + ' ' + i + '  ' + c.title + ': ' + c.input + ' = ' + c.value));
+  }
+  // The fields that can be controls of the workflow's own (--own picks them; those marked are taken without it).
+  if (page.own && page.own.length) {
+    lines.push('own');
+    page.own.forEach((c, i) => lines.push('  ' + (c.on ? '*' : ' ') + ' ' + i + '  ' + c.group + ': ' + c.label + ' (' + c.type + ')' + (c.value ? ' = ' + c.value : '')));
   }
   return lines.join('\n');
 }
@@ -73,13 +86,12 @@ async function main() {
     if (s.state !== 'ready') throw new Error('ComfyUI did not start: ' + (s.message || s.state));
   }
   try {
-    const { api, from } = await Convert.read(fs.readFileSync(opts.file), path.basename(opts.file), opts.port);
-    const draft = Guess.guess(api, opts.name || path.basename(opts.file, path.extname(opts.file)));
-    if (opts.kind) draft.kind = opts.kind;
+    const got = await Convert.read(fs.readFileSync(opts.file), path.basename(opts.file), opts.port);
     const info = await Comfy.request(opts.port, 'GET', '/object_info', undefined, 60000);
-    console.log('Read as ' + from + '.\n' + report(Guess.shown(draft, Workflow.missing(info, api), Workflow.foreign(info, api, draft.outputs))));
+    const { draft, shown } = Draft.make(got, opts.name || path.basename(opts.file, path.extname(opts.file)), info, opts.kind);
+    console.log('Read as ' + got.from + '.\n' + report(shown));
     if (!opts.out) return;
-    const file = Guess.finish(draft, { ...opts.controls, name: opts.name, family: opts.family, loras: opts.loras, from: path.basename(opts.file), when: new Date().toISOString().slice(0, 10) });
+    const file = Guess.finish(draft, { ...opts.controls, ...(opts.own ? { own: opts.own } : {}), name: opts.name, family: opts.family, loras: opts.loras, from: path.basename(opts.file), when: new Date().toISOString().slice(0, 10) });
     Workflow.read(JSON.stringify(file), file.name);
     fs.writeFileSync(opts.out, JSON.stringify(file, null, 2) + '\n');
     console.log('Wrote ' + opts.out + ' with ' + Object.keys(file.controls).join(', '));

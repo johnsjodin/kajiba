@@ -31,6 +31,7 @@ const Motrix = require('./motrix.js');
 const Convert = require('./convert.js');
 const Log = require('./log.js');
 const Guess = require('./guess.js');
+const Draft = require('./draft.js');
 const Png = require('./png.js');
 const { isAppAddress } = require('./paths.js');
 
@@ -671,12 +672,11 @@ function register() {
   }
   // `read`: the file already read (Convert.read's promise), for a workflow of a file from Civitai that is picked again.
   async function toDraft(win, bytes, name, title, from, more = {}, read = null) {
-    const { api } = await (read || Convert.read(bytes, name, engineSetup.port));
-    const draft = Guess.guess(api, title);
+    const got = await (read || Convert.read(bytes, name, engineSetup.port));
     const id = watch(win);
-    const info = await runner.info(), foreign = Workflow.foreign(info, api, draft.outputs);
+    const { draft, foreign, shown } = Draft.make(got, title, await runner.info());
     drafts.set(id, { draft, from, foreign });
-    return { ...Guess.shown(draft, Workflow.missing(info, api), foreign), ...more };
+    return { ...shown, ...more };
   }
   // A workflow from Civitai (stage 8c; main/civitai-workflow.js): the version's file read in memory and checked against its SHA256,
   // and the first workflow in it shown as Load workflow shows a file. The others in the file are kept for this page, which shows one

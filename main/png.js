@@ -105,4 +105,15 @@ function texts(bytes, keys) {
   return out;
 }
 
-module.exports = { isPng, chunks, withText, texts, crc32, MAX_TEXT, MAX_TEXTS };
+// A grey picture of `side` pixels square, for a place in a graph that must hold one and does not use it.
+function blank(side = 64) {
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(side, 0);
+  head.writeUInt32BE(side, 4);
+  head[8] = 8; // bits a sample; colour type 0 (grey), and the rest 0
+  const rows = Buffer.alloc((side + 1) * side, 128);
+  for (let y = 0; y < side; y++) rows[y * (side + 1)] = 0; // each row's filter: none
+  return Buffer.concat([SIGNATURE, chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+module.exports = { blank, isPng, chunks, withText, texts, crc32, MAX_TEXT, MAX_TEXTS };

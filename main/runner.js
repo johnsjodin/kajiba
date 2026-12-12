@@ -12,6 +12,9 @@ const Derive = require('./derive.js');
 const Output = require('./output.js');
 const Prompt = require('../editors/bloom/src/prompt.js');
 const Library = require('./library.js');
+const Own = require('./own-controls.js');
+const LocalFiles = require('./local-files.js');
+const Png = require('./png.js');
 
 const MAX_COUNT = 100;
 // A LoRA row from the page as the job keeps it: its chosen trigger words bounded here too, not only by the page's form, since they
@@ -31,8 +34,15 @@ function listsFor(info, workflow) {
     if (kind === 'choices') lists.text_encoders = f.length ? at(f[0]) : [];
   }
   if (workflow.loras) lists.loras = options(workflow.loras.clip ? 'LoraLoader' : 'LoraLoaderModelOnly', 'lora_name');
+  // The workflow's own lists, by the control's id.
+  const choices = (workflow.own || []).filter((c) => c.type === 'choice');
+  if (choices.length) lists.own = Object.fromEntries(choices.map((c) => [Own.idOf(c), at(c.at[0])]));
   return lists;
 }
+// Every LoRA ComfyUI has, or null: it does not say.
+const lorasOf = (info) => Workflow.optionsOf(info, 'LoraLoader', 'lora_name') || Workflow.optionsOf(info, 'LoraLoaderModelOnly', 'lora_name');
+// The LoRAs in the graph itself that are not on this computer, which each run leaves out.
+const leftOut = (info, graph) => (lorasOf(info) ? LocalFiles.leaveOut(JSON.parse(JSON.stringify(graph)), lorasOf(info)) : []);
 
 // The node types the workflow needs that ComfyUI has not got (a node pack that is not installed).
 const missingNodes = (info, workflow) => Workflow.nodeTypes(workflow).filter((t) => !info[t]);
@@ -90,6 +100,16 @@ function pngIn(url, what, most = MAX_PICTURE) {
   const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
   if (w < 16 || h < 16 || w > Workflow.MAX_SIDE || h > Workflow.MAX_SIDE) throw new Error(what + ' must be from 16 to ' + Workflow.MAX_SIDE + ' pixels on each side');
   return png;
+}
+
+// The values a page sent for the workflow's own controls, checked, and no others: they go into the picture's record.
+function ownValues(workflow, sent) {
+  const out = {};
+  for (const c of workflow.own || []) {
+    const id = Own.idOf(c);
+    if (c.type !== 'picture' && sent && Object.hasOwn(sent, id)) out[id] = Own.valueFor(c, sent[id]);
+  }
+  return out;
 }
 
 // An error with more for the error log than the page shows (ComfyUI's traceback, its node_errors).
@@ -212,7 +232,7 @@ function create(options) {
   async function runOnce(job, seed) {
     const made = Prompt.compose({ values: job.values, loras: job.loras, styles: job.styles }, seed, job.context);
     const values = { ...job.values, prompt: made.prompt, negative: made.negative, seed };
-    const graph = Workflow.build(job.workflow, { values, loras: made.loras }, job.lists);
+    const graph = Workflow.build(job.workflow, { values, loras: made.loras, own: job.own, pictures: job.ownPictures }, job.lists);
     job.pictures = [];
     const finished = new Promise((done, fail) => { job.waiting = { done, fail }; });
     job.promptId = null; // not the run before's
@@ -245,7 +265,7 @@ function create(options) {
     for (const [i, p] of job.pictures.entries()) {
       const png = await fetchPicture(p);
       const own = seed + Math.min(i, batch - 1);
-      const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras }, ...(job.control ? { control: job.control } : {}) };
+      const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras }, ...(job.control ? { control: job.control } : {}), ...(Object.keys(job.own).length ? { own: job.own } : {}) };
       // A part of Edit's image (Upscale's layers, Refine in tiles' tiles), not a picture of its own: not saved in output (no file).
       // With the Detailer it is held, under a number of its own, until the page gives the detailed picture back (keep).
       const held = job.hold ? nextHeld++ : null;
@@ -272,10 +292,10 @@ function create(options) {
         const all = await objectInfo();
         const missing = missingNodes(all, job.workflow);
         if (missing.length) throw new Error('ComfyUI has no ' + missing.join(', ') + ': a node pack this workflow needs is not installed');
-        job.lists = listsFor(all, job.workflow);
+        job.lists = { ...listsFor(all, job.workflow), allLoras: lorasOf(all) };
         job.context = await promptContext(job);
         const first = Prompt.compose({ values: job.values, loras: job.loras, styles: job.styles }, job.seeds[0], job.context);
-        const graph = Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras }, job.lists); // refused before anything starts
+        const graph = Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras, own: job.own, pictures: job.ownPictures }, job.lists); // refused before anything starts
         // ComfyUI refuses a whole branch for one file it has not got, even one a switch leaves out, and runs the rest without a word.
         const lacking = Workflow.missing(all, graph, job.uploads.map((up) => Derive.temp(up.name))).values;
         if (lacking.length) throw new Error('ComfyUI has not got ' + lacking.join(', '));
@@ -352,11 +372,23 @@ function create(options) {
     const withRefs = (w, own) => Derive.references(w, needs ? [own] : refUploads.map((up) => up.name));
     if (request.control !== undefined && kind !== 'generate') throw new Error('ControlNet goes with Create only');
     if (kind === 'generate') {
+      // The workflow's own pictures (main/own-controls.js): a box it uses needs one; one its switches leave out gets a blank, since
+      // ComfyUI refuses the workflow without any.
+      const boxes = (workflow.own || []).filter((o) => o.type === 'picture'), given = request.pictures || {};
+      const set = boxes.length ? JSON.parse(JSON.stringify(workflow.graph)) : {};
+      if (boxes.length) Own.fill(set, workflow.own, ownValues(workflow, request.own));
+      const used = Own.needed(set, boxes, workflow.outputs);
+      const ownUploads = boxes.map((o, i) => {
+        const id = Own.idOf(o), there = Object.hasOwn(given, id);
+        if (!there && used.includes(id)) throw new Error('Choose a picture for ' + o.label);
+        return { name: name('own' + (i + 1)), png: there ? pngIn(given[id], o.label, MAX_HELD) : Png.blank() };
+      });
+      const ownPictures = Object.fromEntries(boxes.map((o, i) => [Own.idOf(o), Derive.temp(ownUploads[i].name)]));
       // ControlNet (main/derive.js control): its picture uploaded like the references, put on before Hires fix, so both passes take it.
       const c = request.control === undefined ? null : controlOf(request.control, workflow);
       const cnUpload = c && { name: name('control'), png: pngIn(request.control.image, 'The control picture', MAX_HELD) };
       const made = c ? Derive.control(withRefs(workflow), { ...c, image: cnUpload.name }) : withRefs(workflow);
-      return { workflow: request.hires ? Derive.hires(made, hiresOf(request.hires)) : made, uploads: refUploads.concat(cnUpload ? [cnUpload] : []), control: c };
+      return { workflow: request.hires ? Derive.hires(made, hiresOf(request.hires)) : made, uploads: refUploads.concat(cnUpload ? [cnUpload] : [], ownUploads), control: c, ownPictures };
     }
     if (workflow.kind !== 'generate') throw new Error('Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind);
     const images = request.images || {};
@@ -369,13 +401,14 @@ function create(options) {
   }
 
   // A job from a page: { workflow: name, kind (generate, refine, inpaint), images: { image, mask } (PNG data URLs), soft, values,
-  // loras, styles: [names], count }. Returns its id at once; the rest comes as events.
+  // loras, styles: [names], own: { <id>: value } and pictures: { <id>: a PNG data URL } for the workflow's own controls (Create's
+  // pictures only: Refine's part of them keeps the workflow's), count }. Returns its id at once; the rest comes as events.
   // `folder`: where its pictures go (the page's project's, docs/first-run.md), decided when it is asked for.
   // `folderOf()` says where the job's pictures go (the page's project, main/ipc.js picturesFor); asked only for a job that saves one,
   // when it is asked for, so that a project taken away since stops only what would write in it.
   function run(request, owner = null, folderOf = options.root) {
     const id = nextId++;
-    const { workflow, uploads, control } = jobWorkflow(request, id);
+    const { workflow, uploads, control, ownPictures } = jobWorkflow(request, id);
     const values = { ...(request.values || {}) };
     const count = request.count === undefined ? 1 : Number(request.count);
     if (!Number.isInteger(count) || count < 1 || count > MAX_COUNT) throw new Error('Count must be a whole number from 1 to ' + MAX_COUNT);
@@ -390,6 +423,7 @@ function create(options) {
       hold: request.hold === true && workflow.kind === 'generate', loras: Array.isArray(request.loras) ? request.loras.map(rowOf) : [],
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
+      own: ownValues(workflow, request.own), ownPictures: ownPictures || {},
       ...(control ? { control } : {}), // ControlNet's settings for the infotext (its picture is not kept)
       folder,
     };
@@ -535,10 +569,10 @@ function create(options) {
       models: Workflow.optionsOf(info, 'ControlNetLoader', 'control_net_name') || [], types: Workflow.optionsOf(info, 'SetUnionControlNetType', 'type') || [],
       modules: Derive.CONTROL_MODULES.filter((m) => (m === 'canny' ? !!info.Canny : m === 'depth' ? da3 : true)),
     };
-    return { ...got, modelFamilies, hires, background, detect, control, missingNodes: missingNodes(info, workflow) };
+    return { ...got, modelFamilies, hires, background, detect, control, missingNodes: missingNodes(info, workflow), leftOut: leftOut(info, workflow.graph) };
   }
 
   return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, models, modelPicture, lookup, folderPaths, info: objectInfo, lists, saved };
 }
 
-module.exports = { create, listsFor, missingNodes, seedsFor, rowOf, MAX_COUNT };
+module.exports = { create, listsFor, missingNodes, lorasOf, leftOut, seedsFor, rowOf, MAX_COUNT };

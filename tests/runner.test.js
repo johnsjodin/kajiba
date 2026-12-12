@@ -14,6 +14,8 @@ const Png = require('../main/png.js');
 const Library = require('../main/library.js');
 const Prompt = require('../editors/bloom/src/prompt.js');
 
+const Pack = require('./helpers/pack-workflow.js');
+
 const FAKE = path.join(__dirname, 'helpers', 'fake-comfy.js');
 const KREA = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8'));
 
@@ -597,6 +599,59 @@ test('references go up to ComfyUI\'s temp folder and onto the conditioning, with
   // The page knows it from the workflow's description.
   assert.equal(Workflow.describe(KLEIN).references, 4);
   assert.equal(Workflow.describe(KREA).references, 0);
+});
+
+test('a workflow\'s own controls: values and pictures go in their nodes, a LoRA that is not here is left out, and the record keeps the values', async (t) => {
+  const { draft } = require('../main/draft.js').make({ api: Pack.API, ui: JSON.stringify(Pack.UI) }, 'Swap', Pack.INFO);
+  const file = require('../main/guess.js').finish(draft, { own: draft.own.map((c, i) => i) });
+  // The stand-in's own model names.
+  Object.assign(file.graph[1].inputs, { unet_name: 'JANK2_v1.0_INT8_CONVROT.safetensors' });
+  Object.assign(file.graph[3].inputs, { clip_name: 'qwen3vl_4b_fp8_scaled.safetensors', type: 'krea2' });
+  file.graph[7].inputs.vae_name = 'qwen_image_vae.safetensors';
+  const SWAP = Workflow.read(JSON.stringify(file));
+  const { root, events, runner, until, asked } = await setUp(t, { workflow: () => SWAP });
+  const lists = await runner.lists(SWAP.name);
+  assert.deepEqual([lists.own['2.fill'], lists.leftOut], [['grey', 'black'], ['not-here.safetensors']]);
+
+  const own = { '2.feather': 8, '2.fill': 'black', '5.value': false, '20:21.switch': true, 'no.such': 'x' };
+  runner.run({ workflow: SWAP.name, own, pictures: { '2.image': pngUrl(40, 30) }, values: { prompt: 'a fox', seed: 3, steps: 4 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(asked())[1]);
+  assert.match(asked(), /UPLOAD kajiba-\w+_1_own1\.png temp 40x30/);
+  assert.match(graph[2].inputs.image, /_1_own1\.png \[temp\]$/);
+  assert.deepEqual([graph[2].inputs.feather, graph[2].inputs.fill, graph[5].inputs.value, graph['20:21'].inputs.switch, graph['20:22'].inputs.keep, graph[6].inputs.value], [8, 'black', false, true, true, 4]);
+  assert.match(graph[8].inputs.loras, /"enabled":false/);
+  assert.deepEqual([graph[12].class_type, events.find((e) => e.type === 'result').kind], ['PreviewImage', 'other']);
+  const made = events.find((e) => e.type === 'result').file;
+  assert.ok(made.startsWith(root));
+  assert.deepEqual(JSON.parse(Png.texts(fs.readFileSync(made), ['kajiba']).kajiba).own, { '2.feather': 8, '2.fill': 'black', '5.value': false, '20:21.switch': true });
+
+  const before = asked(), run = (more) => () => runner.run({ workflow: SWAP.name, values: { prompt: 'x' }, pictures: { '2.image': pngUrl(40, 30) }, ...more });
+  assert.throws(run({ pictures: {} }), /Choose a picture for Your picture/);
+  assert.throws(run({ pictures: { '2.image': 'C:\\secret.png' } }), /Your picture must be a PNG/);
+  assert.throws(run({ own: { '2.feather': 9999 } }), /Feather must be a whole number from 0 to 512/);
+  assert.equal(asked(), before, 'nothing is sent');
+  // A name ComfyUI does not offer is said when the job runs, as for Bloom's own lists.
+  events.length = 0;
+  run({ own: { '2.fill': 'pink' } })();
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /no Fill called pink/);
+});
+
+test('a picture the workflow\'s switches leave out needs none: ComfyUI gets a blank one', async (t) => {
+  const graph = {
+    ...KREA.graph, 90: { class_type: 'LoadImage', inputs: { image: '' } }, 91: { class_type: 'PrimitiveBoolean', inputs: { value: false } },
+    92: { class_type: 'ComfySwitchNode', inputs: { switch: ['91', 0], on_false: KREA.graph[KREA.outputs[0]].inputs.images, on_true: ['90', 0] } },
+    [KREA.outputs[0]]: { class_type: 'SaveImage', inputs: { images: ['92', 0] } },
+  };
+  const flow = Workflow.read(JSON.stringify({ ...KREA, graph, own: [{ at: [{ node: '90', input: 'image' }], type: 'picture', label: 'Scene' }, { at: [{ node: '91', input: 'value' }], type: 'bool', label: 'Edit' }] }));
+  const { events, runner, until, asked } = await setUp(t, { workflow: () => flow });
+  assert.throws(() => runner.run({ workflow: flow.name, own: { '91.value': true }, values: { prompt: 'x' } }), /Choose a picture for Scene/);
+  runner.run({ workflow: flow.name, own: { '91.value': false }, values: { prompt: 'x', seed: 1, steps: 2 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.match(asked(), /UPLOAD kajiba-\w+_2_own1\.png temp 64x64/);
 });
 
 test('ControlNet: its picture goes up and onto the sampler, its settings into the infotext; anything wrong is refused before anything is sent', async (t) => {

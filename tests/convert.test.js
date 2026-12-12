@@ -59,7 +59,8 @@ test('the conversion page may save its version, which it does once in a new Comf
 
 test('a PNG from ComfyUI gives its API graph, or its own form when it has only that; anything else is said', () => {
   const both = Png.withText(PNG, { prompt: JSON.stringify(API), workflow: JSON.stringify(UI) });
-  assert.deepEqual(Convert.kindOf(both), { api: API });
+  assert.deepEqual(Convert.kindOf(both), { api: API, ui: JSON.stringify(UI) });
+  assert.deepEqual(Convert.kindOf(Png.withText(PNG, { prompt: JSON.stringify(API) })), { api: API });
   assert.deepEqual(Convert.kindOf(Png.withText(PNG, { workflow: JSON.stringify(UI) })), { ui: JSON.stringify(UI) });
   assert.throws(() => Convert.kindOf(Png.withText(PNG, { parameters: 'a fox' }), 'x.png'), /x\.png is a picture with no ComfyUI workflow/);
   assert.throws(() => Convert.kindOf(Buffer.from('{nope'), 'a.json'), /a\.json is not a workflow: it is not JSON/);
