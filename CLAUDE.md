@@ -232,9 +232,10 @@ har bara det som är dess eget.
   lokalt med `KAJIBA_SLOW_FRAMES=150` innan PR:en öppnas, och pusha inte till en öppen PR för varje litet steg: varje push är en körning. Lokalt körs bara testfilerna för ändringen, högst 4 åt
   gången (`--test-concurrency=4`), och e2e-filerna tas bort ur ett glob för enhetstester. En ny push på samma gren avbryter den förra körningen.
 - **Samlingsgrenen `develop`** (John, 2026-12-11: "Man kan ju även skita i att göra en PR för varje branch"; 22 körningar den dagen,
-  en per liten önskan): en arbetsgren görs från `develop` (`git worktree add .claude/worktrees/<namn> -b <gren> develop`) och mergas
-  in i `develop` lokalt, utan PR, när ändringens testfiler är gröna lokalt med `KAJIBA_SLOW_FRAMES=150`; sedan pushas `develop` och
-  arbetsgrenen tas bort. En PR `develop` → main öppnas högst en gång om dagen, en dag då något ändrats, eller när John ber om det
+  en per liten önskan): en arbetsgren görs från `develop` med `node tools/worktree.js add <namn>` (kopian i
+  `.claude/worktrees/<namn>`, med `node_modules` på plats) och mergas in i `develop` lokalt, utan PR, när ändringens testfiler är
+  gröna lokalt med `KAJIBA_SLOW_FRAMES=150`; sedan pushas `develop`, och `node tools/worktree.js remove <namn>` tar bort kopian och
+  grenen. Det körs utanför kopian, och nekar när något skulle gå förlorat (också filer git ignorerar, som en rapport i `docs/`); städa aldrig för hand. En PR `develop` → main öppnas högst en gång om dagen, en dag då något ändrats, eller när John ber om det
   ("En gång per dag är mer än tillräckligt"), och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön") med
   `gh pr merge --merge`, **aldrig `--delete-branch`**: `develop` står kvar. Kajibas mapp (`C:\CKG\apps\kajiba`) står på `develop`, så
   exen från `npm run package` där är det senaste, och den ska inte bytas till en annan gren. Repot är publikt till nyår (gratis CI);
