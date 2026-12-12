@@ -41,6 +41,22 @@ test('a LoRA that is not here is left out: a pack\'s row turned off, ComfyUI\'s 
   assert.deepEqual(L.leaveOut(graph, ['here']), [], 'a second time there is nothing left');
 });
 
+test('many LoRA rows and loaders, and loaders in a ring, are gone through at once (security review 2026-12-12)', () => {
+  const N = 8000, chain = { m: { class_type: 'UNETLoader', inputs: {} } };
+  for (let i = 0; i < N; i++) chain['l' + i] = { class_type: 'LoraLoaderModelOnly', inputs: { model: [i ? 'l' + (i - 1) : 'm', 0], lora_name: 'gone' + i } };
+  chain.end = { class_type: 'KSampler', inputs: { model: ['l' + (N - 1), 0] } };
+  const rows = JSON.stringify(Array.from({ length: 20000 }, (_, i) => ({ name: 'x/' + i, enabled: true })));
+  const listed = { 1: { class_type: 'Pack LoRAs', inputs: { loras: rows } } };
+  const ring = { a: { class_type: 'LoraLoaderModelOnly', inputs: { model: ['b', 0], lora_name: 'gone' } }, b: { class_type: 'LoraLoaderModelOnly', inputs: { model: ['a', 0], lora_name: 'gone' } }, end: { class_type: 'KSampler', inputs: { model: ['a', 0] } } };
+  const t = Date.now();
+  assert.equal(L.leaveOut(chain, []).length, N);
+  L.relocate(listed, () => null, Array.from({ length: 500 }, (_, i) => 'here/' + i));
+  L.leaveOut(ring, []);
+  assert.ok(Date.now() - t < 500, 'took ' + (Date.now() - t) + ' ms');
+  assert.deepEqual(chain, { m: chain.m, end: { class_type: 'KSampler', inputs: { model: ['m', 0] } } });
+  assert.equal(JSON.parse(listed[1].inputs.loras)[499].name, 'here/499');
+});
+
 test('the draft says which LoRAs are left out, and not that they, or a picture that has a box, are missing', () => {
   const api = copy(API);
   api[7].inputs.vae_name = 'flux/v.safetensors';

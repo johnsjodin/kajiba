@@ -130,10 +130,14 @@ function valueFor(key, v, list) {
   }
 }
 
+// Made from somebody else's file (main/guess.js finish), not one that comes with Kajiba. Those need the files they name: MOSS edit
+// without its LoRA changes nothing, so its run is refused instead.
+const isLoaded = (workflow) => typeof workflow.source.loaded === 'string';
+
 // The graph for a job. job: { values: { <key>: value }, loras: [{ name, weight }], own: { <id>: value }, pictures: { <id>: the uploaded
 // picture } } (main/own-controls.js fill). lists: { <key>: [names] } for choices and loras, and own: { <id>: [names] }, from ComfyUI's
 // /object_info (names it does not have are refused, so that a page can only pick what is there); allLoras: every LoRA ComfyUI has,
-// when the graph's own LoRAs that are not among them are left out. The workflow is never changed.
+// when a loaded workflow's own LoRAs that are not among them are left out. The workflow is never changed.
 function build(workflow, job, lists = {}) {
   const graph = JSON.parse(JSON.stringify(workflow.graph));
   const values = (job && job.values) || {};
@@ -162,7 +166,7 @@ function build(workflow, job, lists = {}) {
     if (d > 0 && d < 1) graph[at.node].inputs[at.input] = Math.min(MAX_OVER, Math.floor(Number(graph[at.node].inputs[at.input]) / d));
   }
   if (workflow.own && job) Own.fill(graph, workflow.own, job.own, job.pictures, lists.own);
-  if (lists.allLoras) LocalFiles.leaveOut(graph, lists.allLoras);
+  if (lists.allLoras && isLoaded(workflow)) LocalFiles.leaveOut(graph, lists.allLoras);
   for (const at of Object.values(workflow.controls)) if (at.builtin && graph[at.node].inputs[at.input] === '') useBuiltin(graph, at);
   chainLoras(graph, workflow.loras, (job && job.loras) || [], lists.loras || null);
   for (const id of workflow.outputs) {
@@ -314,4 +318,4 @@ function foreign(info, graph, outputs = []) {
   return out;
 }
 
-module.exports = { KINDS, KEYS, HIRES_KEYS, kindOf, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, valueFor, newSeed, nodeTypes, optionsOf, missing, foreign, describe, readFolders };
+module.exports = { KINDS, KEYS, HIRES_KEYS, kindOf, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, isLoaded, valueFor, newSeed, nodeTypes, optionsOf, missing, foreign, describe, readFolders };

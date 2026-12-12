@@ -109,8 +109,7 @@
     if (loras.length) row('LoRAs', loras.map((r) => stem(r.name) + ' ' + r.weight + chosen(r)).join(', '), 'LoRA rows', { loras });
     if (styles.length) row('Styles', styles.join(', '), 'Styles', { styles });
     // The workflow's own controls (src/own-form.js), which only a picture made with the same workflow can fill.
-    const mine = own && own.workflow === target ? OwnForm.fromRecord(wf && wf.own, own.own) : null;
-    if (mine) row('Workflow controls', mine.said, 'The workflow\'s own controls', { own: mine.boxes });
+    if (own && own.workflow === target) for (const r of OwnForm.fromRecord(wf && wf.own, own.own)) row(r.part, r.said, 'The workflow\'s own controls', { own: r.boxes });
 
     const number = (key, label, v) => (has(key) ? row(label, v, label === 'Seed' ? null : label, { [key]: Number(v) }) : notHere(label, v));
     // Hires fix: Forge's keys for its second pass, with Denoising strength as its denoise; a picture without them had it off. The
@@ -234,7 +233,7 @@
         if (k === 'loras') loras = v;
         else if (k === 'styles') styles = v;
         else if (k === 'detailer') detailer = v;
-        else if (k === 'own') own = v;
+        else if (k === 'own') own = { ...own, ...v };
         else values[k] = v;
       }
     }

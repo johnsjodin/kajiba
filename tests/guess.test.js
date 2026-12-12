@@ -67,6 +67,10 @@ test('a size from a node that takes nothing in is set there; a size of 0, a node
   const one = Guess.guess(size({ width: 1152, height: 1728, ratio: '2:3' }), 'T');
   assert.deepEqual([one.controls.width, one.controls.height], [{ node: '10', input: 'width' }, { node: '10', input: 'height' }]);
   assert.equal(one.fields.width.list.length, 1, 'found by its own name and through the link, there once');
+  const seed = { ...TEMPLATE, 12: { class_type: 'RandomNoise', inputs: { noise_seed: ['20', 0] } }, 20: { class_type: 'Pack Seed', inputs: { seed: 7 } } };
+  assert.deepEqual(Guess.guess(seed, 'T').controls.seed, { node: '20', input: 'seed' });
+  const reckoned = Guess.guess(size({ multiple_of: 16 }), 'T');
+  assert.deepEqual(reckoned.controls.width, { node: '11', input: 'width' }, 'a number a size is reckoned from is not the size');
   const resize = { ...TEMPLATE, 11: { class_type: 'Pack Resize', inputs: { width: 0, height: 0, megapixels: 2 } } };
   assert.deepEqual([Guess.guess(resize, 'T').controls.width, Guess.guess(resize, 'T').fields.width.guess], [undefined, -1]);
 });

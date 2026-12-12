@@ -13,6 +13,10 @@ const MOST_PICTURES = 8; // each is held while its job waits (main/runner.js MAX
 const MAX_LABEL = 80;
 const MAX_TIP = 600;
 const MAX_TEXT = 100000;
+const MAX_LISTED = 500;  // fields in Load workflow's list (a file is somebody else's; AusBoss's longest has 115)
+const MAX_STEPS = 10000; // links followed for one file's subgraph inputs
+// A field for a key is not shown: what a control says goes into the picture's file and Bloom's saved settings, in plain text.
+const SECRET = /api[-_ ]?key|passw|secret|credential|token(?![a-z])/i;
 
 const VALUE = /^(value|text|string|number|int|float|boolean)$/i; // the one field of a node that is only a value
 
@@ -38,7 +42,7 @@ function specOf(info, type, input) {
 
 // What kind of control a field is, from its description and the value the workflow has in it, or null: not one a person sets (a
 // link's, a list a pack's own page draws and keeps as JSON, a kind Bloom does not know).
-function typeOf(spec, value) {
+function typeOf(spec, value, input) {
   if (!Array.isArray(spec)) return null;
   const more = spec[1] || {};
   if (more.forceInput || more.hidden) return null;
@@ -47,7 +51,7 @@ function typeOf(spec, value) {
   if (spec[0] === 'INT') return Number.isInteger(value) ? 'int' : null;
   if (spec[0] === 'FLOAT') return Number.isFinite(value) ? 'float' : null;
   if (spec[0] === 'BOOLEAN') return typeof value === 'boolean' ? 'bool' : null;
-  if (spec[0] === 'STRING') return typeof value === 'string' && !isData(value) ? 'text' : null;
+  if (spec[0] === 'STRING') return typeof value === 'string' && !SECRET.test(input) && !isData(value) ? 'text' : null;
   return null;
 }
 function isData(text) {
@@ -63,17 +67,32 @@ function hints(text) {
   try { g = JSON.parse(text); } catch { return []; }
   if (!g || !Array.isArray(g.nodes)) return [];
   const subs = new Map(((g.definitions && Array.isArray(g.definitions.subgraphs)) ? g.definitions.subgraphs : []).filter((s) => s && s.id).map((s) => [String(s.id), s]));
-  // The fields a subgraph's input `slot` ends in, through subgraphs in it. `depth` ends a file whose subgraphs hold each other.
-  const ends = (sub, slot, prefix, depth) => {
-    const out = [], inner = new Map((sub.nodes || []).map((n) => [String(n.id), n]));
-    if (depth > 8) return out;
-    for (const l of sub.links || []) {
-      if (!l || l.origin_id !== -10 || l.origin_slot !== slot) continue;
-      const node = inner.get(String(l.target_id)), at = node && (node.inputs || [])[l.target_slot];
+  // A subgraph's nodes by id, and what each of its inputs feeds in it, worked out once.
+  const insides = new Map();
+  const inside = (sub) => {
+    if (!insides.has(sub)) {
+      const nodes = new Map((sub.nodes || []).filter(Boolean).map((n) => [String(n.id), n])), feeds = new Map();
+      for (const l of sub.links || []) {
+        if (!l || l.origin_id !== -10) continue;
+        if (!feeds.has(l.origin_slot)) feeds.set(l.origin_slot, []);
+        feeds.get(l.origin_slot).push(l);
+      }
+      insides.set(sub, { nodes, feeds });
+    }
+    return insides.get(sub);
+  };
+  // The fields a subgraph's input `slot` ends in, through subgraphs in it, into `out`. path: the subgraphs it is in, since a file may
+  // say that one holds itself; steps: what one file may take in all, since each may feed the next many times.
+  let steps = 0;
+  const ends = (sub, slot, prefix, path, out) => {
+    const { nodes, feeds } = inside(sub);
+    for (const l of feeds.get(slot) || []) {
+      if (++steps > MAX_STEPS) return out;
+      const node = nodes.get(String(l.target_id)), at = node && (node.inputs || [])[l.target_slot];
       if (!at) continue;
       const deeper = subs.get(String(node.type));
-      if (deeper) out.push(...ends(deeper, l.target_slot, prefix + node.id + ':', depth + 1));
-      else out.push({ node: prefix + node.id, input: String(at.name) });
+      if (!deeper) out.push({ node: prefix + node.id, input: String(at.name) });
+      else if (!path.includes(deeper)) ends(deeper, l.target_slot, prefix + node.id + ':', [...path, deeper], out);
     }
     return out;
   };
@@ -83,7 +102,7 @@ function hints(text) {
     if (!sub) continue;
     (n.inputs || []).forEach((i, slot) => {
       if (!i || !i.widget || (i.link !== null && i.link !== undefined)) return;
-      const at = ends(sub, slot, n.id + ':', 0);
+      const at = ends(sub, slot, n.id + ':', [sub], []);
       if (at.length) found.push({ label: plain(i.label || i.name), group: String(n.title || sub.name || ''), at });
     });
   }
@@ -99,7 +118,7 @@ function find(graph, info, { forward = [], reach, skip = [], taken = [] }) {
   const usable = (f) => own(graph, f.node) && reach.has(f.node) && !skip.includes(f.node) && own(graph[f.node].inputs, f.input) && !taken.some((t) => same(t, f));
   const describe = (f) => {
     const node = graph[f.node], value = node.inputs[f.input], spec = specOf(info, node.class_type, f.input);
-    const type = isLink(value) ? null : typeOf(spec, value);
+    const type = isLink(value) ? null : typeOf(spec, value, f.input);
     if (!type) return null;
     const more = spec[1] || {}, out = { type, value, tip: String(more.tooltip || '').slice(0, MAX_TIP) };
     if (type === 'int' || type === 'float') {
@@ -108,26 +127,27 @@ function find(graph, info, { forward = [], reach, skip = [], taken = [] }) {
     if (type === 'text' && more.multiline) out.multiline = true;
     return out;
   };
-  const list = [], used = [];
+  const list = [], used = new Set(), key = (f) => f.node + '.' + f.input;
   for (const h of forward) {
-    const at = h.at.filter(usable), first = at.length && describe(at[0]);
+    if (list.length >= MAX_LISTED) break;
+    const at = [...new Map(h.at.map((f) => [key(f), f])).values()].filter((f) => !used.has(key(f)) && usable(f)), first = at.length && describe(at[0]);
     // All of them are the same control: one that is of another kind has its own.
     const alike = first ? at.filter((f) => { const d = describe(f); return d && d.type === first.type; }) : [];
     if (!alike.length) continue;
-    list.push({ at: alike, ...first, label: h.label.slice(0, MAX_LABEL), group: h.group, on: true });
-    used.push(...alike);
+    list.push({ at: alike, ...first, label: h.label.slice(0, MAX_LABEL), group: h.group.slice(0, MAX_LABEL), on: true });
+    for (const f of alike) used.add(key(f));
   }
   for (const [node, n] of Object.entries(graph)) {
     const inputs = Object.keys(n.inputs || {});
     for (const input of inputs) {
       const f = { node, input };
-      if (!usable(f) || used.some((u) => same(u, f))) continue;
+      if (list.length >= MAX_LISTED || used.has(key(f)) || !usable(f)) continue;
       const d = describe(f);
       if (!d) continue;
       // A node that is only a value (Boolean, Integer, Text) or has a box for a picture is there to be set, and its title says what it
       // is. One inside a subgraph ("41:17") the author put out of sight: it is listed, not ticked.
       const value = inputs.length === 1 && VALUE.test(input) && !node.includes(':'), forPicture = d.type === 'picture';
-      list.push({ at: [f], ...d, label: (value || forPicture ? called(titleOf(n)) : plain(input)).slice(0, MAX_LABEL), group: titleOf(n), on: value || forPicture });
+      list.push({ at: [f], ...d, label: (value || forPicture ? called(titleOf(n)) : plain(input)).slice(0, MAX_LABEL), group: titleOf(n).slice(0, MAX_LABEL), on: value || forPicture });
     }
   }
   return list.filter((c) => c.on).concat(list.filter((c) => !c.on));
@@ -218,4 +238,4 @@ const describe = (controls, graph) => controls.map((c) => ({
   value: graph[c.at[0].node].inputs[c.at[0].input],
 }));
 
-module.exports = { TYPES, MOST, MOST_PICTURES, idOf, specOf, hints, find, kept, read, valueFor, boundsOf, fill, needed, describe };
+module.exports = { TYPES, VALUE, MOST, MOST_PICTURES, idOf, specOf, hints, find, kept, read, valueFor, boundsOf, fill, needed, describe };

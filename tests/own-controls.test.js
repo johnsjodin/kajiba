@@ -23,6 +23,34 @@ test('the subgraph inputs the author named are read from ComfyUI\'s own form, to
   assert.deepEqual(Own.hints(JSON.stringify(loop)), []);
 });
 
+// Security review 2026-12-12: a file of 3 KB took the main process days, and one of 145 KB sent the page 40 MB.
+test('a file made to be heavy is read at once: subgraphs that hold each other many times, and one field put forward hundreds of times', () => {
+  const links = Array.from({ length: 20 }, () => ({ origin_id: -10, origin_slot: 0, target_id: 2, target_slot: 0 }));
+  const sub = (id, inner) => ({ id, nodes: [{ id: 2, type: inner, inputs: [{ name: 'x' }] }], links });
+  const top = { id: 1, type: 's0', inputs: [{ name: 'x', widget: {}, link: null }] };
+  const itself = { nodes: [top], definitions: { subgraphs: [sub('s0', 's0')] } };
+  const deep = { nodes: [top], definitions: { subgraphs: Array.from({ length: 8 }, (_, i) => sub('s' + i, i < 7 ? 's' + (i + 1) : 'Pack Crop')) } };
+  const t = Date.now();
+  assert.deepEqual(Own.hints(JSON.stringify(itself)), []);
+  assert.ok(Own.hints(JSON.stringify(deep)).every((h) => h.at.length <= 10000));
+  assert.ok(Date.now() - t < 1000, 'took ' + (Date.now() - t) + ' ms');
+
+  const graph = { 1: { class_type: 'Pack Crop', inputs: { feather: 24 }, _meta: { title: 'T'.repeat(5000) } } };
+  const many = Array.from({ length: 400 }, () => ({ label: 'x', group: 'G'.repeat(5000), at: [{ node: '1', input: 'feather' }, { node: '1', input: 'feather' }] }));
+  const own = Own.find(graph, INFO, { forward: many, reach: new Set(['1']) });
+  assert.deepEqual(own.map((c) => [c.at.length, c.group.length]), [[1, 80]]);
+  assert.equal(Own.find(graph, INFO, { reach: new Set(['1']) })[0].group.length, 80);
+  const wide = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [i, { class_type: 'Pack Crop', inputs: { feather: 1 } }]));
+  assert.equal(Own.find(wide, INFO, { reach: new Set(Object.keys(wide)) }).length, 500);
+});
+
+test('a field for a key or a password is never a control: what one types in a control goes into the picture\'s file', () => {
+  const names = ['api_key', 'apiKey', 'hf_token', 'token', 'client_secret', 'Password', 'credentials', 'author', 'keyword', 'tokens_text', 'monkey'];
+  const info = { Ask: { input: { required: Object.fromEntries(names.map((n) => [n, ['STRING', {}]])) } } };
+  const graph = { 1: { class_type: 'Ask', inputs: Object.fromEntries(names.map((n) => [n, ''])) } };
+  assert.deepEqual(Own.find(graph, info, { reach: new Set(['1']) }).map((c) => c.at[0].input), ['author', 'keyword', 'tokens_text', 'monkey']);
+});
+
 test('the list has what the author put forward ticked first, then every other field a person could set, and nothing that does nothing', () => {
   const own = draft().own, named = (on) => own.filter((c) => c.on === on).map((c) => c.label + ': ' + c.type);
   assert.deepEqual(named(true), ['Keep the colours: bool', 'Megapixels: float', 'Your picture: picture', 'Swap the body: bool']);

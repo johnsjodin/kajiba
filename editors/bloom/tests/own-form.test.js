@@ -61,9 +61,13 @@ test('the boxes as the job\'s values, or the first that is wrong with its id', (
 
 test('a picture gives back the controls it was made with, to its own workflow only', () => {
   const own = { '2.value': false, '3.value': 4, '4.steps': 'many', '5.fill': 'black', 'gone.x': 1 };
-  assert.deepEqual(F.fromRecord(OWN, own), { boxes: { '2.value': false, '3.value': '4', '5.fill': 'black' }, said: 'Edit off, Megapixels 4, Fill black' });
-  assert.equal(F.fromRecord(OWN, undefined), null);
-  assert.equal(F.fromRecord(undefined, own), null);
+  assert.deepEqual(F.fromRecord(OWN, own), [{ part: 'Workflow controls', said: 'Edit off, Megapixels 4, Fill black', boxes: { '2.value': false, '3.value': '4', '5.fill': 'black' } }]);
+  // A text has a line of its own, so that a long one hides nothing and can be left out (security review 2026-12-12).
+  const text = { id: '9.text', type: 'text', label: 'Address', value: '' };
+  assert.deepEqual(F.fromRecord([...OWN, text], { '2.value': true, '9.text': 'x' }).map((r) => [r.part, r.said, r.boxes]), [['Workflow controls', 'Edit on', { '2.value': true }], ['Address', 'x', { '9.text': 'x' }]]);
+  assert.deepEqual(F.fromRecord([text], { '9.text': 'x' }).map((r) => r.part), ['Address']);
+  assert.deepEqual(F.fromRecord(OWN, undefined), []);
+  assert.deepEqual(F.fromRecord(undefined, own), []);
   const wf = (name) => ({ name, family: 'qwen21', kind: 'other', values: { prompt: '' }, own: OWN });
   const texts = { parameters: 'a fox\nSteps: 4', kajiba: JSON.stringify({ workflow: 'W', template: { prompt: 'a fox', negative: '' }, own }) };
   const plan = Info.plan(texts, { workflows: [wf('W'), wf('V')], current: 'W', lists: {} });

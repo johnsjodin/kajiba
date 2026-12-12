@@ -41,8 +41,8 @@ function listsFor(info, workflow) {
 }
 // Every LoRA ComfyUI has, or null: it does not say.
 const lorasOf = (info) => Workflow.optionsOf(info, 'LoraLoader', 'lora_name') || Workflow.optionsOf(info, 'LoraLoaderModelOnly', 'lora_name');
-// The LoRAs in the graph itself that are not on this computer, which each run leaves out.
-const leftOut = (info, graph) => (lorasOf(info) ? LocalFiles.leaveOut(JSON.parse(JSON.stringify(graph)), lorasOf(info)) : []);
+// The LoRAs in a loaded workflow's own graph that are not on this computer, which each run leaves out.
+const leftOut = (info, workflow) => (lorasOf(info) && Workflow.isLoaded(workflow) ? LocalFiles.leaveOut(JSON.parse(JSON.stringify(workflow.graph)), lorasOf(info)) : []);
 
 // The node types the workflow needs that ComfyUI has not got (a node pack that is not installed).
 const missingNodes = (info, workflow) => Workflow.nodeTypes(workflow).filter((t) => !info[t]);
@@ -569,7 +569,7 @@ function create(options) {
       models: Workflow.optionsOf(info, 'ControlNetLoader', 'control_net_name') || [], types: Workflow.optionsOf(info, 'SetUnionControlNetType', 'type') || [],
       modules: Derive.CONTROL_MODULES.filter((m) => (m === 'canny' ? !!info.Canny : m === 'depth' ? da3 : true)),
     };
-    return { ...got, modelFamilies, hires, background, detect, control, missingNodes: missingNodes(info, workflow), leftOut: leftOut(info, workflow.graph) };
+    return { ...got, modelFamilies, hires, background, detect, control, missingNodes: missingNodes(info, workflow), leftOut: leftOut(info, workflow) };
   }
 
   return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, models, modelPicture, lookup, folderPaths, info: objectInfo, lists, saved };

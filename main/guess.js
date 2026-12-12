@@ -63,12 +63,13 @@ function distances(graph, starts) {
   return far;
 }
 
-// Where the number in a field fed by a link is set: the field of the node at the other end, when that node is only a value (Integer,
-// Seed), or has a field of the same name and takes nothing in (a size node's width). null: it is reckoned from something.
+// Where the number in a field fed by a link is set: the field of the node at the other end, when that node is only a value (Integer),
+// or has a field of the same name and takes nothing in (a size node's width; seed and noise_seed are the same). null: it is reckoned
+// from something.
 function source(graph, link, input) {
   const node = graph[link[0]], fields = Object.entries((node && node.inputs) || {});
   if (!fields.length || fields.some(([, v]) => isLink(v))) return null;
-  const named = fields.find(([name]) => name === input) || (fields.length === 1 && fields[0]);
+  const named = fields.find(([name]) => name === input || (/seed$/.test(name) && /seed$/.test(input))) || (fields.length === 1 && Own.VALUE.test(fields[0][0]) && fields[0]);
   return named && typeof named[1] === 'number' ? { node: String(link[0]), input: named[0] } : null;
 }
 

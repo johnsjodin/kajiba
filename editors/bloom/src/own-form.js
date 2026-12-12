@@ -70,19 +70,20 @@
     return { own };
   }
 
-  // A picture's record (Bloom's own text in its PNG) as boxes for this workflow: those it has, of the right kind, with a line that
-  // says them; null when there are none.
+  // A picture's record (Bloom's own text in its PNG) as PNG Info's rows for this workflow: [{ part, said, boxes }], those it has, of the
+  // right kind, in one row, and each text in one of its own (the picture may be a stranger's: a long text must not hide the rest).
   function fromRecord(controls, own) {
-    if (!own || typeof own !== 'object') return null;
-    const boxes = {}, said = [];
+    if (!own || typeof own !== 'object') return [];
+    const boxes = {}, said = [], texts = [];
     for (const c of controls || []) {
       const v = Object.prototype.hasOwnProperty.call(own, c.id) ? own[c.id] : undefined;
       const right = c.type === 'bool' ? typeof v === 'boolean' : c.type === 'int' || c.type === 'float' ? typeof v === 'number' : c.type !== 'picture' && typeof v === 'string';
       if (!right) continue;
+      if (c.type === 'text') { texts.push({ part: c.label, said: v, boxes: { [c.id]: v } }); continue; }
       boxes[c.id] = c.type === 'bool' ? v : String(v);
       said.push(c.label + ' ' + (c.type === 'bool' ? (v ? 'on' : 'off') : v));
     }
-    return said.length ? { boxes, said: said.join(', ') } : null;
+    return (said.length ? [{ part: 'Workflow controls', said: said.join(', '), boxes }] : []).concat(texts);
   }
 
   // The lists whose value ComfyUI has not got: their labels with the value. lists: { <id>: [names] or null }.
