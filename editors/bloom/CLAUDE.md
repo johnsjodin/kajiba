@@ -177,6 +177,15 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   gjordes från (`drawLayers(ctx, shown)`) och blir ett lager först med Apply. Händelserna bär jobbets `kind`, så Create och Refine
   hör var sina. `tests/refine.e2e.test.js`. Knappar i en `.kajiba-dialog` får `kajiba.css` kontrollhöjd: ett kort eller en
   ordknapp skrivs `.kajiba-dialog .klass`. Id:t och klassen `gen-styles` är stilchipsens rad; Edit styles är `gen-es`.
+- **Karaktärerna** (Kajibas `docs/character-generator.md`; steg 1, grunden: rena regler, sidan laddar dem inte än). Färgkodade
+  teckningar blir pixlar utan modell, och en figur är en kropp med delar ovanpå. `src/char-map.js` (teckningen som karta av
+  kroppsdelar: cellen 64 × 64 med fötterna ovanför rad 52, huvudet, spegling, händerna), `src/char-paint.js` (tonerna, och en ny färg
+  som ett byte av fyra värden), `src/char-wear.js` (plagg och det på huvudet, och vad en hatt döljer), `src/char-stack.js` (vad som är
+  framför vad i varje riktning; det som hålls läggs vid handen), `src/char-library.js` (formatet: `body.json`, `part.json` och en
+  sparad karaktär, kontrollerade) och `src/char-build.js` (teckningar till bibliotekets ark). Laddordningen: som här. **En dels pixlar
+  har bara materialens färger**, alla olika, så färgen säger vilken ton det är; en pixel i en annan färg är målad för hand och rörs
+  aldrig. `node tools/characters.js <källmapp> <bibliotek>` bygger biblioteket. Källorna och biblioteket ligger i Kajibas
+  `docs/characters/`, utanför repot: flera av teckningarna är gjorda med Qwen-Image, vars licens inte är klar för det.
 - **Laddordningen** (`index.html`, och `boot` i `tests/fake-dom.js` i samma ordning):
   `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
