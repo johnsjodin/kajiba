@@ -1,18 +1,18 @@
 // The library of characters: what body.json, part.json and a saved character may say, and which files belong to them. It is read from a folder anyone
 // can put files in, so everything is checked and only what is known is kept. No browser APIs; main and the page use the same file.
 //
-//   <library>/bodies/<body>/body.json, <animation>.png
+//   <library>/bodies/<body>/body.json, <animation>.png, and doll-<animation>-<view>-<step>.png: the colour-coded drawings new parts are drawn on
 //   <library>/parts/<body>/<part>/part.json, <animation>.png, <animation>.over.png, <animation>.hides.png, or held.png
 (function (root) {
   'use strict';
 
-  const { CELL } = root.CharMap || require('./char-map.js');
+  const { CELL, BODY } = root.CharMap || require('./char-map.js');
   const { isRamp } = root.CharPaint || require('./char-paint.js');
   const { SLOTS, DIRECTIONS, HELD } = root.CharStack || require('./char-stack.js');
   const { invisible } = root.Values || require('./values.js');
 
   const VERSION = 1;
-  const MOST = { steps: 16, ms: 5000, materials: 8, animations: 32, name: 60, held: HELD };
+  const MOST = { steps: 16, ms: 5000, materials: 8, animations: 32, name: 60, held: HELD, drawn: 2048 };
   const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   // An id is also a folder's or a file's name: small letters, digits and single dashes, and none of the names Windows keeps for itself.
   const isId = (v) => typeof v === 'string' && v.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v) && !/^(con|prn|aux|nul|com\d|lpt\d)$/.test(v);
@@ -57,7 +57,41 @@
       need(areTimes(a.ms), `The times of ${id} are not right.`);
       out.animations[id] = { name: nameOf(a.name), ms: a.ms.slice(), hands: handsOf(a.hands, a.ms.length, id) };
     }
+    if (json.doll !== undefined) out.doll = dollIn(json.doll, out);
     return out;
+  }
+  // What the drawings of a body are read with, so that parts can be drawn on it (char-build.js ready): { colours: { <part of the body>: [[r, g, b]] },
+  // withoutRow, animations: { <id>: { bob, raise, reach, scale, size, front: how many are drawn from the front } } }. From the side there is one for each step.
+  function dollIn(json, own) {
+    const all = Object.entries(own.animations), many = (v, least, most) => typeof v === 'number' && v >= least && v <= most, out = { colours: {}, animations: {} };
+    need(isObject(json) && isObject(json.colours) && isObject(json.animations) && own.animations.stand && own.animations.stand.ms.length === 1 && own.materials.length === 2, 'Its drawings are not described right.');
+    for (const name of BODY) {
+      const list = json.colours[name];
+      need(Array.isArray(list) && list.length > 0 && list.length <= 4 && list.every((c) => Array.isArray(c) && c.length === 3 && c.every((v) => isWhole(v, 0, 255))), `The colour of its ${name} is not right.`);
+      out.colours[name] = list.map((c) => c.slice());
+    }
+    if (json.withoutRow !== undefined) { need(isWhole(json.withoutRow, 0, CELL.size), 'The row it leaves out is not right.'); out.withoutRow = json.withoutRow; }
+    for (const [id, { ms }] of all) {
+      const a = json.animations[id], n = ms.length, wrong = `The drawings of ${id} are not described right.`, has = (key, ok) => { if (a[key] !== undefined) { need(ok(a[key]), wrong); out.animations[id][key] = JSON.parse(JSON.stringify(a[key])); } };
+      need(isObject(a) && Array.isArray(a.size) && a.size.length === 2 && a.size.every((v) => isWhole(v, 16, MOST.drawn)) && (a.front === n || (n % 2 === 0 && a.front === n / 2)), wrong);
+      out.animations[id] = { size: a.size.slice(), front: a.front };
+      has('bob', (v) => Array.isArray(v) && v.length === n && v.every((dy) => isWhole(dy, 0, 7)));
+      has('raise', (v) => Array.isArray(v) && v.length === 2 && v.every((y) => isWhole(y, 0, CELL.size - 1)));
+      has('reach', (v) => isWhole(v, 0, CELL.size / 2 - 1));
+      if (a.scale !== undefined) {
+        out.animations[id].scale = {};
+        for (const view of ['side', 'front']) { const s = isObject(a.scale) && a.scale[view]; need(isObject(s) && many(s.ground, 1, MOST.drawn) && many(s.inv, 1, 256), wrong); out.animations[id].scale[view] = { ground: s.ground, inv: s.inv }; }
+      }
+    }
+    return out;
+  }
+  // The same with the names of its files, as char-build.js ready takes it, or null for a body without drawings.
+  function dollOf(own) {
+    if (!own.doll) return null;
+    const file = (id, view, s) => `doll-${id}-${view}-${s}.png`, list = (id, view, n) => Array.from({ length: n }, (_, s) => file(id, view, s)), animations = {};
+    for (const [id, { ms }] of Object.entries(own.animations)) animations[id] = { ...own.doll.animations[id], ms, side: list(id, 'side', ms.length), front: list(id, 'front', own.doll.animations[id].front) };
+    const stand = (view) => file('stand', view, 0);
+    return { id: own.id, tall: own.tall, colours: own.doll.colours, withoutRow: own.doll.withoutRow, size: animations.stand.size, standing: { side: stand('side'), front: stand('front'), back: stand('back') }, animations };
   }
   const areTimes = (list) => Array.isArray(list) && list.length > 0 && list.length <= MOST.steps && list.every((ms) => isWhole(ms, 1, MOST.ms));
   function handsOf(hands, steps, id) {
@@ -116,7 +150,7 @@
   // Whether a picture has the size its file must have. Asked before the picture is unpacked: its file can be small and the picture enormous.
   const fits = ({ steps }, width, height) => (steps === null ? isWhole(width, 1, MOST.held) && isWhole(height, 1, MOST.held) : width === steps * CELL.size && height === DIRECTIONS.length * CELL.size);
 
-  const api = { VERSION, MOST, isId, body, part, character, files, fits };
+  const api = { VERSION, MOST, isId, body, dollOf, part, character, files, fits };
   root.CharLibrary = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -11,6 +11,7 @@
   const Paint = root.CharPaint || require('./char-paint.js');
   const Wear = root.CharWear || require('./char-wear.js');
   const Stack = root.CharStack || require('./char-stack.js');
+  const Library = root.CharLibrary || require('./char-library.js');
   const { CELL, AIR, BODY, TWIN } = M;
 
   const steps = (n, make) => Array.from({ length: n }, (_, s) => make(s));
@@ -19,6 +20,40 @@
   const down = (map, dy) => { if (!dy) return map; const out = new map.constructor(map.length).fill(map instanceof Int8Array ? AIR : 0); out.set(map.subarray(0, map.length - dy * CELL.size), dy * CELL.size); return out; };
   // A whole lap from what was drawn: turned(value) is what a step is half a lap later.
   const lap = (list, n, turned) => (list.length === n ? list : [...list, ...list.map(turned)]);
+
+  // A body ready to dress: its heads, the body in every step of every animation, and how it stands. from: { colours, tall, withoutRow, size, standing:
+  // { side, front, back }, animations: { <id>: { ms, bob, raise, reach, scale, size, side: [file], front: [file] } } }, as tools/characters.js and a
+  // library's body (char-library.js dollOf) say it. read(file, [width, height]) gives a picture.
+  function ready(from, read) {
+    const head = heads(viewsOf(from.standing, from.size, read), from.colours, from.tall, from.withoutRow ?? null), moving = {};
+    for (const [id, a] of Object.entries(from.animations)) moving[id] = animate({ ...a, side: a.side.map((f) => read(f, a.size)), front: a.front.map((f) => read(f, a.size)) }, head, from.colours);
+    const still = moving.stand;
+    return { from, head, moving, standing: { side: still.rows[2][0].map, front: still.rows[0][0].map, back: still.rows[3][0].map } };
+  }
+  const viewsOf = (files, size, read) => Object.fromEntries(Object.entries(files).map(([view, file]) => [view, read(file, size)]));
+
+  // A part from its drawings, on a body that is ready: { json, sheets: { <file>: picture } }, as the library keeps it. part: { id, name, slot, kind,
+  // materials, colours, ... } (tools/characters.js says which kinds there are and what each needs).
+  function part(part, { from, head, moving, standing }, read) {
+    const item = { kajiba: 'part', version: Library.VERSION, id: part.id, name: part.name, body: from.id, slot: part.slot, materials: part.materials }, sheets = {};
+    if (part.kind === 'held') {
+      sheets['held.png'] = read(part.pictures, null);
+      return { json: Library.part({ ...item, held: { grip: part.grip } }), sheets };
+    }
+    item.animations = [];
+    for (const [id, a] of Object.entries(from.animations)) {
+      let made;
+      if (part.kind === 'eyes') made = eyes(part, head, moving[id]);
+      else if (part.kind === 'clothes' || part.kind === 'hanging') {
+        if (!part.pictures[id]) continue;
+        made = worn(part, Object.fromEntries(Object.entries(part.pictures[id]).map(([view, list]) => [view, list.map((f) => read(f, a.size))])), moving[id]);
+      } else made = onHead(part, viewsOf(part.pictures, from.size, read), head, standing, moving[id]);
+      item.animations.push(id);
+      sheets[`${id}.png`] = made.sheet;
+      for (const more of ['over', 'hides']) if (made[more]) { item[more] = true; sheets[`${id}.${more}.png`] = made[more]; }
+    }
+    return { json: Library.part(item), sheets };
+  }
 
   // Where a drawing lies: its own middle is the head's, the ground and the scale are the film's, the same for every step.
   const placed = (drawing, { ground, inv }) => { const b = M.box(drawing, (part) => part === drawing.names.indexOf('head')); return { cx: (b.x0 + b.x1) / 2, ground, inv }; };
@@ -113,7 +148,7 @@
     return { sheet: Stack.layCells([steps(body.n, (s) => cell(front, y('front', s))), steps(body.n, (s) => cell(left, y('side', s))), steps(body.n, (s) => cell(right, y('side', s))), steps(body.n, () => cell([], 0))]) };
   }
 
-  const api = { heads, animate, bodySheet, worn, onHead, eyes };
+  const api = { ready, part, heads, animate, bodySheet, worn, onHead, eyes };
   root.CharBuild = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

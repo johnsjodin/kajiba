@@ -17,41 +17,26 @@ const Build = require(path.join(src, 'char-build.js'));
 const { isPng } = require(path.join(__dirname, '..', 'main', 'png.js'));
 const Library = require(path.join(src, 'char-library.js'));
 
-// The body and its parts, ready to write: [{ folder, json, sheets: { <file>: picture } }]. read(file, [width, height] or null) gives a picture.
+// The body and its parts, ready to write: [{ folder, json, sheets: { <file>: picture }, drawn: { <file>: the source's picture, kept as it is } }]. read(file, [width, height] or null) gives a picture.
 function build(source, read) {
   check(source);
-  const { body: from, parts } = source, size = from.size, views = (files, at) => Object.fromEntries(Object.entries(files).map(([view, file]) => [view, read(file, at)]));
-  const head = Build.heads(views(from.standing, size), from.colours, from.tall, from.withoutRow ?? null), moving = {}, out = [];
+  const { body: from, parts } = source, body = Build.ready(from, read), out = [];
   const json = { kajiba: 'body', version: Library.VERSION, id: from.id, name: from.name, tall: from.tall, materials: from.materials, animations: {} }, sheets = {};
   for (const [id, a] of Object.entries(from.animations)) {
-    moving[id] = Build.animate({ ...a, side: a.side.map((f) => read(f, a.size)), front: a.front.map((f) => read(f, a.size)) }, head, from.colours);
-    const made = Build.bodySheet(moving[id], from.materials.map((m) => m.ramp));
+    const made = Build.bodySheet(body.moving[id], from.materials.map((m) => m.ramp));
     json.animations[id] = { name: a.name, ms: a.ms, hands: made.hands };
     sheets[`${id}.png`] = made.sheet;
   }
-  const checked = Library.body(json);
-  out.push({ folder: path.join('bodies', from.id), json: checked, sheets });
-  const still = moving.stand, standing = { side: still.rows[2][0].map, front: still.rows[0][0].map, back: still.rows[3][0].map };
+  // The colour-coded drawings go with it, so that new parts can be drawn on them (Bloom's Make part).
+  const { colours, withoutRow, animations } = from, dolls = {};
+  json.doll = { colours, ...(withoutRow === undefined ? {} : { withoutRow }), animations: Object.fromEntries(Object.entries(animations).map(([id, { bob, raise, reach, scale, size, front }]) => [id, { bob, raise, reach, scale, size, front: front.length }])) };
+  const checked = Library.body(json), doll = Library.dollOf(checked);
+  for (const [id, a] of Object.entries(doll.animations)) for (const view of ['side', 'front']) a[view].forEach((file, s) => { dolls[file] = animations[id][view][s]; });
+  for (const view of ['side', 'front', 'back']) dolls[doll.standing[view]] = from.standing[view];
+  out.push({ folder: path.join('bodies', from.id), json: checked, sheets, drawn: dolls });
   for (const part of parts) {
-    const item = { kajiba: 'part', version: Library.VERSION, id: part.id, name: part.name, body: from.id, slot: part.slot, materials: part.materials }, files = {};
-    if (part.kind === 'held') {
-      item.held = { grip: part.grip };
-      files['held.png'] = read(part.pictures, null);
-    } else {
-      item.animations = [];
-      for (const [id, a] of Object.entries(from.animations)) {
-        let made;
-        if (part.kind === 'eyes') made = Build.eyes(part, head, moving[id]);
-        else if (part.kind === 'clothes' || part.kind === 'hanging') {
-          if (!part.pictures[id]) continue;
-          made = Build.worn(part, Object.fromEntries(Object.entries(part.pictures[id]).map(([view, list]) => [view, list.map((f) => read(f, a.size))])), moving[id]);
-        } else made = Build.onHead(part, views(part.pictures, size), head, standing, moving[id]);
-        item.animations.push(id);
-        files[`${id}.png`] = made.sheet;
-        for (const more of ['over', 'hides']) if (made[more]) { item[more] = true; files[`${id}.${more}.png`] = made[more]; }
-      }
-    }
-    out.push({ folder: path.join('parts', from.id, part.id), json: Library.part(item), sheets: files });
+    const made = Build.part(part, body, read);
+    out.push({ folder: path.join('parts', from.id, part.id), ...made });
   }
   return out;
 }
@@ -75,7 +60,7 @@ function main([sourceFolder, libraryFolder]) {
   if (!tools) throw new Error('FFmpeg was not found.');
   const run = (args, input) => execFileSync(tools.ffmpeg, ['-v', 'error', ...args], { input, maxBuffer: 2 ** 30, windowsHide: true });
   const png = ({ data, width, height }) => run(['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${width}x${height}`, '-i', 'pipe:0', '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-'], Buffer.from(data));
-  const seen = new Map();
+  const seen = new Map(), kept = new Map(); // kept: by name, the size it was last read in
   const read = (name, size) => {
     const file = path.resolve(sourceFolder, name), inside = path.relative(path.resolve(sourceFolder), file);
     if (inside.startsWith('..') || path.isAbsolute(inside)) throw new Error(`${name} is not in the source folder.`);
@@ -83,10 +68,11 @@ function main([sourceFolder, libraryFolder]) {
     if (!isPng(bytes)) throw new Error(`${name} is not a PNG.`);
     const [width, height] = size || [bytes.readUInt32BE(16), bytes.readUInt32BE(20)], key = [name, width, height].join(); // a PNG's header
     if (!seen.has(key)) seen.set(key, { data: new Uint8Array(run(['-f', 'png_pipe', '-i', 'pipe:0', '-vf', `scale=${width}:${height}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], bytes)), width, height });
+    kept.set(name, seen.get(key));
     return seen.get(key);
   };
   const items = build(JSON.parse(fs.readFileSync(path.join(sourceFolder, 'source.json'), 'utf8')), read);
-  for (const item of items) item.files = Object.entries(item.sheets).map(([file, sheet]) => [file, png(sheet)]);
+  for (const item of items) item.files = [...Object.entries(item.sheets), ...Object.entries(item.drawn || {}).map(([file, name]) => [file, kept.get(name)])].map(([file, sheet]) => [file, png(sheet)]);
   for (const { folder, json, files } of items) {
     const to = path.join(libraryFolder, folder), names = files.map(([file]) => file);
     fs.mkdirSync(to, { recursive: true });
