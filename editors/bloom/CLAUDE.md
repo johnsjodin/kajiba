@@ -46,7 +46,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
 - **Generate-läget** (Kajibas `docs/bloom-generate.md`, mockup D): `src/engine.js` (vad sidhuvudet säger om ComfyUI),
   `src/gen-form.js` (rena regler: formuläret som jobb, storlekarna, framstegsraden) och `src/generate.js` (gränssnittet).
   Sidan ber huvudprocessen om en workflow med namn och värden (`kajiba.comfy`), aldrig en graf. Läget står i
-  `body[data-mode]`; i Generate gör Edits tangenter, släpp och inklistringar ingenting (`generating()` i `app.js`), och
+  `body[data-mode]` (`edit`, `generate` för Create, `characters`; tabellen `MODES` i `generate.js`); utanför Edit gör Edits tangenter, släpp och inklistringar ingenting (`elsewhere()` i `app.js`), och
   ett menykommando byter till Edit först. Kontroller som workflowen saknar döljs (`data-key`); filraderna och LoRA-raderna
   byggs av sidan. Reglagen i Generate har klassen `fill` (eget spår och tumme i accentfärg, `--fill`; John, 2026-12-09).
   `tests/generate.e2e.test.js` kör läget mot låtsas-ComfyUI:n.
@@ -177,7 +177,14 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   gjordes från (`drawLayers(ctx, shown)`) och blir ett lager först med Apply. Händelserna bär jobbets `kind`, så Create och Refine
   hör var sina. `tests/refine.e2e.test.js`. Knappar i en `.kajiba-dialog` får `kajiba.css` kontrollhöjd: ett kort eller en
   ordknapp skrivs `.kajiba-dialog .klass`. Id:t och klassen `gen-styles` är stilchipsens rad; Edit styles är `gen-es`.
-- **Karaktärerna** (Kajibas `docs/character-generator.md`; steg 1, grunden: rena regler, sidan laddar dem inte än). Färgkodade
+- **Characters-läget** (Kajibas `docs/character-generator.md`, steg 3, Assemble): en figur sätts ihop av bibliotekets delar, sparas och exporteras.
+  Reglerna: `src/char-form.js` (platserna, färgerna, vad som är på och vad som inte syns, Random, byte av kropp) och `src/char-export.js` (arken:
+  PNG med Aseprites JSON, Redots `SpriteFrames`, RPG Makers; provad i Redot 26.3). Gränssnittet är `src/characters.js` (`window.BloomCharacters`). Det har **egen
+  ångra-historik och egna tangenter**, och menyernas kommandon med `data-mode="edit"` eller `"characters"` syns bara i sitt läge. Sidan får biblioteket ur
+  huvudprocessen (`kajiba.characters`, `main/characters.js`); en dels bilder hämtas först när den ska visas, och hålls som `{ data, width, height }`: en kopia av
+  en `ImageData` med `{...}` är tom. Karaktären är ett recept (delar, färger, tider) som sparas i projektets `image/characters`, eller i bibliotekets `saved`
+  utan projekt; exporten går till `image/sprites/<namn>_1`. `tests/characters.e2e.test.js`, med ett litet bibliotek ur Kajibas `tests/helpers/characters.js`.
+- **Karaktärernas grund** (steg 1: rena regler, delade av sidan och verktyget som bygger biblioteket). Färgkodade
   teckningar blir pixlar utan modell, och en figur är en kropp med delar ovanpå. `src/char-map.js` (teckningen som karta av
   kroppsdelar: cellen 64 × 64 med fötterna ovanför rad 52, huvudet, spegling, händerna), `src/char-paint.js` (tonerna, och en ny färg
   som ett byte av fyra värden), `src/char-wear.js` (plagg och det på huvudet, och vad en hatt döljer), `src/char-stack.js` (vad som är
@@ -192,7 +199,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
   `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `own-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `generate.js`,
   `ref-form.js`, `references.js`, `control-form.js`, `control.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js`, `smith.js`, `tags.js`, `enhance.js`,
-  `tag-complete.js`, `gallery-form.js`, `gallery.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `tag-complete.js`, `gallery-form.js`, `gallery.js`, `char-map.js`, `char-paint.js`, `char-stack.js`,
+  `char-library.js`, `char-form.js`, `char-export.js`, `characters.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop

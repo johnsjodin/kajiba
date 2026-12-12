@@ -7,7 +7,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 
 ## Var saker bor
 
-- `main/`: huvudprocessen. `main.js` (fönstret, `kajiba://`, vakterna), `paths.js` (vilken fil en
+- `main/`: huvudprocessen. `characters.js`: karaktärernas bibliotek och de sparade karaktärerna (Blooms Characters), lästa och kontrollerade. `main.js` (fönstret, `kajiba://`, vakterna), `paths.js` (vilken fil en
   adress serverar; ren, testad), `presets.js` (Waves egna förinställningar i inställningsmappen; en sida når dem bara med sort och namn. Den nya har ett synligt namn innan den
   gamla hamnar i papperskorgen, och inget ersätts som sidan inte visste om).
   Ett namn från en sida kontrolleras med `Files.isSafeName`, aldrig genom att jämföra med `safeName` (`safeName(null)` är `null`).
@@ -97,11 +97,11 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   fångade. Ett nytt ställe som visar ett fel utan statusraden rapporterar det också.
 - **Settings** (John, 2026-12-11; `docs/settings.md`): sist i File-menyn i alla tre, och Ctrl+, (`Keys.COMMON`) var man än är, i
   `shared/settings.js`. Fliken General är svitens (`docs/first-run.md`): Projects, Pictures (Blooms bilder utan projekt), ComfyUI och
-  Forge, som huvudprocessen väljer i en dialog, kontrollerar (`Settings.check`) och sparar i `settings.json` direkt. Projects och
+  Forge, och Characters (karaktärernas bibliotek, `characters` i Kajibas hem om inget annat valts), som huvudprocessen väljer i en dialog, kontrollerar (`Settings.check`) och sparar i `settings.json` direkt. Projects och
   Pictures räknas genast (Projects byts aldrig under ett öppet projekt: dess Save skulle skriva i den nya); ComfyUI och Forge läses när
   Kajiba startar, så fönstret säger att en ny räknas från nästa start, utom en ComfyUI som väljs innan Bloom startat någon. En editors egen flik är dess markup, `#settings-<editor>` i
   `index.html`, som flyttas in i fönstret första gången: kontrollerna behåller id och kod. En sällan ändrad inställning flyttas dit i
-  stället för att ta plats i panelerna; ett fel om den visar den med `KajibaSettings.reveal`. Cut och Wave har bara General än.
+  stället för att ta plats i panelerna; ett fel om den visar den med `KajibaSettings.reveal`, och ett om en mapp med `revealFolder`. Cut och Wave har bara General än.
   `tests/settings.e2e.test.js`.
 - **Hjälpen** öppnas i ett fönster per editor (`main/main.js`, `helpOf` i `paths.js`); F1 igen
   visar samma fönster, och ett hjälpfönster går aldrig vidare till en editor.
