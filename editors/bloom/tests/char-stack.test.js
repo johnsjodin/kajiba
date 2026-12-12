@@ -72,3 +72,7 @@ test('holdSheet: the grip is at the hand in every step, and nothing goes into th
   assert.equal(at(sheet, 10, C - 1), '', 'not into the direction above');
   assert.deepEqual(column(2, 0, 10, CELL.ground - 2), ['1', '2', '']);
 });
+
+test('holdSheet: a thing bigger than a cell is refused', () => {
+  assert.throws(() => K.holdSheet({ data: new Uint8ClampedArray(0), width: 65, height: 1, grip: [0, 0] }, [[[1, 1]], [[1, 1]], [[1, 1]], [[1, 1]]]), /too big/);
+});

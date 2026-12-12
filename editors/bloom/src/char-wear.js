@@ -71,6 +71,7 @@
   function hiddenByHelmet(worn, shell, { map: drawn }, body, { side = false } = {}) {
     const { size } = CELL, columns = [];
     worn.forEach((part, k) => { if (part === shell) columns.push(k % size); });
+    if (shell < 0 || !columns.length) throw new Error('There is no helmet in the drawing.'); // or the whole head would be hidden
     const x0 = Math.min(...columns), x1 = Math.max(...columns);
     return Uint8Array.from(body, (part, k) => (part === HEAD && (drawn[k] === AIR || worn[k] !== AIR || (!side && (k % size < x0 || k % size > x1))) ? 1 : 0));
   }

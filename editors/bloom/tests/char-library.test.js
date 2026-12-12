@@ -17,7 +17,7 @@ test('body: what is known is kept, what is not is left out', () => {
 test('body: refused with a reason', () => {
   const walk = body().animations.walk, withWalk = (more) => body({ animations: { walk: { ...walk, ...more } } });
   for (const [json, why] of [
-    [null, /not a body file/], [part(), /not a body file/], [body({ version: 2 }), /another version/], [body({ id: '../x' }), /id/], [body({ name: ' ' }), /name/], [body({ name: 'a‮b' }), /name/], [body({ tall: 99 }), /height/],
+    [null, /not a body file/], [part(), /not a body file/], [body({ version: 2 }), /another version/], [body({ id: '../x' }), /id/], [body({ name: ' ' }), /name/], [body({ name: 'a\u202eb' }), /name/], [body({ name: 'a\u2028b' }), /name/], [body({ name: 'a\ud800b' }), /name/], [body({ name: '\u3164' }), /name/], [body({ version: { toString: 1 } }), /another version/], [body({ tall: 99 }), /height/],
     [body({ animations: {} }), /no animations/], [body({ animations: { 'a/b': walk } }), /animation/], [withWalk({ ms: [] }), /times/], [withWalk({ ms: [100, 0] }), /times/], [withWalk({ ms: Array(17).fill(1) }), /times/],
     [withWalk({ hands: { right: hands(2) } }), /hands/], [withWalk({ hands: { right: hands(1), left: hands(2) } }), /hands/], [withWalk({ hands: { right: hands(2), left: hands(2).map((row) => row.map(() => [64, 1])) } }), /hands/],
     [body({ materials: [{ name: 'Skin', ramp: SKIN.slice(1) }] }), /four tones/], [body({ materials: [{ name: 'A', ramp: SKIN }, { name: 'B', ramp: [...RED.slice(0, 3), SKIN[0]] }] }), /share 101010/],
@@ -53,4 +53,19 @@ test('files: the pictures of a body and of its parts, only for animations the bo
   assert.deepEqual(L.files(human, human), [{ file: 'walk.png', animation: 'walk', kind: 'sheet', steps: 2 }]);
   assert.deepEqual(names(L.part(part({ over: true, hides: true, animations: ['walk', 'swing', 'constructor'] }))), ['walk.png', 'walk.over.png', 'walk.hides.png']);
   assert.deepEqual(L.files(L.part(part({ slot: 'right', held: { grip: [0, 0] } })), human), [{ file: 'held.png', steps: null }]);
+});
+
+test('a file from a folder is what the folder says it is', () => {
+  assert.equal(L.body(body(), 'human').id, 'human');
+  assert.throws(() => L.body(body(), 'troll'), /folder with another name/);
+  assert.equal(L.part(part(), 'cape', 'human').id, 'cape');
+  assert.throws(() => L.part(part(), 'hat', 'human'), /folder with another name/);
+  assert.throws(() => L.part(part(), 'cape', 'troll'), /another body/);
+});
+
+test('fits: the size a picture must have, before it is unpacked', () => {
+  assert.ok(L.fits({ steps: 2 }, 128, 256));
+  assert.ok(!L.fits({ steps: 2 }, 64, 256) && !L.fits({ steps: 2 }, 128, 4096));
+  assert.ok(L.fits({ steps: null }, 64, 1) && L.fits({ steps: null }, 4, 25));
+  assert.ok(!L.fits({ steps: null }, 65, 1) && !L.fits({ steps: null }, 1, 4096) && !L.fits({ steps: null }, 0, 5));
 });

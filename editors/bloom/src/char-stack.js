@@ -19,6 +19,7 @@
     right: ['left', ...WORN, 'back', 'over', ...TOP, 'right'],
     up: ['right', 'left', ...WORN, 'back', 'over', ...TOP],
   };
+  const HELD = 64; // the most a held thing can be, on either side
   const COVERED = ['body', 'hair', 'eyes']; // what a part on the head can hide
 
   const sheetSize = (steps) => ({ width: steps * CELL.size, height: DIRECTIONS.length * CELL.size });
@@ -36,6 +37,7 @@
   // A thing that is held, drawn once, put where the hand is in every step. thing: { data, width, height, grip: [x, y] }; hands[direction][step] = [x, y].
   // It never goes into the ground.
   function holdSheet(thing, hands) {
+    if (thing.width > HELD || thing.height > HELD) throw new Error('The thing in the hand is too big.');
     const steps = hands[0].length, sheet = emptySheet(steps);
     hands.forEach((row, r) => row.forEach(([hx, hy], s) => {
       for (let y = 0; y < thing.height; y++) for (let x = 0; x < thing.width; x++) {
@@ -73,7 +75,7 @@
     return { data: out, width, height };
   }
 
-  const api = { DIRECTIONS, SLOTS, ORDER, COVERED, sheetSize, emptySheet, layCells, holdSheet, stack };
+  const api = { DIRECTIONS, SLOTS, ORDER, COVERED, HELD, sheetSize, emptySheet, layCells, holdSheet, stack };
   root.CharStack = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

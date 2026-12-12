@@ -81,3 +81,9 @@ test('onHead: a beard ends seven rows under the chin: lower down its colour is a
   const out = W.onHead({ map: mapOf(Array(12).fill('bb'), 'b', 10, 10), names: ['beard'] }, mapOf([], BODY, 0, 0), head, { kind: 'beard', parts: ['beard'] });
   assert.equal(rowsOf(out, 'b', 10, 10, 2, 12).filter((row) => row === 'bb').length, 9);
 });
+
+test('hiddenByHelmet: a drawing without a helmet is refused, not a figure without a head', () => {
+  const drawn = { map: mapOf(['hh'], 'h', 10, 10) }, body = mapOf(['hh'], BODY, 10, 10);
+  assert.throws(() => W.hiddenByHelmet(mapOf(['..'], 'a', 10, 10), 0, drawn, body), /no helmet/);
+  assert.throws(() => W.hiddenByHelmet(mapOf(['aa'], 'a', 10, 10), -1, drawn, body), /no helmet/);
+});
