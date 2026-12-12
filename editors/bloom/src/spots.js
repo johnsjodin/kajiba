@@ -243,7 +243,7 @@
 
   // Delete takes the chosen spot away, when no control has the focus (as it rubs out a selection).
   window.addEventListener('keydown', (ev) => {
-    if (!spots.length || chosen < 0 || document.body.dataset.mode === 'generate' || document.querySelector('dialog[open]')) return;
+    if (!spots.length || chosen < 0 || document.body.dataset.mode !== 'edit' || document.querySelector('dialog[open]')) return;
     if (ev.target instanceof Element && ev.target.closest('input, select, textarea, button')) return;
     if (Keys.action(BLOOM_KEYS, ev) !== 'clear') return;
     ev.preventDefault();

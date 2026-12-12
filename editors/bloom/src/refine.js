@@ -492,7 +492,7 @@
   // With a result shown and nothing else of Edit's pending, Enter applies it and Escape hides it, as for every other change that is
   // only shown (UX review 2026-12-09-2, L). Ctrl+Enter that cannot run says why, as in Create; with a menu open it does nothing.
   window.addEventListener('keydown', (ev) => {
-    if (document.body.dataset.mode === 'generate' || document.querySelector('dialog[open]')) return;
+    if (document.body.dataset.mode !== 'edit' || document.querySelector('dialog[open]')) return;
     const menu = !!document.querySelector('#menus details[open]');
     const act = Keys.action(BLOOM_KEYS, ev);
     const stop = () => {

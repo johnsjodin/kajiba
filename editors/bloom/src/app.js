@@ -70,13 +70,13 @@
   // were applied on the way into another action.
   let statusPrefix = '';
 
-  // An error is told by a word as well as by colour. The line is Edit's: while Generate shows, the bar has Generate's own, and
+  // An error is told by a word as well as by colour. The line is Edit's: while another mode shows, the bar has that one's own, and
   // Edit's comes back with Edit (showStatus, from src/generate.js).
   let editLine = { text: $('status').textContent, isError: false };
   function setStatus(text, isError) {
     editLine = { text: statusPrefix + (isError ? 'Error: ' : '') + text, isError: !!isError };
     statusPrefix = '';
-    if (!generating()) showStatus();
+    if (!elsewhere()) showStatus();
     // An error goes into Bloom's error log too (Help > Error log, shared/help-menu.js).
     if (isError && window.KajibaErrorLog) window.KajibaErrorLog.report('Edit: ' + text);
   }
@@ -3471,7 +3471,7 @@
   window.addEventListener('drop', async (ev) => {
     ev.preventDefault();
     wrap.classList.remove('dragover');
-    if (generating()) return;
+    if (elsewhere()) return;
     const files = Array.from(ev.dataTransfer.files);
     const sources = new Map();
     for (const file of files) sources.set(file, await droppedPath(file));
@@ -3479,7 +3479,7 @@
   });
 
   window.addEventListener('paste', (ev) => {
-    if (generating()) return;
+    if (elsewhere()) return;
     const files = Array.from((ev.clipboardData && ev.clipboardData.files) || []);
     if (!files.some((file) => Values.looksLikeImage(file.name, file.type))) return; // text goes where it was headed
     ev.preventDefault();
@@ -3622,7 +3622,7 @@
       $('btn-help').click();
       return;
     }
-    if (state.busy || generating()) return;
+    if (state.busy || elsewhere()) return;
     // Escape in an open tool drop-down closes it, and nothing else: the
     // selection and what is shown stay (UX review, M1).
     const dropped = TOOL_MORE.map($).find((d) => d.open);
@@ -3706,7 +3706,7 @@
   // that a focused button is not also clicked. Otherwise Space belongs to the
   // control that has the focus (press a button, tick a box, open a list).
   function onSpace(ev) {
-    if (ev.code !== 'Space' || (generating() && !spaceDown)) return;
+    if (ev.code !== 'Space' || (elsewhere() && !spaceDown)) return;
     const down = ev.type === 'keydown';
     if (!spaceDown && (!down || (onControl(ev) && !state.pointer))) return;
     // A box one writes words in keeps its spaces, wherever the pointer is (Refine's prompt is a textarea: UX review 2026-12-09-2, H1).
@@ -3823,9 +3823,10 @@
     });
   }
 
-  // Whether Generate shows (src/generate.js): Edit's keys, drops and pastes then do nothing, since its picture is not seen.
-  function generating() {
-    return !!(document.body && document.body.dataset && document.body.dataset.mode === 'generate');
+  // Whether another mode than Edit shows (src/generate.js setMode): Edit's keys, drops and pastes then do nothing, since its picture is not seen.
+  function elsewhere() {
+    const mode = document.body && document.body.dataset && document.body.dataset.mode;
+    return !!mode && mode !== 'edit';
   }
 
   // ----- what Refine and inpaint (src/refine.js) asks of Edit -----

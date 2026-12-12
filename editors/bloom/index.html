@@ -19,31 +19,38 @@
       <summary title="Open a picture or a project, save the project, export the finished picture (Alt+F)"><span class="ak">F</span>ile</summary>
       <div class="menu-panel">
         <p class="group-label">File</p>
-        <button id="btn-file-open" class="menu-item" data-key="Ctrl+O" title="Open a picture file as a new picture; several files become layers (Ctrl+O)">Open file</button>
+        <button id="btn-char-new" class="menu-item" data-mode="characters" data-key="Ctrl+N" title="Start with a bare body. Undo brings back the character that was here (Ctrl+N)" hidden>New character</button>
+        <button id="btn-char-open" class="menu-item" data-mode="characters" data-key="Ctrl+O" title="One of the saved characters: in the project, or in the Characters folder when none is open (Ctrl+O)" hidden>Open character</button>
+        <button id="btn-char-save" class="menu-item" data-mode="characters" data-key="Ctrl+S" title="Save which parts, colours and times the character has: in the project, or in the Characters folder when none is open (Ctrl+S)" hidden>Save character</button>
+        <button id="btn-char-save-as" class="menu-item" data-mode="characters" data-key="Ctrl+Shift+S" title="Save the character under another name, and go on with that one (Ctrl+Shift+S)" hidden>Save character as</button>
+        <button id="btn-char-export" class="menu-item" data-mode="characters" data-key="Ctrl+Shift+E" title="Write the sprite sheet for the game: into the project, or into a folder you pick when there is none (Ctrl+Shift+E)" hidden>Export sprites</button>
+        <button id="btn-file-open" class="menu-item" data-mode="edit" data-key="Ctrl+O" title="Open a picture file as a new picture; several files become layers (Ctrl+O)">Open file</button>
         <button id="btn-project-open" class="menu-item" data-key="Ctrl+Shift+O" title="Open a project from the projects folder: its layers, as they were saved (Ctrl+Shift+O)">Open project</button>
-        <button id="btn-project-save" class="menu-item" data-key="Ctrl+S" title="Save the layers into the project, so the work can go on later; with no project it asks for one (Ctrl+S)">Save project</button>
-        <button id="btn-project-save-as" class="menu-item" data-key="Ctrl+Shift+S" title="Save the layers into another or a new project, and go on in that one (Ctrl+Shift+S)">Save project as</button>
-        <button id="btn-file-export" class="menu-item" data-key="Ctrl+Shift+E" title="Write the finished picture, all layers merged, in the format chosen in Settings: into the project, or where you pick when there is none (Ctrl+Shift+E)">Export</button>
-        <button id="btn-save-layers" class="menu-item" title="Save every layer as a PNG file of its own: into the project, or into a folder you pick when there is none">Save each layer</button>
+        <button id="btn-project-save" class="menu-item" data-mode="edit" data-key="Ctrl+S" title="Save the layers into the project, so the work can go on later; with no project it asks for one (Ctrl+S)">Save project</button>
+        <button id="btn-project-save-as" class="menu-item" data-mode="edit" data-key="Ctrl+Shift+S" title="Save the layers into another or a new project, and go on in that one (Ctrl+Shift+S)">Save project as</button>
+        <button id="btn-file-export" class="menu-item" data-mode="edit" data-key="Ctrl+Shift+E" title="Write the finished picture, all layers merged, in the format chosen in Settings: into the project, or where you pick when there is none (Ctrl+Shift+E)">Export</button>
+        <button id="btn-save-layers" class="menu-item" data-mode="edit" title="Save every layer as a PNG file of its own: into the project, or into a folder you pick when there is none">Save each layer</button>
         <button id="btn-close-project" class="menu-item" title="Go on without the project: the picture stays, Save project and Export ask where, and Create saves in Kajiba's Pictures folder. Undo brings the project back">Close project</button>
-        <button id="btn-settings" class="menu-item" data-key="Ctrl+," title="Bloom's settings and Kajiba's: the export format, the models chosen once, the language model and Civitai's keys, and where the projects, the pictures, ComfyUI and Forge are (Ctrl+,)">Settings</button>
-        <p id="project-info" class="note">No project: Save project asks for one, Export asks where.</p>
+        <button id="btn-settings" class="menu-item" data-key="Ctrl+," title="Bloom's settings and Kajiba's: the export format, the models chosen once, the language model and Civitai's keys, and where the projects, the pictures, the characters, ComfyUI and Forge are (Ctrl+,)">Settings</button>
+        <p id="project-info" class="note" data-mode="edit">No project: Save project asks for one, Export asks where.</p>
       </div>
     </details>
     <details class="menu" name="menu" id="menu-edit" data-access="e">
       <summary title="Undo, redo, copy and paste (Alt+E)"><span class="ak">E</span>dit</summary>
       <div class="menu-panel">
         <p class="group-label">Edit</p>
-        <button id="btn-undo" class="menu-item" data-key="Ctrl+Z" title="Undo (Ctrl+Z)">Undo</button>
-        <button id="btn-redo" class="menu-item" data-key="Ctrl+Y" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
-        <button id="btn-copy" class="menu-item" data-key="Ctrl+C" title="Copy the whole image, all layers merged, to the clipboard (Ctrl+C)">Copy</button>
-        <button id="btn-paste" class="menu-item" data-key="Ctrl+V" title="Paste an image from the clipboard; in an open image it becomes a new layer (Ctrl+V)">Paste</button>
-        <button id="btn-invert" class="menu-item" data-key="Ctrl+I" title="Turn every colour of the active layer into its opposite, inside the selection if there is one; what is see-through stays so (Ctrl+I)">Invert</button>
-        <button id="btn-fill" class="menu-item" data-key="Shift+Backspace" title="Fill the active layer with the brush colour, inside the selection if there is one (Shift+Backspace)">Fill</button>
-        <label class="check" title="Fill only where the layer already has something, as see-through as it was there: a figure on a see-through background takes the colour and keeps its outline"><input id="fill-keep" type="checkbox" checked> Keep the shape</label>
+        <button id="btn-char-undo" class="menu-item" data-mode="characters" data-key="Ctrl+Z" title="Undo the last change to the character (Ctrl+Z)" hidden>Undo</button>
+        <button id="btn-char-redo" class="menu-item" data-mode="characters" data-key="Ctrl+Y" title="Redo (Ctrl+Y or Ctrl+Shift+Z)" hidden>Redo</button>
+        <button id="btn-undo" class="menu-item" data-mode="edit" data-key="Ctrl+Z" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="btn-redo" class="menu-item" data-mode="edit" data-key="Ctrl+Y" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
+        <button id="btn-copy" class="menu-item" data-mode="edit" data-key="Ctrl+C" title="Copy the whole image, all layers merged, to the clipboard (Ctrl+C)">Copy</button>
+        <button id="btn-paste" class="menu-item" data-mode="edit" data-key="Ctrl+V" title="Paste an image from the clipboard; in an open image it becomes a new layer (Ctrl+V)">Paste</button>
+        <button id="btn-invert" class="menu-item" data-mode="edit" data-key="Ctrl+I" title="Turn every colour of the active layer into its opposite, inside the selection if there is one; what is see-through stays so (Ctrl+I)">Invert</button>
+        <button id="btn-fill" class="menu-item" data-mode="edit" data-key="Shift+Backspace" title="Fill the active layer with the brush colour, inside the selection if there is one (Shift+Backspace)">Fill</button>
+        <label class="check" data-mode="edit" title="Fill only where the layer already has something, as see-through as it was there: a figure on a see-through background takes the colour and keeps its outline"><input id="fill-keep" type="checkbox" checked> Keep the shape</label>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-image" data-access="i">
+    <details class="menu" name="menu" data-mode="edit" id="menu-image" data-access="i">
       <summary title="Scale, rotate, flip and upscale the whole image (Alt+I)"><span class="ak">I</span>mage</summary>
       <div class="menu-panel">
         <p class="group-label">Image</p>
@@ -72,7 +79,7 @@
         </div>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-canvas" data-access="c">
+    <details class="menu" name="menu" data-mode="edit" id="menu-canvas" data-access="c">
       <summary title="Make the canvas larger (Alt+C)"><span class="ak">C</span>anvas</summary>
       <div class="menu-panel">
         <p class="group-label">Canvas</p>
@@ -96,7 +103,7 @@
         <button id="btn-extend" title="Make the canvas larger by these amounts">Extend canvas</button>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-crop" data-access="r" data-stay-for="#view">
+    <details class="menu" name="menu" data-mode="edit" id="menu-crop" data-access="r" data-stay-for="#view">
       <summary title="Crop the image to a rectangle (the Crop tool opens this) (Alt+R)">C<span class="ak">r</span>op</summary>
       <div class="menu-panel">
         <p class="group-label">Crop</p>
@@ -115,7 +122,7 @@
         </div>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-batch" data-access="m">
+    <details class="menu" name="menu" data-mode="edit" id="menu-batch" data-access="m">
       <summary title="Scale or crop many files in one go (Alt+M)"><span class="ak">M</span>any files</summary>
       <div class="menu-panel">
         <p class="group-label">Many files</p>
@@ -153,12 +160,14 @@
   <span id="project-name" title="No project yet: Save project asks for one, Export asks where. Pick one on the start page or with Open project.">No project</span>
   <span id="file-name">No image loaded</span>
   <span id="gen-file-name" hidden>No picture made yet</span>
+  <span id="char-name" hidden>New character</span>
   <div class="spacer"></div>
   <span id="gen-engine" class="engine" hidden></span>
   <button id="gen-engine-start" class="ic-text ic-arrow-clockwise" title="Start ComfyUI again; the boxes stay as they are" hidden>Start again</button>
   <div id="mode-switch" role="group" aria-label="Mode">
     <button id="mode-edit" class="ic-text ic-paint-brush" aria-pressed="true" title="Edit: paint, select, work in layers and filters">Edit</button>
     <button id="mode-gen" class="ic-text ic-images" aria-pressed="false" title="Create: make pictures from a prompt with ComfyUI">Create</button>
+    <button id="mode-char" class="ic-text ic-figure" aria-pressed="false" title="Characters: put a game character together from parts and export its sprite sheet">Characters</button>
   </div>
 </header>
 
@@ -755,6 +764,65 @@
     </div>
     <ul id="gen-loras" aria-label="LoRAs"></ul>
   </aside>
+
+  <!-- Characters (src/characters.js): the body and what it wears, the figure as it moves, the parts for the place chosen. -->
+  <aside id="ch-left" class="panel ch" aria-label="The character" hidden>
+    <div class="fold" role="group" aria-labelledby="ch-body-title">
+      <p class="fold-title ic-text ic-cube" id="ch-body-title" title="The body everything is drawn on. A part belongs to one body">Body</p>
+      <div class="ch-body">
+        <label class="ch-line" title="Its shape, its height and how it moves. What the new body has a part for stays on">Body <select id="ch-body"></select></label>
+        <div id="ch-skins"></div>
+      </div>
+    </div>
+    <div class="fold" role="group" aria-labelledby="ch-wearing-title">
+      <p class="fold-title ic-text ic-stack" id="ch-wearing-title" title="A row for each place on the body: what is there, and its colours. Click one to see its parts">Wearing</p>
+      <ul id="ch-places"></ul>
+    </div>
+    <div class="ch-foot">
+      <button id="ch-random" class="ic-text ic-dice-five" title="Another part and colour in every place, the skin and the eyes too. Undo brings the character back">Random</button>
+      <button id="ch-bare" class="ic-text ic-x" title="Only the body is left. Undo brings the parts back">Take all off</button>
+    </div>
+  </aside>
+  <section id="ch-stage" class="ch" aria-label="The figure" hidden>
+    <div class="ch-bar">
+      <span id="ch-animations-label">Animation</span><div id="ch-animations" class="ch-seg" role="group" aria-labelledby="ch-animations-label"></div>
+      <div class="spacer"></div>
+      <span id="ch-grounds-label">Ground</span>
+      <div id="ch-grounds" class="ch-seg" role="group" aria-labelledby="ch-grounds-label">
+        <button id="ch-grass" data-ground="grass" aria-pressed="true" title="Show it on grass. Only to look at: the ground is not exported">Grass</button>
+        <button id="ch-stone" data-ground="stone" aria-pressed="false" title="Show it on a stone floor. Only to look at: the ground is not exported">Stone</button>
+        <button id="ch-squares" data-ground="squares" aria-pressed="false" title="Show it on dark squares, where every colour is told apart. Only to look at: the ground is not exported">Squares</button>
+      </div>
+    </div>
+    <div id="ch-figure">
+      <canvas id="ch-large" role="img" aria-label="The character"></canvas>
+      <div id="ch-directions" role="group" aria-label="Direction">
+        <button id="ch-down" aria-pressed="true" title="Toward you: show this one large">Down</button>
+        <button id="ch-side-left" aria-pressed="false" title="To the left: show this one large">Left</button>
+        <button id="ch-side-right" aria-pressed="false" title="To the right: show this one large">Right</button>
+        <button id="ch-up" aria-pressed="false" title="Away from you: show this one large">Up</button>
+      </div>
+    </div>
+    <div id="ch-empty" hidden>
+      <p id="ch-empty-text"></p>
+      <button id="ch-empty-settings" title="Choose the folder the bodies and parts are in, under Characters">Open Settings</button>
+    </div>
+    <p id="ch-say"></p>
+    <div id="ch-steps">
+      <button id="ch-play" class="ic-only ic-pause" title="Stop or go on with the movement">Play</button>
+      <ol id="ch-times"></ol>
+      <span id="ch-lap"></span>
+    </div>
+  </section>
+  <aside id="ch-right" class="panel ch" aria-label="Parts" hidden>
+    <p class="fold-title ic-text ic-grid-four" id="ch-place-title" title="Every part for this body and this place, shown on the character">Hair</p>
+    <label class="ch-find" title="Show only the parts with this in their name">Find <input id="ch-find" type="text" autocomplete="off" spellcheck="false"></label>
+    <div id="ch-cards" role="group" aria-labelledby="ch-place-title"></div>
+    <div id="ch-colours" role="group" aria-labelledby="ch-colours-title" hidden>
+      <p class="fold-title ic-text ic-palette" id="ch-colours-title" title="The colours of the part as this character wears it. The part itself keeps its own"></p>
+      <div id="ch-colour-rows"></div>
+    </div>
+  </aside>
 </main>
 <div id="gen-tags" class="gen-tags" role="listbox" aria-label="Tags" hidden></div>
 <div id="gen-lora-menu" class="gen-pop gen-lora-menu" role="dialog" aria-label="Choose a LoRA" hidden>
@@ -957,6 +1025,49 @@
   </div>
 </dialog>
 
+<dialog id="ch-save" class="kajiba-dialog" aria-labelledby="ch-save-title">
+  <h2 id="ch-save-title">Save character</h2>
+  <label class="wide" title="What the character is called. Its file has the same name">Name <input id="ch-save-name" type="text" autocomplete="off" spellcheck="false" maxlength="60" title="What the character is called. Its file has the same name"></label>
+  <p id="ch-save-status" class="kajiba-dialog-status" role="status"></p>
+  <div class="kajiba-dialog-buttons">
+    <button id="ch-save-cancel" title="Close without saving (Escape)">Cancel</button>
+    <button id="ch-save-go" class="primary" title="Save the character under this name (Enter)">Save</button>
+  </div>
+</dialog>
+
+<dialog id="ch-open" class="kajiba-dialog" aria-labelledby="ch-open-title">
+  <h2 id="ch-open-title">Open character</h2>
+  <p id="ch-open-where" class="kajiba-dialog-label"></p>
+  <div id="ch-open-list" role="group" aria-labelledby="ch-open-title"></div>
+  <p id="ch-open-status" class="kajiba-dialog-status" role="status"></p>
+  <div class="kajiba-dialog-buttons"><button id="ch-open-cancel" title="Close without opening (Escape)">Cancel</button></div>
+</dialog>
+
+<dialog id="ch-export" class="kajiba-dialog" aria-labelledby="ch-export-title">
+  <h2 id="ch-export-title">Export sprites</h2>
+  <div class="ch-export-both">
+    <div>
+      <label class="ch-line" title="The files the game engine wants. PNG and JSON: the sheet, and Aseprite's JSON, which most engines have a reader for. Redot: the sheet and a SpriteFrames file, for Godot too. RPG Maker: its own sheet, a step, standing, and the other step">For <select id="ch-export-for">
+        <option value="png">PNG and JSON</option>
+        <option value="redot">Redot: PNG and SpriteFrames</option>
+        <option value="rpg">RPG Maker: PNG with 3 steps</option>
+      </select></label>
+      <label class="ch-line" title="The square each step has in the sheet. The figure keeps its size, and stands on the same spot in every step">Cell <select id="ch-export-cell"><option value="32">32 × 32 pixels</option><option value="48">48 × 48 pixels</option><option value="64">64 × 64 pixels</option></select></label>
+      <label class="ch-line" title="The finished character in one sheet, or a sheet for the body and one for each part, so that the game can change clothes. What a hat hides is cut away from the hair">Sheet <select id="ch-export-sheet"><option value="one">The finished character</option><option value="parts">A sheet for each part</option></select></label>
+      <div id="ch-export-animations" role="group" aria-label="Animations"></div>
+    </div>
+    <div>
+      <div class="ch-export-see"><canvas id="ch-export-picture" role="img" aria-label="The sheet"></canvas></div>
+      <p id="ch-export-size"></p>
+    </div>
+  </div>
+  <p id="ch-export-status" class="kajiba-dialog-status" role="status"></p>
+  <div class="kajiba-dialog-buttons">
+    <button id="ch-export-cancel" title="Close without exporting (Escape)">Cancel</button>
+    <button id="ch-export-go" class="primary" title="Write the files into a new folder: in the project, or where you pick when there is none">Export</button>
+  </div>
+</dialog>
+
 <footer id="status" role="status">Ready</footer>
 
 <script src="../../shared/keys.js"></script>
@@ -1008,5 +1119,12 @@
 <script src="src/tag-complete.js"></script>
 <script src="src/gallery-form.js"></script>
 <script src="src/gallery.js"></script>
+<script src="src/char-map.js"></script>
+<script src="src/char-paint.js"></script>
+<script src="src/char-stack.js"></script>
+<script src="src/char-library.js"></script>
+<script src="src/char-form.js"></script>
+<script src="src/char-export.js"></script>
+<script src="src/characters.js"></script>
 </body>
 </html>

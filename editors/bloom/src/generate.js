@@ -81,28 +81,32 @@
 
   // --- The mode -------------------------------------------------------------------------------------------------------------
 
+  const MODES = { edit: 'mode-edit', generate: 'mode-gen', characters: 'mode-char' }; // and the button of each
   function setMode(mode) {
     const gen = mode === 'generate';
     document.body.dataset.mode = mode;
     for (const id of ['gen-settings', 'gen-panel', 'gen-results', 'gen-file-name']) $(id).hidden = !gen;
     $('gen-own').hidden = !gen || !Own.has();
-    $('mode-edit').setAttribute('aria-pressed', String(!gen));
-    $('mode-gen').setAttribute('aria-pressed', String(gen));
+    for (const [own, id] of Object.entries(MODES)) $(id).setAttribute('aria-pressed', String(own === mode));
+    // What the menus have for Characters only, and for the picture only, which Characters has not (src/characters.js).
+    const shown = mode === 'characters' ? mode : 'edit';
+    for (const item of document.querySelectorAll('#menus [data-mode]')) item.hidden = item.dataset.mode !== shown;
     try { localStorage.setItem(MODE, mode); } catch { /* not kept */ }
     if (gen) showLine();
-    else window.ImageEditor.showStatus();
+    else if (mode === 'edit') window.ImageEditor.showStatus();
+    if (window.BloomCharacters) window.BloomCharacters.show(mode === 'characters'); // loaded after this file: it asks for the mode itself then
     renderStage();
     renderSize();
     // From Edit, in References and in ControlNet, follows Edit's picture.
     if (gen && window.BloomReferences) window.BloomReferences.render();
     if (gen && window.BloomControl) window.BloomControl.render();
   }
-  $('mode-edit').addEventListener('click', () => setMode('edit'));
-  $('mode-gen').addEventListener('click', () => setMode('generate'));
-  // The menus are Edit's: a command in one, chosen from Generate, is done in Edit, where it shows. Help's belong to both modes, and
+  for (const [mode, id] of Object.entries(MODES)) $(id).addEventListener('click', () => setMode(mode));
+  // The menus are Edit's, but for the items that say they are Characters': a command in one, chosen from another mode, is done in Edit, where it shows.
+  // Help's belong to all modes, and
   // so do Close project, which says where Create saves (docs/first-run.md), and Settings, as Ctrl+, does (UX review 2026-12-11 (10), M3).
   $('menus').addEventListener('click', (ev) => {
-    if (document.body.dataset.mode === 'generate' && ev.target.closest('.menu-item') && !ev.target.closest('#menu-help, #btn-close-project, #btn-settings')) setMode('edit');
+    if (document.body.dataset.mode !== 'edit' && ev.target.closest('.menu-item') && !ev.target.closest('#menu-help, #btn-close-project, #btn-settings, [data-mode="characters"]')) setMode('edit');
   }, true);
 
   // --- The workflows and their files ----------------------------------------------------------------------------------------
@@ -1925,6 +1929,6 @@
   // Opened from the start page with a project, Bloom shows Edit, where the project is; otherwise the mode it had.
   let last = null;
   try { last = localStorage.getItem(MODE); } catch { /* none */ }
-  setMode(new URLSearchParams(location.search).has('project') ? 'edit' : last === 'generate' ? 'generate' : 'edit');
+  setMode(new URLSearchParams(location.search).has('project') ? 'edit' : Object.hasOwn(MODES, last) ? last : 'edit');
   renderGo();
 })();

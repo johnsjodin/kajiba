@@ -209,6 +209,15 @@
     control.focus();
   }
 
+  // The window open on General with a folder's Choose ready to be pressed (Bloom's Characters when there is no library where it looked).
+  async function revealFolder(key) {
+    if (!box || !box.open) await open();
+    if (!box.open) return;
+    show(panels.indexOf(general));
+    const choose = general.querySelector('button[data-folder="' + key + '"]');
+    if (choose) choose.focus();
+  }
+
   // A key while the box is open but the focus is outside it (it should never be) goes no further than here: the editor behind the
   // box must not take Delete, Ctrl+Z or Space (UX review 2026-12-11-3, H1). Escape still closes the box. Added when the script
   // loads, so that it comes before the editors' own listeners.
@@ -254,5 +263,5 @@
   const holds = (control) => !!(control && control.closest('#settings-' + editor));
 
   // say(text, error): the window's line, for a control of an editor's own tab.
-  root.KajibaSettings = { open, say, reveal, holds, onOpen: (fn) => opening.push(fn), isOpen: () => !!(box && box.open) };
+  root.KajibaSettings = { open, say, reveal, revealFolder, holds, onOpen: (fn) => opening.push(fn), isOpen: () => !!(box && box.open) };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

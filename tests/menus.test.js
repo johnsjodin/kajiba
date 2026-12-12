@@ -22,6 +22,7 @@ const TABLES = {
 };
 const buttons = (html) => [...html.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)].map((m) => ({
   id: (/\bid="([^"]+)"/.exec(m[1]) || [])[1],
+  mode: (/\bdata-mode="([^"]+)"/.exec(m[1]) || [])[1],
   key: (/\bdata-key="([^"]+)"/.exec(m[1]) || [])[1],
   title: (/\btitle="([^"]+)"/.exec(m[1]) || [])[1] || '',
   text: m[2],
@@ -46,7 +47,8 @@ test('File holds the five file commands and Edit undo and redo, in all three, ea
   const FIVE = [['Open file', 'Ctrl+O'], ['Open project', 'Ctrl+Shift+O'], ['Save project', 'Ctrl+S'], ['Save project as', 'Ctrl+Shift+S'], ['Export', 'Ctrl+Shift+E']];
   for (const editor of EDITORS) {
     const html = page(editor);
-    const file = buttons(menu(html, 'menu-file')).map((b) => [b.text.replace(/^Export \w+$/, 'Export'), b.key]);
+    // Bloom's Characters has its own in their place (src/characters.js), and they are held to the same order below.
+    const file = buttons(menu(html, 'menu-file')).filter((b) => b.mode !== 'characters').map((b) => [b.text.replace(/^Export \w+$/, 'Export'), b.key]);
     assert.deepEqual(file.slice(0, 5), FIVE, editor + ' File');
     // After them, only other ways to write files (Bloom's Save each layer), then Close project (docs/first-run.md), and Settings
     // last (docs/settings.md).
@@ -54,9 +56,15 @@ test('File holds the five file commands and Edit undo and redo, in all three, ea
     assert.deepEqual(file[file.length - 2], ['Close project', undefined], editor + ' File: Close project before it');
     assert.deepEqual(file.slice(5, -2).map(([text]) => text).filter((text) => !/^Save /.test(text)), [], editor + ' File');
     assert.match(html, /<script src="\.\.\/\.\.\/shared\/settings\.js"><\/script>/, editor + ': the Settings window\'s script');
-    const edit = buttons(menu(html, 'menu-edit')).map((b) => b.text);
+    const edit = buttons(menu(html, 'menu-edit')).filter((b) => b.mode !== 'characters').map((b) => b.text);
     assert.deepEqual(edit.slice(0, 2), ['Undo', 'Redo'], editor + ' Edit');
   }
+});
+
+test('Characters in Bloom has file commands and undo of its own, on the same keys', () => {
+  const own = (id) => buttons(menu(page('bloom'), id)).filter((b) => b.mode === 'characters').map((b) => [b.text, b.key]);
+  assert.deepEqual(own('menu-file'), [['New character', 'Ctrl+N'], ['Open character', 'Ctrl+O'], ['Save character', 'Ctrl+S'], ['Save character as', 'Ctrl+Shift+S'], ['Export sprites', 'Ctrl+Shift+E']]);
+  assert.deepEqual(own('menu-edit'), [['Undo', 'Ctrl+Z'], ['Redo', 'Ctrl+Y']]);
 });
 
 test('no file or edit command is a button in the header outside the menu bar', () => {

@@ -261,7 +261,7 @@
   // Escape stops a run, as it stops Create's and Refine's, also from the Image menu where Cancel is (UX review 2026-12-10, L1). Heard
   // first (capture), so that it drops nothing in Edit on the way.
   window.addEventListener('keydown', (ev) => {
-    if (!job || document.body.dataset.mode === 'generate' || document.querySelector('dialog[open]')) return;
+    if (!job || document.body.dataset.mode !== 'edit' || document.querySelector('dialog[open]')) return;
     if (Keys.action(BLOOM_KEYS, ev) !== 'cancel') return;
     ev.preventDefault();
     ev.stopImmediatePropagation();

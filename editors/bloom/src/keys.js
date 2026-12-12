@@ -53,6 +53,8 @@
     cancel: { keys: ['Escape'], does: 'Stop Refine, Upscale or With a model while it runs; else drop what is only shown, the crop rectangle or the selection; then close a menu' },
     clear: { keys: ['Delete', 'Backspace'], does: 'Rub out what is selected' },
     // In Generate (src/generate.js); there Escape stops the run.
+    // In Characters (src/characters.js), where Open file, Save project, Save project as, Export, Undo and Redo are the character's.
+    newCharacter: { keys: ['Ctrl+N'], does: 'In Characters: a new character' },
     generate: { keys: ['Ctrl+Enter'], does: 'In Create: generate. In Edit: refine or inpaint' },
     // Held down; app.js follows the key itself (onSpace), whatever modifiers come and go meanwhile.
     pan: { keys: ['Space'], does: 'Held: drag to move the view' },

@@ -6,7 +6,7 @@
   'use strict';
 
   const { CELL } = root.CharMap || require('./char-map.js');
-  const { DIRECTIONS, ORDER } = root.CharStack || require('./char-stack.js');
+  const { DIRECTIONS, ORDER, emptySheet } = root.CharStack || require('./char-stack.js');
 
   // The cells a game can have, and the row under the feet in each: a pixel or two is left under them.
   const GROUND = { 32: 31, 48: 46, 64: CELL.ground };
@@ -117,10 +117,15 @@
     out.push({ name: name + '.json', text: aseprite(animations, size, `${name} ${pieces[0].id}.png`, whole.sheet, order) });
     return { files: out, lost };
   }
+  // The pieces of each animation (char-stack.js pieces) as files wants them: one that an animation has not is an empty sheet there.
+  function gather(perAnimation, animations) {
+    const ids = [...new Set(perAnimation.flatMap((list) => list.map((p) => p.id)))];
+    return ids.map((id) => ({ id, sheets: perAnimation.map((list, i) => { const piece = list.find((p) => p.id === id); return piece ? piece.sheet : emptySheet(animations[i].ms.length); }) }));
+  }
   // The smallest cell nothing sticks out of, or the largest there is.
   const smallest = (animations) => CELLS.find((size) => lay(animations, size).lost === 0) || CELLS[CELLS.length - 1];
 
-  const api = { CELLS, KINDS, GROUND, lay, framesOf, aseprite, spriteFrames, canRpg, widestStep, rpgSheet, files, smallest };
+  const api = { CELLS, KINDS, GROUND, lay, framesOf, aseprite, spriteFrames, canRpg, widestStep, rpgSheet, files, gather, smallest };
   root.CharExport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

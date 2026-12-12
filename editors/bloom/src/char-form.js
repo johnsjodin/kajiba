@@ -4,7 +4,8 @@
   'use strict';
 
   const Library = root.CharLibrary || require('./char-library.js');
-  const { SLOTS } = root.CharStack || require('./char-stack.js');
+  const { CELL } = root.CharMap || require('./char-map.js');
+  const { SLOTS, holdSheet } = root.CharStack || require('./char-stack.js');
   const { isHex, bytes } = root.CharPaint || require('./char-paint.js');
 
   // The places, in the order they are listed. The eyes are always worn, and their colour stands beside the skin's.
@@ -107,13 +108,45 @@
     return out;
   }
 
-  // Why what is worn does not show: the places whose part is not in the library, and those whose part is not drawn for the animation.
-  const worn = (character) => SLOTS.filter((slot) => character.wear[slot]);
+  // Why what is worn does not show, though it is not hidden: the places whose part is not in the library, and those whose part is not drawn for the
+  // animation.
+  const worn = (character) => SLOTS.filter((slot) => character.wear[slot] && !character.wear[slot].hidden);
   const gone = (library, character) => worn(character).filter((slot) => !partOf(library, character, slot));
   const draws = (part, animation) => !!part.held || part.animations.includes(animation);
   const lacking = (library, character, animation) => worn(character).filter((slot) => { const part = partOf(library, character, slot); return part && !draws(part, animation); });
 
-  const api = { PLACES, COLOURS, SKINS, EYES, LEAST_MS, rampOf, same, partsFor, partOf, bodyOf, fresh, wear, bare, colour, hide, times, setTime, randomly, onBody, gone, draws, lacking };
+  // --- Its pictures ----------------------------------------------------------------------------------------------------------
+
+  // What char-stack.js puts together for an animation: { body, worn }, or null before the body's pictures are here. picturesOf(id of a part, or null
+  // for the body) gives { held: picture } or { <animation>: { sheet, over, hides } }, or null.
+  function dress(library, character, animation, picturesOf) {
+    const body = bodyOf(library, character), drawn = body && picturesOf(null), out = {};
+    if (!drawn) return null;
+    for (const slot of worn(character)) {
+      const part = partOf(library, character, slot), pictures = part && draws(part, animation) ? picturesOf(part.id) : null;
+      if (!pictures) continue;
+      const sheets = part.held ? { sheet: holdSheet({ ...pictures.held, grip: part.held.grip }, body.animations[animation].hands[slot]) } : pictures[animation];
+      out[slot] = { ...sheets, materials: part.materials, colours: character.wear[slot].colours };
+    }
+    return { body: { sheet: drawn[animation].sheet, materials: body.materials, colours: character.colours }, worn: out };
+  }
+  // The animation a small picture of something shows: standing, or the first it is drawn for.
+  const still = (body, part) => { const has = Object.keys(body.animations).filter((id) => !part || draws(part, id)); return has.includes('stand') ? 'stand' : has[0] || null; };
+  // The box of the solid pixels of w × h of a picture from (x, y): { x, y, w, h }, or null when there are none.
+  function boxOf({ data, width }, x, y, w, h) {
+    let left = w, right = -1, top = h, bottom = -1;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (data[((y + j) * width + x + i) * 4 + 3]) { left = Math.min(left, i); right = Math.max(right, i); top = Math.min(top, j); bottom = j; }
+    return right < 0 ? null : { x: x + left, y: y + top, w: right - left + 1, h: bottom - top + 1 };
+  }
+  // How many pixels a side of the cell's middle hold all that is drawn in a sheet, but at least `least`.
+  function reach({ data, width, height }, least) {
+    const half = CELL.size / 2;
+    let most = least / 2;
+    for (let k = 0; k < width * height; k++) if (data[k * 4 + 3]) { const x = (k % width) % CELL.size, y = Math.floor(k / width) % CELL.size; most = Math.max(most, half - x, x + 1 - half, half - y, y + 1 - half); }
+    return most * 2;
+  }
+
+  const api = { dress, still, boxOf, reach, PLACES, COLOURS, SKINS, EYES, LEAST_MS, rampOf, same, partsFor, partOf, bodyOf, fresh, wear, bare, colour, hide, times, setTime, randomly, onBody, gone, draws, lacking };
   root.CharForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

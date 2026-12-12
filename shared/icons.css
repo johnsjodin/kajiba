@@ -47,6 +47,7 @@
 .ic-eye-slash { --ic: url(icons/eye-slash.svg); }
 .ic-eyedropper { --ic: url(icons/eyedropper.svg); }
 .ic-faders { --ic: url(icons/faders.svg); }
+.ic-figure { --ic: url(icons/figure.svg); }
 .ic-film-slate { --ic: url(icons/film-slate.svg); }
 .ic-film-strip { --ic: url(icons/film-strip.svg); }
 .ic-flip-horizontal { --ic: url(icons/flip-horizontal.svg); }
@@ -75,6 +76,7 @@
 .ic-paint-brush { --ic: url(icons/paint-brush.svg); }
 .ic-paint-bucket { --ic: url(icons/paint-bucket.svg); }
 .ic-palette { --ic: url(icons/palette.svg); }
+.ic-pause { --ic: url(icons/pause.svg); }
 .ic-piano-keys { --ic: url(icons/piano-keys.svg); }
 .ic-play { --ic: url(icons/play.svg); }
 .ic-plus { --ic: url(icons/plus.svg); }
