@@ -172,8 +172,9 @@
       for (const c of controls) if (c.type === 'choice' && lists && lists[c.id]) fill(rows.get(c.id), lists[c.id], rows.get(c.id).value);
     },
     missing(lists) {
-      for (const c of controls) if (c.type === 'choice') rows.get(c.id).classList.toggle('missing', !!F.missing([c], this.read(), lists).length);
-      return F.missing(controls, this.read(), lists);
+      const boxes = this.read();
+      for (const c of controls) if (c.type === 'choice') rows.get(c.id).classList.toggle('missing', !!F.missing([c], boxes, lists).length);
+      return F.missing(controls, boxes, lists);
     },
     // The box an error is about, marked and given the focus: by its id, or for a picture that has to be chosen by the main process's
     // words ("Choose a picture for <label>").
