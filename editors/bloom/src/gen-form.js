@@ -4,6 +4,7 @@
 (function (root) {
   'use strict';
   const Prompt = root.BloomPrompt || require('./prompt.js');
+  const OwnForm = root.BloomOwnForm || require('./own-form.js');
 
   // The bounds of each number box, as the main process checks them (main/workflow.js valueFor), so that a box refuses at once.
   const NUMBERS = {
@@ -171,7 +172,8 @@
   // The job for the queue from what the form holds: { request } or { error, field } (the box: a value's key, 'count', or 'lora' with
   // the row's name in lora). form: { workflow, values: { key: text }, files:
   // { model, vae, text_encoders: [] }, loras: [{ name, on, weight, words? }], styles: [names], count }; d: the workflow described (which keys
-  // it takes). With hires (the default) and Hires fix ticked in form.values.hr_on, the job has its second pass; Edit's Refine asks
+  // it takes). own: what is in the boxes of the workflow's own controls (src/own-form.js); an error in one has its id in `own`.
+  // With hires (the default) and Hires fix ticked in form.values.hr_on, the job has its second pass; Edit's Refine asks
   // without, and the Hires fix boxes are not read.
   // The trigger words a row was given in the gallery (src/prompt.js chosenWords), as text, each once, a few hundred at most; a row
   // with none chosen sends none, and adds all of the LoRA's when generating.
@@ -203,6 +205,11 @@
     if (count.error) return { error: count.error, field: 'count' };
     const styles = 'prompt' in d.values ? (form.styles || []).slice() : [];
     const out = { workflow: d.name, values, loras, styles, count: count.value };
+    if (d.own && d.own.length) {
+      const o = OwnForm.request(d.own, form.own);
+      if (o.error) return { error: o.error, field: 'own', own: o.id };
+      out.own = o.own;
+    }
     if (hires && form.values.hr_on && hiresFits(d)) {
       const h = hiresRequest(form, d, values);
       if (h.error) return h;
@@ -323,6 +330,24 @@
     return name + ', ' + why.join(', ');
   }
 
+  // Those nodes as lines for Load workflow: a pack's plain nodes are one line with how many kinds there are (John's AusBoss workflows
+  // have a dozen kinds each, 2026-12-12), and a node that does something more, or is not there, has its own. [{ text, title }].
+  function foreignLines(nodes) {
+    const alone = (n) => n.missing || n.online || n.output || !n.pack, lines = [];
+    for (const pack of [...new Set(nodes.filter((n) => !alone(n)).map((n) => n.pack))]) {
+      const mine = nodes.filter((n) => !alone(n) && n.pack === pack), kinds = [...new Set(mine.map((n) => n.type))];
+      if (kinds.length < 2) lines.push({ text: foreignLine(mine[0]), title: '' });
+      else lines.push({ text: 'From the node pack ' + pack + ': ' + kinds.length + ' kinds of node', title: kinds.join(', ') });
+    }
+    const said = new Set(); // the same node several times over is one line
+    for (const n of nodes.filter(alone)) {
+      const text = foreignLine(n);
+      if (!said.has(text)) lines.push({ text, title: '' });
+      said.add(text);
+    }
+    return lines;
+  }
+
   function loadRows(fields) {
     return Object.keys(LOAD_LABELS).filter((key) => fields[key] && fields[key].list.length).map((key) => {
       const f = fields[key];
@@ -359,7 +384,7 @@
     return out;
   }
 
-  const api = { fitHeights, HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, modelLine, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
+  const api = { fitHeights, HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, foreignLines, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, modelLine, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

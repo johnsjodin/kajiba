@@ -5,6 +5,7 @@
 (function (root) {
   'use strict';
   const Prompt = root.BloomPrompt || require('./prompt.js');
+  const OwnForm = root.BloomOwnForm || require('./own-form.js');
 
   // ComfyUI's names for samplers and schedulers as Forge writes them.
   const SAMPLERS = {
@@ -107,6 +108,9 @@
     const chosen = (r) => (r.words ? ' (' + r.words.join(', ') + ')' : '');
     if (loras.length) row('LoRAs', loras.map((r) => stem(r.name) + ' ' + r.weight + chosen(r)).join(', '), 'LoRA rows', { loras });
     if (styles.length) row('Styles', styles.join(', '), 'Styles', { styles });
+    // The workflow's own controls (src/own-form.js), which only a picture made with the same workflow can fill.
+    const mine = own && own.workflow === target ? OwnForm.fromRecord(wf && wf.own, own.own) : null;
+    if (mine) row('Workflow controls', mine.said, 'The workflow\'s own controls', { own: mine.boxes });
 
     const number = (key, label, v) => (has(key) ? row(label, v, label === 'Seed' ? null : label, { [key]: Number(v) }) : notHere(label, v));
     // Hires fix: Forge's keys for its second pass, with Denoising strength as its denoise; a picture without them had it off. The
@@ -222,7 +226,7 @@
   // The values the ticked rows give: { values, loras, styles }; `only` takes only the prompt's rows (Prompt only).
   function picked(rows, only) {
     const values = {};
-    let loras = null, styles = null, detailer = null;
+    let loras = null, styles = null, detailer = null, own = null;
     for (const r of rows) {
       if (!r.set || !r.on) continue;
       if (only && !('prompt' in r.set || 'negative' in r.set || 'loras' in r.set || 'styles' in r.set)) continue;
@@ -230,10 +234,11 @@
         if (k === 'loras') loras = v;
         else if (k === 'styles') styles = v;
         else if (k === 'detailer') detailer = v;
+        else if (k === 'own') own = v;
         else values[k] = v;
       }
     }
-    return { values, loras, styles, detailer };
+    return { values, loras, styles, detailer, own };
   }
 
   const api = { SAMPLERS, SCHEDULERS, LATENT_UPSCALERS, comfyName, parse, plan, picked };

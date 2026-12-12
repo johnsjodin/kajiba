@@ -125,10 +125,11 @@
   // A box that already has arrow buttons of its own beside it (Length in Wave's Compose, John 2026-12-05) keeps them.
   const armed = (doc, box) => !!(box.id && doc.querySelector('button[data-step][data-box="' + box.id + '"]'));
 
-  // Up and down arrows in the right edge of each number box of `doc` without a slider: the box goes into a .spin with two
+  // Up and down arrows in the right edge of each number box of `part` (a document, or an element made later) without a slider: the box goes into a .spin with two
   // buttons that step it (the click above). The buttons take no focus and are no tab stops: Up and Down in the box do the same.
-  function arrows(doc) {
-    for (const box of doc.querySelectorAll('input[inputmode="decimal"]')) {
+  function arrows(part) {
+    const doc = part.ownerDocument || part;
+    for (const box of part.querySelectorAll('input[inputmode="decimal"]')) {
       if (slid(doc, box) || armed(doc, box) || (box.parentElement && box.parentElement.classList.contains('spin'))) continue;
       const spin = doc.createElement('span');
       spin.className = 'spin';

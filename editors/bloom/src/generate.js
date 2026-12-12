@@ -7,12 +7,14 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const comfy = window.kajiba && window.kajiba.comfy;
+  const OwnForm = window.BloomOwnForm, Own = window.BloomOwn; // a loaded workflow's own controls, in a column of their own
   const Form = window.BloomGenForm, Prompt = window.BloomPrompt, Menus = window.BloomGenMenus, Info = window.BloomPngInfo;
-  if (!$('gen-panel') || !comfy || !Form || !Prompt || !Menus || !Info) return;
+  if (!$('gen-panel') || !comfy || !Form || !Prompt || !Menus || !Info || !OwnForm || !Own) return;
 
   const STORE = 'bloom-generate'; // what the form held, per workflow, so that it is there the next time
   const MODE = 'bloom-mode';
-  const MAX_THUMBS = 12; // what the row under the picture has room for in John's window
+  // What the row under the picture has room for in John's window, and beside a workflow's own controls (288 px less).
+  const MAX_THUMBS = 12, THUMBS_BESIDE = 7;
   const LORA_MIN_ROOM = 62; // the LoRA list keeps room for one row when a box is dragged taller
   const FIT_LEAST = 80; // the lowest the prompt box gives way to when Create needs room (about three lines)
 
@@ -83,6 +85,7 @@
     const gen = mode === 'generate';
     document.body.dataset.mode = mode;
     for (const id of ['gen-settings', 'gen-panel', 'gen-results', 'gen-file-name']) $(id).hidden = !gen;
+    $('gen-own').hidden = !gen || !Own.has();
     $('mode-edit').setAttribute('aria-pressed', String(!gen));
     $('mode-gen').setAttribute('aria-pressed', String(gen));
     try { localStorage.setItem(MODE, mode); } catch { /* not kept */ }
@@ -175,11 +178,11 @@
     if (got.broken.length) say('Not read: ' + got.broken.join('; '), true);
   }
 
-  // The values a workflow starts with: the ones last used with it, or its own.
+  // The values a workflow starts with: the ones last used with it, or its own. own: what its own controls start with.
   function valuesOf(d) {
-    const own = { ...Form.hiresDefaults(d.family), ...d.values, seed: -1, batch: 1 };
-    const last = stored.byWorkflow[d.name];
-    return last ? { values: { ...own, ...last.values }, loras: last.loras || [], styles: last.styles || [] } : { values: own, loras: [], styles: [] };
+    const first = { ...Form.hiresDefaults(d.family), ...d.values, seed: -1, batch: 1 };
+    const last = stored.byWorkflow[d.name] || {};
+    return { values: { ...first, ...last.values }, loras: last.loras || [], styles: last.styles || [], own: OwnForm.values(d.own || [], last.own) };
   }
 
   // `carry` is the prompt, the negative and the styles of the workflow left, which go with you (John, 2026-12-09: "ofta vill man
@@ -192,8 +195,8 @@
     if (!current) return renderGo();
     $('gen-workflow').value = current.name;
     stored.workflow = current.name;
-    const { values, loras, styles: own } = valuesOf(current);
-    let named = own;
+    const { values, loras, styles: last, own } = valuesOf(current);
+    let named = last;
     if (carry) {
       for (const key of ['prompt', 'negative']) if (key in carry && key in current.values) values[key] = carry[key];
       named = carry.styles;
@@ -201,6 +204,13 @@
     chosenStyles = named.slice();
     loraEntries = [];
     for (const el of document.querySelectorAll('#gen-settings [data-key], .gen-go [data-key]')) el.hidden = !(el.dataset.key in current.values);
+    // A workflow made from a picture has no size of its own, and none but Create's plain ones take a second pass or the Detailer, whose
+    // parts are made as Refine's.
+    $('gen-size').hidden = !('width' in current.values) && !('height' in current.values);
+    $('gen-second').hidden = current.kind !== 'generate';
+    Own.show(current, own);
+    $('gen-own').hidden = document.body.dataset.mode !== 'generate' || !Own.has();
+    renderThumbs();
     $('gen-negative-box').hidden = !('negative' in current.values);
     $('gen-loras-head').hidden = $('gen-loras').hidden = !current.loras;
     const set = (id, v) => { if (v !== undefined) $(id).value = String(v); };
@@ -298,17 +308,21 @@
       family.append(o);
     }
     family.value = draft.family;
-    const lack = draft.missing.nodes.map((n) => 'the node ' + n).concat(draft.missing.values);
-    $('gen-load-missing').textContent = lack.length ? 'ComfyUI has not got ' + lack.join(', ') + '. Bloom saves the workflow all the same; it runs once they are there' : '';
-    $('gen-load-missing').hidden = !lack.length;
+    const lack = draft.missing.nodes.map((n) => 'the node ' + n).concat(draft.missing.values), left = draft.leftOut || [];
+    $('gen-load-missing').textContent = [
+      lack.length ? 'ComfyUI has not got ' + lack.join(', ') + '. Bloom saves the workflow all the same; it runs once they are there' : '',
+      left.length ? 'LoRAs not on this computer are turned off until they are: ' + left.map(Form.stem).join(', ') : '',
+    ].filter(Boolean).join('. ');
+    $('gen-load-missing').hidden = !lack.length && !left.length;
     // Nodes that do more than ComfyUI's own picture making are named, and Save waits for Run these nodes (security 1; John: "Ja,
     // visa och fråga").
     foreign = draft.foreign.length;
     const list = $('gen-load-foreign-list');
     list.textContent = '';
-    for (const n of draft.foreign) {
+    for (const line of Form.foreignLines(draft.foreign)) {
       const li = document.createElement('li');
-      li.textContent = Form.foreignLine(n);
+      li.textContent = line.text;
+      li.title = line.title;
       list.append(li);
     }
     $('gen-load-foreign').hidden = !foreign;
@@ -349,6 +363,7 @@
       }
       fields.append(label, cell);
     }
+    fillMore(draft.own || []);
     $('gen-load-loras').checked = draft.loras;
     $('gen-load-loras-box').hidden = !draft.loras;
     const status = $('gen-load-status');
@@ -356,6 +371,49 @@
     // A file with more than Kajiba lists says so (UX review 2026-12-11-9, L6).
     status.textContent = draft.cut ? 'The file has more: its first ' + draft.picks.length + ' workflows are listed' : '';
   }
+  // More controls: the workflow's own fields under their nodes, with a tick for those Create shows (src/own-form.js). As many as have
+  // room in the column: one more is not ticked, and the line says why.
+  let more = []; // the draft's fields, as main/guess.js shown gives them
+  const tickedMore = () => [...$('gen-load-own').querySelectorAll('input:checked')].map((i) => Number(i.value));
+  const countMore = () => { $('gen-load-count').textContent = 'More controls: ' + tickedMore().length + ' of ' + more.length; };
+  function fillMore(own) {
+    more = own;
+    loadBox.classList.toggle('more', own.length > 0);
+    $('gen-load-more').hidden = !own.length;
+    const list = $('gen-load-own'), first = OwnForm.firstThatFit(own.filter((c) => c.on));
+    list.textContent = '';
+    for (const g of OwnForm.groups(own)) {
+      const node = document.createElement('p');
+      node.className = 'gen-load-node';
+      node.textContent = node.title = g.group;
+      list.append(node);
+      for (const { index, control } of g.items) {
+        const label = document.createElement('label'), input = document.createElement('input'), name = document.createElement('span'), what = document.createElement('span');
+        label.className = 'check';
+        label.title = input.title = 'Show ' + control.label + ' in Create' + (control.tip ? ': ' + control.tip : '');
+        input.type = 'checkbox';
+        input.value = String(index);
+        input.checked = first.includes(control);
+        name.className = 'own-label';
+        name.textContent = control.label;
+        what.className = 'own-what';
+        what.textContent = OwnForm.what(control);
+        label.append(input, name, what);
+        list.append(label);
+      }
+    }
+    list.scrollTop = 0;
+    countMore();
+  }
+  $('gen-load-own').addEventListener('change', (ev) => {
+    const status = $('gen-load-status');
+    const full = ev.target.checked && !OwnForm.fits(tickedMore().map((i) => more[i]));
+    if (full) ev.target.checked = false;
+    status.classList.toggle('error', full);
+    status.textContent = full ? 'Create has no room for more of the workflow\'s controls: untick another first' : '';
+    countMore();
+  });
+
   // Another workflow of the file: its own draft, in the box that is open. One that does not read says why, and the one shown stays.
   // The select stays usable (disabling it threw the keyboard's focus away); only the answer to the latest pick is shown, and none
   // once the box has closed (UX review 2026-12-11-9, M1 and M3).
@@ -385,7 +443,7 @@
   $('gen-load-trust').addEventListener('change', renderSave);
 
   function draftChoices() {
-    const choices = { name: $('gen-load-name').value, family: $('gen-load-family').value, loras: $('gen-load-loras').checked, trust: $('gen-load-trust').checked };
+    const choices = { name: $('gen-load-name').value, family: $('gen-load-family').value, loras: $('gen-load-loras').checked, trust: $('gen-load-trust').checked, own: tickedMore() };
     for (const cell of $('gen-load-fields').querySelectorAll('.gen-load-cell')) {
       const select = cell.querySelector('select');
       choices[cell.dataset.key] = select ? Number(select.value) : [...cell.querySelectorAll('input:checked')].map((i) => Number(i.value));
@@ -524,7 +582,7 @@
       loras = taken.rows;
       if (taken.missing.length) note = ' Not on this computer, left in the prompt: ' + taken.missing.join(', ') + '.';
     }
-    stored.byWorkflow[target] = { values, loras, styles: got.styles || base.styles };
+    stored.byWorkflow[target] = { values, loras, styles: got.styles || base.styles, own: { ...base.own, ...got.own } };
     // The Detailer's passes (ADetailer's keys): its settings are the same for every workflow (src/detailer.js).
     if (got.detailer && window.BloomDetailer) window.BloomDetailer.take(got.detailer);
     pngBox.close();
@@ -617,6 +675,7 @@
       fillSelect(select, lists[key], select.value, true, key === 'model' ? Form.modelGroups(lists.model, lists.modelFamilies, current.family, select.value) : null);
     }
     for (const li of $('gen-loras').children) renderLoraName(li.querySelector('.gen-lora-name'));
+    Own.lists(lists.own);
     renderMissing();
     // Generate pressed while ComfyUI started runs now, with its lists in the boxes; a missing file stops it, and is said.
     if (waiting && ready()) {
@@ -643,6 +702,7 @@
       const gone = !!model && $('gen-hr-on').checked && Form.hiresFits(current) && !((lists.hires && lists.hires.models) || []).includes(model[1]);
       $('gen-hr-upscaler').classList.toggle('missing', gone);
       if (gone) files.push(Form.stem(model[1]));
+      files.push(...Own.missing(lists.own));
     }
     const nodes = (lists && lists.missingNodes) || [];
     missing = files.concat(nodes, loras);
@@ -653,11 +713,15 @@
       parts.push(loras.length > 1 ? 'The LoRAs ' + loras.join(', ') + ' are not on this computer: untick their rows or take them out.'
         : 'The LoRA ' + loras[0] + ' is not on this computer: untick its row or take it out.');
     }
+    // The LoRAs in the workflow itself: a run goes without them (main/local-files.js), so nothing waits.
+    const left = (lists && lists.leftOut) || [];
+    if (left.length) parts.push('Goes without the workflow\'s LoRA' + (left.length > 1 ? 's ' : ' ') + left.map(Form.stem).join(', ') + ': not on this computer.');
     const note = $('gen-files-missing');
     note.hidden = !parts.length;
     note.textContent = parts.join(' ');
   }
   $('gen-files').addEventListener('change', () => { renderMissing(); renderGo(); remember(); });
+  $('gen-own').addEventListener('change', () => { if (lists) { renderMissing(); renderGo(); } });
   // A LoRA row ticked, unticked, added, taken out or given another file.
   const lorasChanged = () => { if (lists) { renderMissing(); renderGo(); } };
   $('gen-loras').addEventListener('change', lorasChanged);
@@ -1189,6 +1253,7 @@
       },
       loras: loraRows(),
       styles: chosenStyles.slice(),
+      own: Own.read(),
       count: $('gen-count').value,
     };
   }
@@ -1197,11 +1262,11 @@
   function remember() {
     if (!current) return;
     const form = readForm();
-    stored.byWorkflow[current.name] = { values: form.values, loras: form.loras, styles: form.styles };
+    stored.byWorkflow[current.name] = { values: form.values, loras: form.loras, styles: form.styles, own: form.own };
     stored.count = form.count;
     keep();
   }
-  for (const id of ['gen-settings', 'gen-panel']) {
+  for (const id of ['gen-settings', 'gen-own', 'gen-panel']) {
     $(id).addEventListener('change', remember);
     $(id).addEventListener('input', () => { clearTimeout(remember.t); remember.t = setTimeout(remember, 400); });
   }
@@ -1472,12 +1537,13 @@
       renderGo();
       return say(blocked, true);
     }
-    const { request, error, field, lora } = Form.request(readForm(), current);
+    const { request, error, field, lora, own } = Form.request(readForm(), current);
     unmark();
     if (error) {
       waiting = false; // Generate pressed while ComfyUI started, and a box made wrong meanwhile: the wait ends here
       renderGo();
-      markBox(field, lora);
+      if (field === 'own') Own.mark(own);
+      else markBox(field, lora);
       return say(error, true);
     }
     say('');
@@ -1491,7 +1557,9 @@
     // Each picture is held until it has been through them (main/runner.js keep).
     const Detailer = window.BloomDetailer;
     if (Detailer) Detailer.unmark();
-    const detail = Detailer ? Detailer.prepare() : null;
+    const detail = Detailer && current.kind === 'generate' ? Detailer.prepare() : null;
+    // The workflow's own pictures (src/own.js); the main process says when one it uses is not there.
+    if (Own.has()) request.pictures = Own.pictures();
     if (detail && detail.error) {
       renderGo();
       Detailer.mark(detail.field, detail.pass, detail.error);
@@ -1525,6 +1593,7 @@
       if (job === mine) job = null;
       say(String(err && err.message), true);
       renderGo();
+      Own.mark(null, String(err && err.message));
     }
   }
   $('gen-run').addEventListener('click', generate);
@@ -1697,7 +1766,7 @@
     // The row is built again; the thumbnail that had the focus gets it back (uicheck M6: it went to the page).
     const had = [...row.children].indexOf(document.activeElement);
     row.textContent = '';
-    for (const r of results) {
+    for (const r of results.slice(Own.has() ? -THUMBS_BESIDE : 0)) {
       const b = document.createElement('button');
       b.className = 'gen-thumb';
       b.title = 'Seed ' + r.seed + '. Click to show it; drag it to References to use it as one';

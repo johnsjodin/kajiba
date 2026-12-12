@@ -696,6 +696,11 @@
       </div>
     </details>
   </aside>
+  <!-- A loaded workflow's own controls, in a column of their own (John, 2026-12-12: "C: egen kolumn"): src/own-form.js, src/own.js. -->
+  <aside id="gen-own" class="panel" aria-labelledby="gen-own-name" hidden>
+    <p id="gen-own-name" class="fold-title ic-text ic-sliders-horizontal"></p>
+    <div id="gen-own-body" class="own-body"></div>
+  </aside>
   <aside id="gen-panel" class="panel" aria-label="Generate" hidden>
     <div class="gen-top">
       <div class="gen-workflow-row">
@@ -873,8 +878,17 @@
     <label class="wide" title="The name Bloom lists the workflow under">Name <input id="gen-load-name" type="text" autocomplete="off" spellcheck="false" maxlength="80" title="The name Bloom lists the workflow under"></label>
     <label class="wide" title="The model family: the workflow is listed under it, and the LoRA list shows that family's LoRAs first">Family <select id="gen-load-family" title="The model family: the workflow is listed under it, and the LoRA list shows that family's LoRAs first"></select></label>
   </div>
-  <p class="kajiba-dialog-label">Which field of the workflow each of Bloom's controls sets. Bloom guessed; a control set to Not shown is not shown, and the field keeps the workflow's value</p>
-  <div id="gen-load-fields" class="gen-load-fields"></div>
+  <div class="gen-load-both">
+    <div class="gen-load-side">
+      <p class="kajiba-dialog-label">Which field of the workflow each of Bloom's controls sets. Bloom guessed; a control set to Not shown is not shown, and the field keeps the workflow's value</p>
+      <div id="gen-load-fields" class="gen-load-fields"></div>
+    </div>
+    <div class="gen-load-side" id="gen-load-more" hidden>
+      <h3 id="gen-load-count" aria-live="polite">More controls</h3>
+      <p class="kajiba-dialog-label">Tick the fields Create shows in a column of their own. Those the workflow's author put forward are ticked; the rest keep the workflow's value</p>
+      <div id="gen-load-own" class="gen-load-own" role="group" aria-labelledby="gen-load-count"></div>
+    </div>
+  </div>
   <label class="check" id="gen-load-loras-box" title="LoRA rows: Bloom adds a LoRA loader per row after the model"><input type="checkbox" id="gen-load-loras" checked>LoRA rows</label>
   <p id="gen-load-status" class="kajiba-dialog-status" role="status"></p>
   <div class="kajiba-dialog-buttons">
@@ -965,9 +979,11 @@
 <script src="src/app.js"></script>
 <script src="src/engine.js"></script>
 <script src="src/prompt.js"></script>
+<script src="src/own-form.js"></script>
 <script src="src/png-info.js"></script>
 <script src="src/gen-form.js"></script>
 <script src="src/gen-menus.js"></script>
+<script src="src/own.js"></script>
 <script src="src/generate.js"></script>
 <script src="src/ref-form.js"></script>
 <script src="src/references.js"></script>
