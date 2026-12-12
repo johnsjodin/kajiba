@@ -2,4 +2,7 @@ docs/
 node_modules/
 out/
 tmp/
+# Kajiba's home when it runs from the repo (main/home.js): its projects and Bloom's pictures.
+/projects/
+/output/
 .claude/

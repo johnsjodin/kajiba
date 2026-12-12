@@ -96,9 +96,10 @@
   }
   $('mode-edit').addEventListener('click', () => setMode('edit'));
   $('mode-gen').addEventListener('click', () => setMode('generate'));
-  // The menus are Edit's: a command in one, chosen from Generate, is done in Edit, where it shows. Help's belong to both modes.
+  // The menus are Edit's: a command in one, chosen from Generate, is done in Edit, where it shows. Help's belong to both modes, and
+  // so do Close project, which says where Create saves (docs/first-run.md), and Settings, as Ctrl+, does (UX review 2026-12-11 (10), M3).
   $('menus').addEventListener('click', (ev) => {
-    if (document.body.dataset.mode === 'generate' && ev.target.closest('.menu-item') && !ev.target.closest('#menu-help')) setMode('edit');
+    if (document.body.dataset.mode === 'generate' && ev.target.closest('.menu-item') && !ev.target.closest('#menu-help, #btn-close-project, #btn-settings')) setMode('edit');
   }, true);
 
   // --- The workflows and their files ----------------------------------------------------------------------------------------
@@ -253,7 +254,7 @@
     say('');
     try {
       const draft = await comfy.loadWorkflow();
-      if (draft) showDraft(draft);
+      if (draft) showDraft(draft, null);
     } catch (err) {
       say(String(err.message), true);
     } finally {
@@ -262,8 +263,32 @@
   }
   $('gen-workflow-load').addEventListener('click', loadWorkflow);
 
-  function showDraft(draft) {
-    $('gen-load-name').value = draft.name;
+  // A draft in the box. A file from Civitai may hold several workflows (stage 8c): `picks` names them and Workflow shows which one
+  // this is. then(name): called once it is saved (the gallery closes); a draft of the same file keeps the one given first.
+  let afterSave = null;
+  let shownName = ''; // the name the draft came with: one typed over it is kept when another pick is shown (UX review 9, L7)
+  let loadGen = 0; // raised when the box closes or shows another file: an answer to an older pick is let go (UX review 9, M1, M3)
+  function showDraft(draft, then) {
+    afterSave = then || null;
+    loadGen++;
+    fillDraft(draft, false);
+    if (loadBox.open) return;
+    loadBox.showModal();
+    $('gen-load-name').select();
+  }
+  loadBox.addEventListener('close', () => { loadGen++; });
+  // The box's controls for a draft; `again`: another pick of the same file, in the box that is open.
+  function fillDraft(draft, again) {
+    const picks = draft.picks || [], pick = $('gen-load-pick');
+    pick.textContent = '';
+    for (const [i, n] of picks.entries()) pick.append(new Option(n, String(i)));
+    pick.value = pick.dataset.shown = String(draft.pick || 0);
+    // Right under the title, so that it stays put when another pick has more to say; the box has a fixed height and the list of fields
+    // takes what is left (UX review 2026-12-11-9, H1 and M2).
+    $('gen-load-pick-box').hidden = picks.length < 2;
+    const typed = again && $('gen-load-name').value !== shownName;
+    if (!typed) $('gen-load-name').value = draft.name;
+    shownName = draft.name;
     const family = $('gen-load-family');
     family.textContent = '';
     for (const f of [{ id: '', label: 'Other' }].concat(draft.families)) {
@@ -326,10 +351,29 @@
     }
     $('gen-load-loras').checked = draft.loras;
     $('gen-load-loras-box').hidden = !draft.loras;
-    $('gen-load-status').textContent = '';
-    loadBox.showModal();
-    $('gen-load-name').select();
+    const status = $('gen-load-status');
+    status.classList.remove('error');
+    // A file with more than Kajiba lists says so (UX review 2026-12-11-9, L6).
+    status.textContent = draft.cut ? 'The file has more: its first ' + draft.picks.length + ' workflows are listed' : '';
   }
+  // Another workflow of the file: its own draft, in the box that is open. One that does not read says why, and the one shown stays.
+  // The select stays usable (disabling it threw the keyboard's focus away); only the answer to the latest pick is shown, and none
+  // once the box has closed (UX review 2026-12-11-9, M1 and M3).
+  $('gen-load-pick').addEventListener('change', async () => {
+    const pick = $('gen-load-pick'), was = pick.dataset.shown, gen = ++loadGen;
+    const status = $('gen-load-status');
+    status.classList.remove('error');
+    status.textContent = 'Reading ' + pick.selectedOptions[0].textContent;
+    try {
+      const draft = await comfy.pickWorkflow(Number(pick.value));
+      if (gen === loadGen && loadBox.open) fillDraft(draft, true);
+    } catch (err) {
+      if (gen !== loadGen || !loadBox.open) return;
+      pick.value = was;
+      status.classList.add('error');
+      status.textContent = String(err.message);
+    }
+  });
 
   let foreign = 0; // how many nodes of the draft run more than ComfyUI's own
   const untrusted = () => foreign > 0 && !$('gen-load-trust').checked;
@@ -365,6 +409,7 @@
       await loadWorkflows();
       loadBox.close();
       say('Saved ' + name + '. It is in the list of workflows, under its family');
+      if (afterSave) afterSave(name);
     } catch (err) {
       $('gen-load-status').textContent = String(err.message);
     } finally {
@@ -1728,6 +1773,8 @@
     // stops on one ComfyUI has not got, and says which.
     blockedWith: (name) => Form.blocked({ workflow: workflows.some((w) => w.name === name), missing: 0, engine: engine && engine.state }),
     ready,
+    // Load workflow's box with a draft from elsewhere (the gallery's workflows from Civitai); then(name) once it is saved.
+    showDraft,
     // What ComfyUI offers for Create's workflow (its last answer), or null before it is ready (the Detailer's lists).
     lists: () => lists,
     say,

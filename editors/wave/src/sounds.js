@@ -186,16 +186,47 @@
 
   // The work (with its project) that undo goes back to from this one, whose project is `project`, or null.
   // From there, redo comes back here.
+  // Close project (docs/first-run.md): the same work goes on with no project, and undo goes back to it in `project`, as across Open
+  // project: only while nothing is done after it. The link it takes the place of (Open project's, while nothing was done since) goes
+  // with it as `then`, and is back once undo has crossed it (code review 2026-12-11, first-run 1).
+  function closeOver(work, project) {
+    work.before = { work, project, then: untouched(work) ? work.before : null };
+    work.after = null;
+    work.touched = false;
+  }
+
+  // Whether undo (way 'back') or redo ('forward') goes to the project before the sounds' and the song's own steps: after Close
+  // project, the newest step, while nothing is done after it. Open project gives a work of its own, whose steps all come after.
+  function projectFirst(work, way) {
+    const link = way === 'back' ? work.before : work.after;
+    return !!link && link.work === work && (way === 'forward' || untouched(work));
+  }
+
+  // The work (with its project) that undo goes back to from this one, whose project is `project`, or null. From there, redo comes
+  // back here. After Close project the work is the same one, so it is not linked to itself both ways.
   function goBack(work, project) {
     const to = untouched(work) ? work.before : null;
     if (to) to.work.after = { work, project };
+    if (to && to.work === work) work.before = to.then || null;
     return to;
   }
 
   function goForward(work, project) {
     const to = work.after;
-    if (to) to.work.before = { work, project };
+    if (to) to.work.before = { work, project, ...(to.work === work ? { then: work.before } : {}) };
+    if (to && to.work === work) work.after = null;
     return to;
+  }
+
+  // Another projects folder is chosen: the works undo and redo go to are kept, with no project (Session.forgetProjects says why).
+  function forgetProjects(work, seen = new Set()) {
+    if (seen.has(work)) return;
+    seen.add(work);
+    for (const link of [work.before, work.before && work.before.then, work.after]) {
+      if (!link) continue;
+      link.project = null;
+      forgetProjects(link.work, seen);
+    }
   }
 
   // Keeps what the undo steps of all the sounds hold together within `limit`: the oldest go first,
@@ -218,7 +249,7 @@
     return free.filter((s) => undo.get(s) !== s.history.undo).map((s) => ({ sound: s, history: { ...s.history, undo: undo.get(s) } }));
   }
 
-  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, SONG_UNDO, bytesOf, hasRoom, hasRoomFor, refusal, settle, tabbed, emptyWords, untabbed, shownAfter, sound, work, freeName, nameParts, middleCut, next, mark, changed, unkept, hasSong, unsaved, untouched, openOver, goBack, goForward, fitUndo };
+  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, SONG_UNDO, bytesOf, hasRoom, hasRoomFor, refusal, settle, tabbed, emptyWords, untabbed, shownAfter, sound, work, freeName, nameParts, middleCut, next, mark, changed, unkept, hasSong, unsaved, untouched, openOver, closeOver, projectFirst, goBack, goForward, forgetProjects, fitUndo };
   root.WaveSounds = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

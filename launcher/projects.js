@@ -51,20 +51,14 @@
   let projects = [];
 
   async function render() {
+    // Always a folder: the one chosen, or projects in Kajiba's own folder (docs/first-run.md: nothing is asked the first time).
     const root = await kajiba.projects.root();
-    $('first-run').hidden = !!root;
-    $('new-project').hidden = !root;
-    $('btn-change-root').hidden = !root;
-    $('projects-root').textContent = root || '';
-    $('projects-root').title = root ? 'The projects are kept in ' + root : '';
+    $('projects-root').textContent = root;
+    $('projects-root').title = 'The projects are kept in ' + root;
     const list = $('project-list');
     list.textContent = '';
     list.hidden = true; // an empty list would still draw its top line
     $('btn-all-projects').hidden = true;
-    if (!root) {
-      $('default-root').textContent = await kajiba.projects.defaultRoot();
-      return;
-    }
     projects = await kajiba.projects.list();
     for (const project of projects.slice(0, RECENT)) list.append(row(project));
     list.hidden = !projects.length;
@@ -108,22 +102,16 @@
     $('find-none').textContent = shown ? '' : 'No project has "' + typed + '" in its name.';
   });
 
-  async function setRoot(useDefault) {
+  // The same choice as Settings' Projects row: kept the moment it is picked.
+  $('btn-change-root').addEventListener('click', async () => {
     try {
-      const firstTime = !(await kajiba.projects.root());
-      await kajiba.projects.setRoot(useDefault);
-      note('');
+      const got = await kajiba.settings.chooseFolder('projectsRoot');
+      note(got.error ? 'Could not use that folder: ' + got.error : '', !!got.error);
       await render();
-      // The first-run buttons are gone: the focus goes on to the next thing to do, naming a project.
-      if (firstTime && !$('new-project').hidden) $('project-name').focus();
     } catch (err) {
       note('Could not use that folder: ' + err.message, true);
     }
-  }
-
-  $('btn-default-root').addEventListener('click', () => setRoot(true));
-  $('btn-pick-root').addEventListener('click', () => setRoot(false));
-  $('btn-change-root').addEventListener('click', () => setRoot(false));
+  });
 
   $('new-project').addEventListener('submit', async (ev) => {
     ev.preventDefault();

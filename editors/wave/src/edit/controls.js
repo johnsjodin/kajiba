@@ -99,6 +99,7 @@
     showExport(has, sel);
     $('btn-open').disabled = lock;
     $('btn-open-project').disabled = lock;
+    $('btn-close-project').disabled = lock || !App.project();
     set('btn-save', canSave());
     set('btn-save-as', canSave());
     set('btn-duplicate', has);

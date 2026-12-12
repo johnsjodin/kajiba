@@ -43,8 +43,6 @@ contextBridge.exposeInMainWorld('kajiba', {
   },
   projects: {
     root: call('projects:root'),
-    defaultRoot: call('projects:defaultRoot'),
-    setRoot: call('projects:setRoot'),
     list: call('projects:list'),
     create: call('projects:create'),
     folder: call('projects:folder'),
@@ -99,6 +97,10 @@ contextBridge.exposeInMainWorld('kajiba', {
   // Bloom's engine, ComfyUI (main/engine.js): start asks for it (Bloom does when it opens), state says how it stands, and
   // onState hears every change: off, idle, missing, starting, ready or failed, with a message when there is one.
   comfy: {
+    // First start (docs/first-run.md): the ComfyUI Kajiba finds, null when one is chosen; Use it; what it has, once started.
+    find: call('comfy:find'),
+    use: call('comfy:use'),
+    count: call('comfy:count'),
     start: call('comfy:start'),
     state: call('comfy:state'),
     onState(fn) { ipcRenderer.on('comfy:state', (ev, state) => fn(state)); },
@@ -117,6 +119,7 @@ contextBridge.exposeInMainWorld('kajiba', {
     changeStyle: call('comfy:changeStyle'),
     removeStyle: call('comfy:removeStyle'),
     loadWorkflow: call('comfy:loadWorkflow'),
+    pickWorkflow: call('comfy:pickWorkflow'),
     saveWorkflow: call('comfy:saveWorkflow'),
     pngInfo: call('comfy:pngInfo'),
     run: call('comfy:run'),
@@ -137,6 +140,11 @@ contextBridge.exposeInMainWorld('kajiba', {
     download: call('civitai:download'),
     stop: call('civitai:stop'),
     downloads: call('civitai:downloads'),
+    workflow: call('civitai:workflow'),
+    // The API key in File > Settings, Bloom: where the one in use comes from ({ from: 'kept' | 'forge' | 'none' }), and a new
+    // one ('' forgets it). The key itself never comes back.
+    keyState: call('civitai:keyState'),
+    setKey: call('civitai:setKey'),
     onDownload(fn) { ipcRenderer.on('civitai:download', (ev, event) => fn(event)); },
   },
   media: {

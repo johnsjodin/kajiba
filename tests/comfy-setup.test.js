@@ -10,7 +10,8 @@ test('the engine: off for a test app, a stand-in run as Node, or John\'s ComfyUI
   assert.deepEqual(S.engineOptions({}, 'D:\\s', { KAJIBA_COMFY: 'C:\\t\\fake.js', KAJIBA_COMFY_PORT: '9001', KAJIBA_COMFY_ARGS: '--delay 3000' }, 'node.exe'), {
     port: 9001, command: { file: 'node.exe', args: ['C:\\t\\fake.js', '--port', '9001', '--delay', '3000'], env: { ELECTRON_RUN_AS_NODE: '1' } },
   });
-  assert.deepEqual(S.engineOptions({ comfyRoot: 'E:\\Comfy' }, 'D:\\s', {}), { port: 8189, root: 'E:\\Comfy', log: path.join('D:\\s', 'comfy.log') });
+  assert.deepEqual(S.engineOptions({ comfyRoot: 'E:\\Comfy' }, 'D:\\s', {}), { port: 8189, root: 'E:\\Comfy', apps: [], log: path.join('D:\\s', 'comfy.log') });
+  assert.deepEqual(S.engineOptions({}, 'D:\\s', { LOCALAPPDATA: 'C:\\L' }).apps, [path.join('C:\\L', 'Programs', 'ComfyUI'), path.join('C:\\L', 'Programs', '@comfyorgcomfyui-electron')], 'where ComfyUI Desktop\'s main.py may be');
   assert.equal(S.engineOptions({}, 'D:\\s', {}).root, 'C:\\AI\\ComfyUI');
 });
 

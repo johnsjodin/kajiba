@@ -80,17 +80,24 @@ function waitsAfterActions(page) {
 
 async function launch(options = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-user-'));
+  // KAJIBA_HOME: Kajiba's home (main/home.js), where its projects and pictures go unless others are chosen; never the repo.
+  const home = path.join(userData, 'home');
   if (options.settings) fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify(options.settings));
   // KAJIBA_QUIET: the window opens out of sight and without the focus (main/main.js).
   // options.visible shows it on the screen, for a look while building.
   const base = options.noFfmpeg ? withoutFfmpeg(process.env) : process.env;
   // KAJIBA_COMFY: a test app never starts the real ComfyUI (main/ipc.js); options.comfy gives it a stand-in's script, port and
   // arguments instead ({ script, port, args }).
-  const comfy = options.comfy ? { KAJIBA_COMFY: options.comfy.script, KAJIBA_COMFY_PORT: String(options.comfy.port), KAJIBA_COMFY_ARGS: options.comfy.args || '' } : { KAJIBA_COMFY: 'off' };
+  // KAJIBA_COMFY_LOOK: the folders the start page's first-start row looks for ComfyUI in (main/comfy-find.js), options.comfyLook;
+  // with none, a test app asks nothing (it never looks on this computer).
+  const comfy = {
+    ...(options.comfy ? { KAJIBA_COMFY: options.comfy.script, KAJIBA_COMFY_PORT: String(options.comfy.port), KAJIBA_COMFY_ARGS: options.comfy.args || '' } : { KAJIBA_COMFY: 'off' }),
+    KAJIBA_COMFY_LOOK: (options.comfyLook || []).join(path.delimiter),
+  };
   // KAJIBA_FORGE: a test app imports nothing from John's Forge; options.forge gives it a folder to import from.
   // KAJIBA_CIVITAI: a test app never reaches Civitai; options.civitai gives it a stand-in's address (tests/helpers/fake-civitai.js).
   // KAJIBA_MOTRIX likewise: never John's Motrix; options.motrix gives a stand-in's address (tests/helpers/fake-motrix.js).
-  const env = { ...base, ...comfy, KAJIBA_FORGE: options.forge || 'off', KAJIBA_CIVITAI: options.civitai || 'off', KAJIBA_MOTRIX: options.motrix || 'off', KAJIBA_USER_DATA: userData, KAJIBA_QUIET: options.visible ? '0' : '1' };
+  const env = { ...base, ...comfy, KAJIBA_FORGE: options.forge || 'off', KAJIBA_CIVITAI: options.civitai || 'off', KAJIBA_MOTRIX: options.motrix || 'off', KAJIBA_USER_DATA: userData, KAJIBA_HOME: home, KAJIBA_QUIET: options.visible ? '0' : '1' };
   // At John's scale, 150 %, on any screen: the tests are written on his, and at another scale lines and clicks land on
   // other pixels (at GitHub's 100 % Bloom's brush ring was grey and Wave's eight pixels another distance, 2026-12-08).
   const app = await electron.launch({ args: ['--force-device-scale-factor=1.5', ROOT], cwd: ROOT, env });
@@ -127,7 +134,7 @@ async function launch(options = {}) {
     await closeApp();
     fs.rmSync(userData, { recursive: true, force: true });
   };
-  return { app, page, errors, userData, close: () => app.close() };
+  return { app, page, errors, userData, home, close: () => app.close() };
 }
 
 // Makes the main process answer the next "leave without saving?" with `choice`

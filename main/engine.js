@@ -17,13 +17,15 @@ function killTree(pid) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// options: root (the install), port, command (instead of the install's, for a stand-in), log (a file for its output),
-// every (ms between knocks while it starts), limit (ms before giving up), off (no engine at all: test apps).
+// options: root (the install), apps (where ComfyUI Desktop's app may be, Comfy.layouts), port, command (instead of the install's,
+// for a stand-in), log (a file for its output), every (ms between knocks while it starts), limit (ms before giving up), off (no
+// engine at all: test apps).
 function create(options = {}) {
   const port = options.port || Comfy.PORT, every = options.every || 500, limit = options.limit || 180000;
   const spawnFn = options.spawn || spawn, kill = options.kill || killTree, exists = options.exists || fs.existsSync;
   const listeners = new Set();
   let now = options.off ? { state: 'off' } : { state: 'idle' };
+  let root = options.root;
   let child = null, starting = null, stopping = false;
 
   const set = (next) => {
@@ -36,8 +38,8 @@ function create(options = {}) {
     const there = await Comfy.probe(port);
     if (there) return set({ state: 'ready', version: there.version, ours: false });
     const cmd = options.command || (() => {
-      const why = Comfy.missing(options.root, exists);
-      return why ? { why } : Comfy.command(options.root, port);
+      const why = Comfy.missing(root, exists, options.apps);
+      return why ? { why } : Comfy.command(Comfy.install(root, exists, options.apps), port);
     })();
     if (cmd.why) return set({ state: 'missing', message: cmd.why });
     set({ state: 'starting' });
@@ -98,8 +100,18 @@ function create(options = {}) {
     }
   }
 
+  // Starts from `dir` from now on, when nothing has started from the folder before (first start, docs/first-run.md: ComfyUI chosen
+  // on the start page), and says whether it did; one starting or running stays as it is until Kajiba starts again.
+  function use(dir) {
+    if (starting || (now.state !== 'idle' && now.state !== 'missing')) return false; // `starting`: still knocking, before 'starting'
+    root = dir;
+    if (now.state === 'missing') set({ state: 'idle' });
+    return true;
+  }
+
   return {
-    start, stop, free,
+    start, stop, free, use,
+    root: () => root,
     state: () => now,
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     pid: () => (child ? child.pid : null),

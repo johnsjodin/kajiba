@@ -22,21 +22,72 @@ const tmp = (t) => {
   return dir;
 };
 
+const has = (...files) => (f) => files.includes(f);
+
+// Security review 2026-12-11 (first-run, 3): the start page asks whatever answers on 8188 and 8000, and one that never stops sending
+// filled Kajiba's memory (the time limit is for a quiet connection).
+test('an answer longer than its limit is cut off and refused, also from a server that keeps sending', { timeout: 10000 }, async (t) => {
+  const http = require('http');
+  const chunk = Buffer.alloc(64 * 1024, 32);
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    const more = () => { if (!res.destroyed) res.write(chunk, () => setImmediate(more)); };
+    more();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const { port } = server.address();
+  await assert.rejects(Comfy.request(port, 'GET', '/system_stats', undefined, 1500, 256 * 1024), /longer than/);
+});
+
 test('the command starts the install\'s own Python on Bloom\'s port, only on this computer, and with no browser', () => {
-  const cmd = Comfy.command('C:\\AI\\ComfyUI');
-  assert.equal(cmd.file, path.join('C:\\AI\\ComfyUI', 'venv', 'Scripts', 'python.exe'));
-  assert.equal(cmd.cwd, path.join('C:\\AI\\ComfyUI', 'ComfyUI'));
+  const R = 'C:\\AI\\ComfyUI', python = path.join(R, 'venv', 'Scripts', 'python.exe'), main = path.join(R, 'ComfyUI', 'main.py');
+  const cmd = Comfy.command(Comfy.install(R, has(python, main)));
+  assert.deepEqual([cmd.file, cmd.cwd, cmd.args[0]], [python, path.join(R, 'ComfyUI'), main]);
   assert.deepEqual(cmd.args.slice(1), ['--port', '8189', '--listen', '127.0.0.1', '--disable-auto-launch']);
   assert.notEqual(Comfy.PORT, 8188, 'not the port of a ComfyUI started by hand');
 });
 
+// docs/first-run.md: the check takes the ways ComfyUI is installed, not only John's.
+test('ComfyUI is found as SwarmUI, the portable package, a clone with its venv and ComfyUI Desktop install it', () => {
+  const R = 'D:\\x', P = (...p) => path.join(R, ...p), APP = 'E:\\Apps\\ComfyUI';
+  const way = (...files) => Comfy.install(R, has(...files), [APP]);
+  assert.deepEqual([way(P('venv', 'Scripts', 'python.exe'), P('ComfyUI', 'main.py')).kind], ['beside']);
+  const portable = way(P('python_embeded', 'python.exe'), P('ComfyUI', 'main.py'));
+  assert.deepEqual([portable.kind, portable.python, portable.dir], ['portable', P('python_embeded', 'python.exe'), P('ComfyUI')]);
+  assert.deepEqual([way(P('venv', 'Scripts', 'python.exe'), P('main.py')).dir, way(P('.venv', 'Scripts', 'python.exe'), P('main.py')).kind], [R, 'inside']);
+  const desktop = way(P('.venv', 'Scripts', 'python.exe'), path.join(APP, 'resources', 'ComfyUI', 'main.py'));
+  assert.deepEqual([desktop.kind, desktop.dir], ['desktop', R]);
+  const cmd = Comfy.command(desktop, 8189);
+  assert.deepEqual(cmd.args.slice(0, 3), [path.join(APP, 'resources', 'ComfyUI', 'main.py'), '--base-directory', R]);
+  assert.deepEqual(cmd.args.slice(-5), ['--port', '8189', '--listen', '127.0.0.1', '--disable-auto-launch'], 'Bloom\'s port, after Desktop\'s own');
+  assert.ok(cmd.args.includes('--front-end-root') && cmd.args.includes(P('output')));
+  assert.equal(Comfy.install(R, has(P('.venv', 'Scripts', 'python.exe'), path.join(APP, 'resources', 'ComfyUI', 'main.py'))), null, 'Desktop only where its app is');
+  assert.equal(way(P('python_embeded', 'python.exe'), P('main.py')), null, 'python_embeded is the portable package\'s, beside its ComfyUI folder');
+});
+
 test('a folder without ComfyUI says what is missing; a whole install says nothing', () => {
-  const has = (...files) => (f) => files.includes(f);
-  const { python, main } = Comfy.install('D:\\x');
+  const R = 'D:\\x', python = path.join(R, 'venv', 'Scripts', 'python.exe'), main = path.join(R, 'ComfyUI', 'main.py');
   assert.match(Comfy.missing(null, has()), /No ComfyUI folder/);
-  assert.match(Comfy.missing('D:\\x', has(python)), /main\.py/);
-  assert.match(Comfy.missing('D:\\x', has(main)), /Python/);
-  assert.equal(Comfy.missing('D:\\x', has(main, python)), null);
+  assert.match(Comfy.missing(R, has(python)), /main\.py/);
+  assert.match(Comfy.missing(R, has(main)), /no Python/);
+  assert.match(Comfy.missing(R, has(path.join(R, 'main.py'))), /no Python/);
+  assert.equal(Comfy.missing(R, has(main, python)), null);
+});
+
+test('a folder chosen counts at once when ComfyUI has not started from the one before, and from the next start when it has', async () => {
+  const R = 'D:\\x', python = path.join(R, 'venv', 'Scripts', 'python.exe'), main = path.join(R, 'ComfyUI', 'main.py');
+  const started = [];
+  const engine = Engine.create({ port: await freePort(), root: 'C:\\none', exists: has(python, main), every: 10, limit: 30,
+    spawn: (file) => { started.push(file); return { on() {}, pid: 0 }; }, kill: () => {} });
+  assert.equal((await engine.start()).state, 'missing');
+  assert.equal(engine.use(R), true, 'missing: the new folder is used');
+  assert.equal(engine.state().state, 'idle');
+  const tried = engine.start();
+  assert.equal(engine.use('C:\\other'), false, 'starting: it stays');
+  await tried;
+  assert.deepEqual([started, engine.root()], [[python], R]);
+  engine.stop();
 });
 
 test('ComfyUI\'s refusal reads as its own message', () => {

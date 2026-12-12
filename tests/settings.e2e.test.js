@@ -17,7 +17,7 @@ test('Settings', async (t) => {
   for (const dir of [projects, path.join(comfy, 'ComfyUI'), path.join(comfy, 'venv', 'Scripts'), notComfy]) fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(comfy, 'ComfyUI', 'main.py'), '');
   fs.writeFileSync(path.join(comfy, 'venv', 'Scripts', 'python.exe'), '');
-  const { app, page, errors, userData, close } = await launch({ settings: { projectsRoot: projects } });
+  const { app, page, errors, userData, home, close } = await launch({ settings: { projectsRoot: projects } });
   t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
 
   const box = () => page.evaluate(() => {
@@ -48,26 +48,50 @@ test('Settings', async (t) => {
     await page.waitForFunction(() => { const d = document.getElementById('kajiba-settings'); return d && d.open && d.querySelector('.kajiba-settings-row'); });
     let shown = await box();
     assert.deepEqual(shown.tabs, [], 'Cut has nothing of its own: no tab row');
-    assert.equal(shown.rows.length, 3);
-    assert.equal(shown.rows[0], 'Projects ' + projects);
-    assert.match(shown.rows[1], /^ComfyUI C:\\AI\\ComfyUI \(default\) Choose Default$/);
-    assert.match(shown.rows[2], /^Forge C:\\AI\\ForgeNeo \(default\) Choose Default$/);
+    assert.equal(shown.rows.length, 4);
+    assert.equal(shown.rows[0], 'Projects ' + projects + ' Choose Default');
+    assert.equal(shown.rows[1], 'Pictures ' + path.join(home, 'output') + ' (default) Choose Default');
+    assert.match(shown.rows[2], /^ComfyUI C:\\AI\\ComfyUI \(default\) Choose Default$/);
+    assert.match(shown.rows[3], /^Forge C:\\AI\\ForgeNeo \(default\) Choose Default$/);
     assert.equal(await page.isDisabled('#kajiba-settings button[data-folder="comfyRoot"]:text("Default")'), true, 'nothing to go back from');
 
+    // The pictures' folder (docs/first-run.md) is kept at once, and counts at once: no "until it starts again".
+    const pictures = path.join(work, 'pictures');
+    await answerDialogs(app, { paths: [pictures] });
+    let before = await dialogsAsked(app);
+    await page.click('#kajiba-settings button[data-folder="outputRoot"]:text("Choose")');
+    await dialogAfter(app, before);
+    await page.waitForFunction((dir) => document.querySelectorAll('#kajiba-settings .kajiba-settings-path')[1].textContent === dir, pictures);
+    assert.equal(saved().outputRoot, pictures);
+    assert.doesNotMatch(await page.textContent('#kajiba-settings'), /until it starts again/);
+    await page.click('#kajiba-settings button[data-folder="outputRoot"]:text("Default")');
+    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[1].textContent));
+    assert.equal(saved().outputRoot, null);
+    // The projects' folder likewise; Default goes back to Kajiba's own.
+    await page.click('#kajiba-settings button[data-folder="projectsRoot"]:text("Default")');
+    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[0].textContent));
+    assert.deepEqual([saved().projectsRoot, await page.evaluate(() => window.kajiba.projects.root())], [null, path.join(home, 'projects')]);
+    await answerDialogs(app, { paths: [projects] });
+    before = await dialogsAsked(app);
+    await page.click('#kajiba-settings button[data-folder="projectsRoot"]:text("Choose")');
+    await dialogAfter(app, before);
+    await page.waitForFunction((dir) => document.querySelectorAll('#kajiba-settings .kajiba-settings-path')[0].textContent === dir, projects);
+    assert.equal(saved().projectsRoot, projects);
+
     await choose(notComfy);
-    await page.waitForFunction(() => /ComfyUI was not found in/.test(document.querySelector('#kajiba-settings .kajiba-dialog-status').textContent));
+    await page.waitForFunction(() => /ComfyUI was not found in/.test(document.querySelector('#kajiba-settings .kajiba-dialog-status.error').textContent));
     assert.equal(saved().comfyRoot || null, null, 'not kept');
 
     await choose(comfy);
-    await page.waitForFunction((dir) => document.querySelectorAll('#kajiba-settings .kajiba-settings-path')[1].textContent === dir, comfy);
+    await page.waitForFunction((dir) => document.querySelectorAll('#kajiba-settings .kajiba-settings-path')[2].textContent === dir, comfy);
     shown = await box();
-    assert.equal(shown.rows[1], 'ComfyUI ' + comfy + ' Choose Default');
+    assert.equal(shown.rows[2], 'ComfyUI ' + comfy + ' Choose Default');
     assert.equal(shown.status, '');
     assert.equal(shown.focus, 'Choose', 'the focus stays on the button');
     assert.equal(saved().comfyRoot, comfy);
 
     await page.click('#kajiba-settings button[data-folder="comfyRoot"]:text("Default")');
-    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[1].textContent));
+    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[2].textContent));
     assert.equal(saved().comfyRoot, null);
 
     // A ComfyUI on another computer is asked about first, in the box (John, 2026-12-11). This computer's own share stands in for one.
@@ -88,7 +112,7 @@ test('Settings', async (t) => {
     await page.waitForFunction(() => !document.querySelector('#kajiba-settings .kajiba-settings-ask'));
     assert.equal(saved().comfyRoot, shared);
     await page.click('#kajiba-settings button[data-folder="comfyRoot"]:text("Default")');
-    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[1].textContent));
+    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[2].textContent));
 
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
@@ -122,7 +146,8 @@ test('Settings', async (t) => {
     let shown = await box();
     assert.deepEqual(shown.tabs, ['Bloom*', 'General']);
     assert.deepEqual(shown.rows, ['Export as [select] [input] %', 'Upscale model [select]', 'Background model [select]', 'Detailer model [select]', 'ControlNet model [select]',
-      'Tag autocomplete [input]', 'Enhance endpoint [input]', 'Enhance model [input]', 'Enhance API key [input] Forget key', 'Enhance preset [select]']);
+      'Tag autocomplete [input]', 'Enhance endpoint [input]', 'Enhance model [input]', 'Enhance API key [input] Forget key', 'Enhance preset [select]',
+      'Civitai API key [input] Forget key']);
     assert.equal(shown.focus, 'settings-tab-0');
     // Without ComfyUI the model lists are empty, and say so (John, 2026-12-11: "None yet"); the panels say which model runs.
     assert.deepEqual(await page.evaluate(() => ['upscale-model', 'mat-model', 'gen-ad-model', 'gen-cn-model'].map((id) => {
@@ -142,7 +167,7 @@ test('Settings', async (t) => {
     await page.keyboard.press('ArrowRight');
     shown = await box();
     assert.deepEqual(shown.tabs, ['Bloom', 'General*']);
-    assert.equal(shown.rows[0], 'Projects ' + projects);
+    assert.equal(shown.rows[0], 'Projects ' + projects + ' Choose Default');
     await page.keyboard.press('Home');
     assert.deepEqual((await box()).tabs, ['Bloom*', 'General']);
     await page.keyboard.press('End');
@@ -198,6 +223,74 @@ test('Settings', async (t) => {
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
     assert.equal(await notes(), before);
+  });
+
+  // docs/first-run.md: the projects folder is not changed under an open project, whose Save writes where the projects are.
+  await t.test('With a project open the projects folder cannot be changed, and after Close project it can', async () => {
+    fs.mkdirSync(path.join(projects, 'Ada'), { recursive: true });
+    await page.goto('kajiba://app/editors/cut/index.html?project=Ada');
+    await page.waitForFunction(() => window.VideoEditor && window.KajibaSettings && window.KajibaProject.current() === 'Ada');
+    const projectsButtons = async () => {
+      await page.keyboard.press('Control+Comma');
+      await page.waitForFunction(() => document.getElementById('kajiba-settings') && document.getElementById('kajiba-settings').open);
+      const got = await page.$$eval('#kajiba-settings button[data-folder="projectsRoot"]', (bs) => bs.map((b) => [b.textContent, b.disabled, b.title]));
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
+      return got;
+    };
+    const [choose, back] = await projectsButtons();
+    assert.deepEqual(choose, ['Choose', true, 'Close the project first (File > Close project): its Save writes where it is']);
+    assert.equal(back[1], true);
+    await page.click('#menu-file > summary');
+    await page.click('#btn-close-project');
+    assert.deepEqual((await projectsButtons())[0].slice(0, 2), ['Choose', false]);
+  });
+
+  // UX review 2026-12-11 (10), H1: a project's name in an undo step is a folder in the projects folder it was opened from. With
+  // another projects folder chosen since, undo went into that one's project of the same name, and Save project replaced it unasked.
+  await t.test('Close project, another projects folder, then undo: the project does not come back as the other folder\'s', async () => {
+    const other = path.join(work, 'other-projects');
+    for (const root of [projects, other]) fs.mkdirSync(path.join(root, 'Ada'), { recursive: true });
+    for (const [editor, api] of [['cut', 'VideoEditor'], ['bloom', 'ImageEditor'], ['wave', 'AudioEditor']]) {
+      await page.evaluate(() => window.kajiba.settings.defaultFolder('projectsRoot'));
+      await answerDialogs(app, { paths: [projects] });
+      await page.evaluate(() => window.kajiba.settings.chooseFolder('projectsRoot'));
+      await page.goto('kajiba://app/editors/' + editor + '/index.html?project=Ada');
+      await page.waitForFunction((name) => window[name] && window.KajibaSettings && window.KajibaProject.current() === 'Ada', api);
+      if (editor === 'bloom') {
+        await page.evaluate(() => {
+          const c = document.createElement('canvas');
+          c.width = c.height = 16;
+          c.getContext('2d').fillRect(0, 0, 8, 8);
+          return window.ImageEditor.openUrl(c.toDataURL());
+        });
+      }
+      const project = () => page.evaluate(() => window.KajibaProject.current());
+      const press = async (id) => {
+        await page.click('#menu-file > summary');
+        await page.click(id);
+      };
+      const undo = async () => {
+        await page.click('#menu-edit > summary');
+        await page.click('#btn-undo');
+      };
+      // The same folder: undo goes back into the project, as it always did.
+      await press('#btn-close-project');
+      assert.equal(await project(), null, editor);
+      await undo();
+      assert.equal(await project(), 'Ada', editor);
+      await press('#btn-close-project');
+      await answerDialogs(app, { paths: [other] });
+      await page.keyboard.press('Control+Comma');
+      await page.waitForFunction(() => document.getElementById('kajiba-settings') && document.getElementById('kajiba-settings').open);
+      if (editor === 'bloom') await page.click('#kajiba-settings [role="tab"]:text("General")');
+      await page.click('#kajiba-settings button[data-folder="projectsRoot"]:text("Choose")');
+      await page.waitForFunction((dir) => [...document.querySelectorAll('.kajiba-settings-path')].some((p) => p.title === dir), other);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
+      await undo();
+      assert.equal(await project(), null, editor + ': the other folder\'s Ada is not the one that was closed');
+    }
   });
 
   assert.deepEqual(errors, []);

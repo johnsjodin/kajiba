@@ -129,8 +129,10 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   **Source: On Civitai** (etapp 8b; John, 2026-12-11): samma sökruta, familj och sortering frågar Civitai (`kajiba.civitai.search`,
   efter en paus i skrivandet, `SEARCH_MS`, eller Enter); en ny sökning höjer `civ.gen` så att ett äldre svar släpps, och nästa sida
   kommer när sista kortet syns. Ett kort är en `.gen-pic-cell` med kortets knapp och nedladdningsknappen bredvid (en knapp i en
-  knapp går inte); tangentbordet har detaljens Download. Workflows-fliken är av där, och galleriet öppnat för en rad är alltid On
-  this computer. Reglerna (versionen ett kort visar, om filen finns, vad stegen säger) är `G.versionFor`, `G.onDisk`,
+  knapp går inte); tangentbordet har detaljens Download. Galleriet öppnat för en rad är alltid On this computer. **Workflows On Civitai** (etapp 8c):
+  kortets knapp är Load (`G.loadButton`), som läser filen i huvudprocessen (`kajiba.civitai.workflow`) och öppnar Load workflows ruta
+  över galleriet (`BloomGenerate.showDraft(draft, then)`); en zip med flera har listan `#gen-load-pick`, och en som inte går att läsa
+  säger varför och lämnar den visade. Save stänger galleriet. Reglerna (versionen ett kort visar, om filen finns, vad stegen säger) är `G.versionFor`, `G.onDisk`,
   `G.downloadSaid`, `G.getButton`. **Detaljen är en kolumn som aldrig rullar** (UX-granskningen 2026-12-11-8, H1: 40 triggerord
   tryckte ut Download): namnet högst två rader, filen, "By" och "Goes to" en rad var med hela texten i hovertexten (`texts`), orden i
   `#gen-pics-words` som rullar, bilden alltid 220 px; statusraden är en rad. En misslyckad nästa sida frågas igen först efter
@@ -287,7 +289,9 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `?project=` öppnas dess bild direkt, annars kommer Bloom bara ihåg projektet. Ersätta och ångra
   över Open project är svitens regler; Open projects ångra-steg bär `crossing`, och `followProject`
   sätter projektet efter ångra och gör om. Hela sparningen och öppningen
-  sker med `state.busy`, så inget ändras under tiden.
+  sker med `state.busy`, så inget ändras under tiden. **Close project** (`closeProject`) lägger ett ångra-steg med samma lager och
+  `crossing` till inget projekt, utan att bilden blir osparad (`savedEntry` följer med när den var sparad), och stannar i Create:
+  Create sparar då i Kajibas Pictures-mapp, med ett projekt i `<projekt>\image\output` (huvudprocessens `picturesFor`).
 - **Ctrl+S är Save project** (John), och den färdiga bilden är Export (Ctrl+Shift+E). Export, Copy
   och Save project räknas som sparat för `unsaved()`.
 - **"Save each layer"** skriver aldrig över: i ett projekt i dess `image/`, utan projekt i en mapp

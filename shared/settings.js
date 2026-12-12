@@ -1,5 +1,5 @@
 // The Settings window, the same in all three editors (docs/settings.md; John, 2026-12-11: "Det låter som en smart lösning"): a box
-// with a tab for what all of Kajiba shares (General: where the projects, ComfyUI and Forge are) and a tab for the editor's own, the
+// with a tab for what all of Kajiba shares (General: where the projects, Bloom's pictures, ComfyUI and Forge are) and a tab for the editor's own, the
 // choices made once that would otherwise take room in its panels. The editor's tab is its own markup, #settings-<editor> in its
 // index.html, moved into the box the first time it opens, so its controls keep their ids and their code. File > Settings opens it,
 // and Ctrl+, (Keys.COMMON settings) from anywhere in the editor.
@@ -11,6 +11,7 @@
   const editor = doc.documentElement.dataset.editor;
   const api = root.kajiba;
   const NAMES = { cut: 'Cut', bloom: 'Bloom', wave: 'Wave' };
+  const HELD = 'Close the project first (File > Close project): its Save writes where it is';
   const opening = []; // what the editor does when the box opens (Bloom asks ComfyUI for its lists again)
 
   const el = (tag, props, ...children) => {
@@ -20,13 +21,26 @@
     return node;
   };
 
-  let box = null, general = null, status = null, tabs = null, panels = [], before = null;
+  let box = null, general = null, status = null, tabs = null, panels = [], before = null, projectsIn = null;
 
-  // General: the projects folder as it is (changed on the start page, where the projects are, never under an open project), and
-  // ComfyUI's and Forge's, each with Choose and Default. Those two are read when Kajiba starts, so a change counts from then.
+  // The line under the panels: an error in red, as the editors' status lines (UX review 2026-12-11 (10), L3).
+  function say(text, error) {
+    status.textContent = text;
+    status.classList.toggle('error', !!error && !!text);
+  }
+
+  // General: the projects folder, the folder for Bloom's pictures made without a project, and ComfyUI's and Forge's, each with
+  // Choose and Default, kept the moment they are chosen (docs/first-run.md). The projects and pictures count at once; ComfyUI and
+  // Forge are read when Kajiba starts, so a change of those counts from then. The projects folder is not changed under an open
+  // project: its Save would write in the new folder (File > Close project first).
   async function showGeneral(said) {
-    const [projects, folders] = await Promise.all([api.projects.root(), api.settings.folders()]);
+    const { folders, home, moved } = await api.settings.folders();
+    const open = root.KajibaProject && root.KajibaProject.current();
     general.replaceChildren();
+    // Another projects folder than the window showed: the editor's undo steps forget their projects (Session.forgetProjects).
+    const at = folders.projectsRoot.chosen || folders.projectsRoot.default;
+    if (projectsIn !== null && projectsIn !== at) root.dispatchEvent(new root.Event(root.Session.MOVED));
+    projectsIn = at;
     const row = (label, value, title, ...buttons) => {
       // A long path is cut at its start, where it is like the others, and keeps the folder's own name (UX review 2026-12-11-3,
       // L3): the box runs right to left, the path in it left to right.
@@ -35,21 +49,27 @@
       const path = el('span', { className: 'kajiba-settings-path', title: value }, text);
       general.append(el('div', { className: 'kajiba-settings-row', title }, el('span', { className: 'kajiba-settings-name', textContent: label }), path, ...buttons));
     };
-    row('Projects', projects || 'None chosen yet', 'Where Kajiba keeps its projects. Change it on the start page, where the projects are listed');
-    general.append(el('p', { className: 'kajiba-dialog-label', textContent: 'The projects folder is changed on the start page, where its projects are listed.' }));
     for (const [key, f] of Object.entries(folders)) {
       const now = f.chosen || f.default;
-      const choose = el('button', { type: 'button', textContent: 'Choose', title: 'Pick the folder ' + f.name + ' is in' });
-      const back = el('button', { type: 'button', textContent: 'Default', title: 'Go back to ' + f.default, disabled: !f.chosen });
+      const held = key === 'projectsRoot' && !!open; // under an open project
+      const choose = el('button', {
+        type: 'button', textContent: 'Choose', disabled: held,
+        title: held ? HELD : f.made ? 'Pick the folder for ' + f.name.toLowerCase() : 'Pick the folder ' + f.name + ' is in',
+      });
+      const back = el('button', { type: 'button', textContent: 'Default', title: held ? HELD : 'Go back to ' + f.default, disabled: !f.chosen || held });
       choose.dataset.folder = key;
       back.dataset.folder = key;
       choose.addEventListener('click', () => pick(key, () => api.settings.chooseFolder(key)));
       back.addEventListener('click', () => pick(key, () => api.settings.defaultFolder(key)));
       row(f.name, now + (f.chosen ? '' : ' (default)'), f.what + ': ' + now, choose, back);
-      const later = f.inUse && f.inUse.toLowerCase() !== now.toLowerCase();
-      general.append(el('p', { className: 'kajiba-dialog-label', textContent: f.what + (later ? '. Kajiba uses ' + f.inUse + ' until it starts again.' : '.') }));
+      const later = !f.now && f.inUse && f.inUse.toLowerCase() !== now.toLowerCase();
+      // Why it is greyed stands in the window too: a disabled button takes no focus, so its hover text is the mouse's only (L9).
+      const more = held ? '. Close the project to change it.' : later ? '. Kajiba uses ' + f.inUse + ' until it starts again.' : '.';
+      general.append(el('p', { className: 'kajiba-dialog-label', textContent: f.what + more }));
     }
-    status.textContent = said || '';
+    // Kajiba's own folder could not be written in (installed under Program Files): its defaults are in Documents instead.
+    if (moved) general.append(el('p', { className: 'kajiba-dialog-label', textContent: 'Kajiba\'s own folder cannot be written in, so its defaults are in ' + home + '.' }));
+    say(said || '', true);
   }
 
   async function pick(key, ask) {
@@ -70,7 +90,7 @@
         return;
       }
     } catch (err) {
-      status.textContent = String(err && err.message);
+      say(String(err && err.message), true);
     }
     const again = general.querySelector('button[data-folder="' + key + '"]');
     if (again) again.focus();
@@ -112,7 +132,7 @@
       own.classList.add('kajiba-settings-panel');
       named.push([NAMES[editor], own, 'What only ' + NAMES[editor] + ' uses']);
     }
-    named.push(['General', general, 'What all of Kajiba uses: where the projects, ComfyUI and Forge are']);
+    named.push(['General', general, 'What all of Kajiba uses: where the projects, Bloom\'s pictures, ComfyUI and Forge are']);
     panels = named.map(([, panel]) => panel);
     tabs.hidden = panels.length < 2; // Cut and Wave have nothing of their own yet: General alone, without a tab row
     named.forEach(([name, panel, title], i) => {
@@ -148,13 +168,13 @@
     box.addEventListener('change', (ev) => {
       if (ev.target !== invalid) return;
       unmark();
-      status.textContent = '';
+      say('');
     });
     // The focus back where it was before the box: a box or button, or nothing (the picture, the wave), so that Space plays or pans
     // again (UX review 2026-12-11-3, M1). Opened from the File menu, that is where the menu had put it back.
     box.addEventListener('close', () => {
       unmark();
-      status.textContent = '';
+      say('');
       if (before && before !== doc.body && before.isConnected && before.offsetParent !== null) before.focus();
       else if (box.contains(doc.activeElement)) doc.activeElement.blur();
     });
@@ -184,7 +204,7 @@
       unmark();
       invalid = control;
       control.setAttribute('aria-invalid', 'true');
-      status.textContent = why;
+      say(why, true);
     }
     control.focus();
   }

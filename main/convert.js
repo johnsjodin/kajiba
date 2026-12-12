@@ -14,7 +14,7 @@ const TIMEOUT = 60000;
 function kindOf(bytes, name = 'the file') {
   let text;
   if (Png.isPng(bytes)) {
-    const t = Png.texts(bytes);
+    const t = Png.texts(bytes, ['prompt', 'workflow']);
     if (t.prompt) text = t.prompt;
     else if (t.workflow) return { ui: t.workflow };
     else throw new Error(name + ' is a picture with no ComfyUI workflow in it');
@@ -36,11 +36,23 @@ function kindOf(bytes, name = 'the file') {
 
 // The hidden window's session asks for nothing and is granted nothing.
 let session = null;
-function convertSession() {
+// It reaches only ComfyUI on `port`, and only reads there (GET, and its websocket): a workflow from a stranger is loaded into
+// ComfyUI's page, and a flaw in the page or a node pack's script would otherwise have ComfyUI's API (POST /prompt) and the net
+// (security review 2026-12-11-flows, 2).
+let allowedPort = null;
+function allowed(url, method, port) {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  if (u.protocol === 'data:' || u.protocol === 'blob:') return true;
+  return ['http:', 'ws:'].includes(u.protocol) && u.hostname === '127.0.0.1' && Number(u.port) === port && method === 'GET';
+}
+function convertSession(port) {
+  allowedPort = port;
   if (!session) {
     session = require('electron').session.fromPartition(PARTITION);
     session.setPermissionRequestHandler((c, p, answer) => answer(false));
     session.setPermissionCheckHandler(() => false);
+    session.webRequest.onBeforeRequest((details, done) => done({ cancel: !allowed(details.url, details.method, allowedPort) }));
   }
   return session;
 }
@@ -48,7 +60,7 @@ function convertSession() {
 // The graph in the API form of a workflow in ComfyUI's own form, made by ComfyUI's page on `port`.
 async function toApi(ui, port) {
   const { BrowserWindow } = require('electron');
-  const win = new BrowserWindow({ show: false, webPreferences: { session: convertSession(), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  const win = new BrowserWindow({ show: false, webPreferences: { session: convertSession(port), sandbox: true, contextIsolation: true, nodeIntegration: false } });
   // It goes nowhere else, opens nothing (main.js would open a link in the browser) and is never heard.
   win.webContents.setAudioMuted(true);
   win.webContents.on('will-navigate', (ev) => ev.preventDefault());
@@ -81,11 +93,45 @@ async function toApi(ui, port) {
   }
 }
 
+// The nodes of a file in ComfyUI's own form that ComfyUI's page could not put in the API form, for ComfyUI has no definition of them
+// (a node pack that is not installed): [{ type, pack }], each type once. The page keeps such a node without its class_type and its
+// fields without their names ("UNKNOWN": measured 2026-12-11 with ComfyUI's SDXL template and a node of a pack not there), so the
+// workflow cannot be read, nor run later, until the pack is installed: it is loaded again then. ui: the file's text.
+function unknownNodes(api, ui) {
+  let graph = {};
+  try { graph = JSON.parse(ui) || {}; } catch { graph = {}; }
+  const subgraphs = (graph.definitions && Array.isArray(graph.definitions.subgraphs)) ? graph.definitions.subgraphs : [];
+  const top = Array.isArray(graph.nodes) ? graph.nodes : [], inner = [].concat(...subgraphs.map((s) => (Array.isArray(s.nodes) ? s.nodes : [])));
+  // By id, once: a search per node was quadratic (20 000 nodes, 1.4 s; security review 2026-12-11-flows, 4).
+  const index = (list) => {
+    const m = new Map();
+    for (const n of list) if (n && !m.has(String(n.id))) m.set(String(n.id), n);
+    return m;
+  };
+  const topById = index(top), innerById = index(inner);
+  const found = new Map();
+  for (const [id, node] of Object.entries(api || {})) {
+    if (node && typeof node.class_type === 'string') continue;
+    // A node in a subgraph has the id "outer:inner" in the API form.
+    const own = topById.get(String(id)) || innerById.get(String(id).split(':').pop()) || {};
+    const props = own.properties || {};
+    const type = typeof own.type === 'string' && own.type ? own.type : 'node ' + id;
+    const pack = String((node && node._meta && node._meta.cnr_id) || props.cnr_id || props.aux_id || '');
+    if (!found.has(type)) found.set(type, { type, pack });
+  }
+  return [...found.values()];
+}
+
 // A workflow file as the graph in the API form: { api, from: 'api' | 'png' | 'comfyui' }.
 async function read(bytes, name, port) {
   const kind = kindOf(bytes, name);
   if (kind.api) return { api: kind.api, from: Png.isPng(bytes) ? 'png' : 'api' };
-  return { api: await toApi(kind.ui, port), from: 'comfyui' };
+  const api = await toApi(kind.ui, port), unknown = unknownNodes(api, kind.ui);
+  if (unknown.length) {
+    throw new Error(name + ' needs nodes ComfyUI has not got: ' + unknown.map((u) => u.type + (u.pack ? ' (from ' + u.pack + ')' : '')).join(', ')
+      + '. Install them in ComfyUI, start Kajiba again (it starts ComfyUI), and load the workflow then');
+  }
+  return { api, from: 'comfyui' };
 }
 
-module.exports = { PARTITION, kindOf, toApi, read };
+module.exports = { PARTITION, kindOf, allowed, toApi, unknownNodes, read };

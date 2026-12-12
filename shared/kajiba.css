@@ -104,10 +104,10 @@ details.menu[open] > summary {
 /* A long name is cut with dots; the "(open now)" mark beside it never is (UX review 2026-11-23, M5). */
 .kajiba-project-list button { width: 100%; text-align: left; display: flex; align-items: center; gap: 6px; }
 .kajiba-project-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kajiba-first-run { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .kajiba-new-project { display: flex; gap: 8px; margin-top: 12px; }
 .kajiba-new-project input { flex: 1; }
 .kajiba-dialog-status { color: var(--muted); min-height: 1.4em; margin: 8px 0 0; }
+.kajiba-dialog-status.error { color: #ff8f8f; }
 /* Air between the text and the buttons (John, 2026-11-23: 16 px was too tight). */
 .kajiba-dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 .kajiba-dialog p { margin: 0 0 8px; }

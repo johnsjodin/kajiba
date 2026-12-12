@@ -66,7 +66,7 @@ test('names go on from the largest number in the day\'s folder, as in Forge', ()
   assert.equal(Output.nextNumber([]), 0);
   assert.equal(Output.nextNumber(['00034-1.png', '00007-2.png', 'notes.txt', '12-x.png']), 35);
   assert.equal(Output.fileName(35, 3495800397), '00035-3495800397.png');
-  assert.equal(Output.dayFolder('R', new Date(2026, 11, 9, 0, 30)), path.join('R', 'output', '2026-12-09'));
+  assert.equal(Output.dayFolder('R', new Date(2026, 11, 9, 0, 30)), path.join('R', '2026-12-09'));
 });
 
 test('a saved picture lands in the day\'s folder with the next number, its infotext and its job, and never over another file', (t) => {

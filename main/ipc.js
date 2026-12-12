@@ -9,18 +9,24 @@ const Files = require('./files.js');
 const Projects = require('./projects.js');
 const Presets = require('./presets.js');
 const Settings = require('./settings.js');
+const Home = require('./home.js');
+const Output = require('./output.js');
+const Session = require('../shared/session.js');
 const Access = require('./access.js');
 const FF = require('./ffmpeg.js');
 const Engine = require('./engine.js');
 const Comfy = require('./comfy.js');
+const ComfyFind = require('./comfy-find.js');
 const Workflow = require('./workflow.js');
 const Runner = require('./runner.js');
 const Library = require('./library.js');
 const SmithMain = require('./smith.js');
 const Lookup = require('./lookup.js');
 const CivitaiClient = require('./civitai-client.js');
+const CivitaiKey = require('./civitai-key.js');
 const CivitaiSearch = require('./civitai-search.js');
 const CivitaiDownload = require('./civitai-download.js');
+const CivitaiWorkflow = require('./civitai-workflow.js');
 const Motrix = require('./motrix.js');
 const Convert = require('./convert.js');
 const Log = require('./log.js');
@@ -30,18 +36,38 @@ const { isAppAddress } = require('./paths.js');
 
 const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
 
+// Whether a file can be made in `dir` (made, if need be, and the file taken away again). Windows' own answer (fs.access) only
+// knows the read-only flag, not who may write under Program Files, so a file is tried.
+function writable(dir) {
+  const probe = path.join(dir, '.kajiba-write-' + process.pid);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(probe, '');
+    fs.rmSync(probe, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Bloom's engine and its pages: the rules, tested apart from Electron (main/comfy-setup.js).
-const { engineOptions, forgeFolder, forgeKey, onNavigate, pageWrites } = require('./comfy-setup.js');
+const { engineOptions, forgeFolder, onNavigate, pageWrites } = require('./comfy-setup.js');
 
 function register() {
   const access = Access.create();
   const settingsDir = app.getPath('userData');
   let settings = Settings.load(settingsDir);
-  access.setProjects(settings.projectsRoot);
+  // Kajiba's home (main/home.js): the projects and Bloom's pictures go in folders there unless others are chosen.
+  const home = Home.find({ env: process.env, packaged: app.isPackaged, execPath: process.execPath, appPath: app.getAppPath(), documents: app.getPath('documents'), writable });
+  const folderOf = (key) => settings[key] || Home.defaultFor(home.dir, key);
+  access.setProjects(folderOf('projectsRoot'));
 
   const remember = (changes) => {
     settings = { ...settings, ...changes };
     Settings.save(settingsDir, settings);
+    if ('projectsRoot' in changes) access.setProjects(folderOf('projectsRoot'));
+    // ComfyUI's folder counts at once when ComfyUI has not started from the one before (the first start), else from the next start.
+    if ('comfyRoot' in changes && engine.use(settings.comfyRoot || Comfy.DEFAULT_ROOT)) startedWith.comfyRoot = engine.root();
   };
   const recent = (file) => remember({ recent: Settings.withRecent(settings.recent, file) });
 
@@ -80,14 +106,21 @@ function register() {
   const importOnce = () => (imported = imported || library.importForge().catch((err) => { imported = null; return { error: String(err.message) }; }));
   // Civitai (main/civitai-client.js), for Find on Civitai (main/lookup.js) and the gallery's search and downloads. KAJIBA_CIVITAI is
   // for the tests: "off" (a test app never reaches Civitai, tests/helpers/app.js) or a stand-in's address
-  // (tests/helpers/fake-civitai.js). A download takes the key John gave LoRA Info in Forge, when there is one; it is read when a
-  // download starts, never kept, and goes only to Civitai.
-  const civitai = CivitaiClient.create({ base: process.env.KAJIBA_CIVITAI || CivitaiClient.API, key: () => forgeKey(forgeNow) });
+  // (tests/helpers/fake-civitai.js). A download takes the key kept in File > Settings, Bloom, or else the one John gave LoRA Info in
+  // Forge (main/civitai-key.js); it is read when a download starts, and goes only to Civitai.
+  // API keys are encrypted by Windows for this user (safeStorage); where that cannot be done they are kept as they are, as Forge
+  // keeps them.
+  const crypt = {
+    encrypt: (text) => (safeStorage.isEncryptionAvailable() ? 'dpapi:' + safeStorage.encryptString(text).toString('base64') : 'plain:' + text),
+    decrypt: (s) => (s.startsWith('dpapi:') ? safeStorage.decryptString(Buffer.from(s.slice(6), 'base64')) : s.replace(/^plain:/, '')),
+  };
+  const civitaiKey = CivitaiKey.create({ get: () => settings.civitaiKey, set: (text) => remember({ civitaiKey: text }), crypt, forge: forgeNow });
+  const civitai = CivitaiClient.create({ base: process.env.KAJIBA_CIVITAI || CivitaiClient.API, key: civitaiKey.key });
   const lookup = Lookup.create({ api: civitai, log: (text) => logTo('bloom', text) });
-  // The queue (main/runner.js). Its pictures go in output/ of the projects folder (main/output.js), or of the one Kajiba suggests
-  // when none is chosen; each job's events go to the page that asked for it, and only there.
+  // The queue (main/runner.js). Its pictures go in the page's project, or in the Pictures folder (picturesFor); each job's events go
+  // to the page that asked for it, and only there.
   const runner = Runner.create({
-    port: engineSetup.port, root: () => settings.projectsRoot || path.join(app.getPath('documents'), 'projects'),
+    port: engineSetup.port, root: () => folderOf('outputRoot'),
     version: () => engine.state().version || '', workflow: workflowNamed, workflows: () => [...workflows.all.values()], library,
     send: (event, owner) => { if (owner && !owner.isDestroyed()) owner.send('comfy:job', event); },
     log: (text) => logTo('comfyui', text),
@@ -119,10 +152,7 @@ function register() {
     contents.on('destroyed', () => runner.cancelAll(contents));
   });
 
-  const root = () => {
-    if (!settings.projectsRoot) throw new Error('No projects folder has been chosen yet');
-    return settings.projectsRoot;
-  };
+  const root = () => folderOf('projectsRoot');
 
   const readFile = (file, most = Infinity) => {
     if (!access.canRead(file)) throw new Error('Kajiba may not read ' + file);
@@ -281,46 +311,74 @@ function register() {
 
   // ---- projects ----
 
-  handle('projects:root', () => settings.projectsRoot);
+  // The projects folder: the one chosen, or projects\ in Kajiba's home (docs/first-run.md: nothing is asked the first time).
+  handle('projects:root', () => root());
 
-  handle('projects:defaultRoot', () => path.join(app.getPath('documents'), 'projects'));
+  // ---- the Settings window's folders (shared/settings.js, docs/settings.md, docs/first-run.md) ----
+  // For each: its name, what Kajiba does with it, the one chosen (null: the default), the default, and the one this run uses (the
+  // projects and pictures folders count at once, so theirs is the one in use).
+  const FOLDER_DEFAULTS = {
+    projectsRoot: Home.defaultFor(home.dir, 'projectsRoot'), outputRoot: Home.defaultFor(home.dir, 'outputRoot'),
+    comfyRoot: Comfy.DEFAULT_ROOT, forgeRoot: Library.DEFAULT_FORGE,
+  };
+  const folders = () => Object.fromEntries(Object.entries(Settings.FOLDERS).map(([key, f]) => [key, {
+    ...f, chosen: settings[key], default: FOLDER_DEFAULTS[key], inUse: f.now ? folderOf(key) : startedWith[key],
+  }]));
+  // `moved`: Kajiba's own folder could not be written in, so its home is in Documents (the window says so).
+  handle('settings:folders', () => ({ folders: folders(), home: home.dir, moved: home.moved }));
+  // How a folder is checked (Settings.check): ComfyUI's in every way it is installed, Desktop's too (Comfy.layouts).
+  const exists = (p) => fs.existsSync(p);
+  const folderWays = { exists, missing: (d) => Comfy.missing(d, exists, engineSetup.apps || []), writable, folderOf };
 
-  // Sets the projects folder: `dir` when it is the default one, else the user picks it in a dialog.
-  handle('projects:setRoot', async (win, useDefault) => {
-    let dir = path.join(app.getPath('documents'), 'projects');
-    if (!useDefault) {
-      const result = await dialog.showOpenDialog(win, { title: 'Where Kajiba keeps its projects', defaultPath: settings.projectsRoot || dir, properties: ['openDirectory', 'createDirectory'] });
-      if (result.canceled || !result.filePaths.length) return settings.projectsRoot;
-      dir = result.filePaths[0];
-    }
-    fs.mkdirSync(dir, { recursive: true });
-    remember({ projectsRoot: dir });
-    access.setProjects(dir);
-    return dir;
+  // First start (docs/first-run.md): until ComfyUI's folder is chosen, the start page offers the one Kajiba finds (main/comfy-find.js),
+  // with Use it. Nothing is asked when one is chosen, nor in a test app with no ComfyUI to look for (KAJIBA_COMFY_LOOK gives it
+  // folders). Use it keeps only the folder found here, never a path from the page; one on another computer is not offered (it is
+  // asked about first, in Choose another).
+  let offered = null;
+  handle('comfy:find', async () => {
+    if (settings.comfyRoot || ((engineSetup.off || engineSetup.command) && !process.env.KAJIBA_COMFY_LOOK)) return null;
+    const found = await ComfyFind.look({
+      env: process.env, home: app.getPath('home'), documents: app.getPath('documents'), exists,
+      read: (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } },
+      stats: (port) => Comfy.request(port, 'GET', '/system_stats', undefined, 1500, 1024 * 1024),
+    });
+    offered = found && !Settings.askFirst('comfyRoot', found.root) ? found : null;
+    return { found: offered };
+  });
+  handle('comfy:use', () => {
+    if (!offered) throw new Error('Kajiba has found no ComfyUI to use');
+    const wrong = Settings.check('comfyRoot', offered.root, folderWays);
+    if (wrong) throw new Error(wrong);
+    remember({ comfyRoot: offered.root });
+    return offered.root;
+  });
+  // What ComfyUI has, said once it is chosen: it is started now if it is not (Bloom starts it when it opens anyway), and asked.
+  handle('comfy:count', async () => {
+    const now = await engine.start();
+    if (now.state !== 'ready') return { error: now.message || 'ComfyUI is not ready' };
+    return { said: ComfyFind.countSaid(ComfyFind.counted(await runner.info())), root: engine.root() || null };
   });
 
-  // ---- the Settings window's folders (shared/settings.js, docs/settings.md) ----
-  // For each: its name, what Kajiba does with it, the one chosen (null: the default), the default, and the one this run uses.
-  const FOLDER_DEFAULTS = { comfyRoot: Comfy.DEFAULT_ROOT, forgeRoot: Library.DEFAULT_FORGE };
-  const folders = () => Object.fromEntries(Object.entries(Settings.FOLDERS).map(([key, f]) => [key, {
-    ...f, chosen: settings[key], default: FOLDER_DEFAULTS[key], inUse: startedWith[key],
-  }]));
-  handle('settings:folders', () => folders());
   // The user picks the folder in a dialog; Kajiba checks it is what it should be before it keeps it. A folder to ask about first
   // (Settings.askFirst) waits here, and only `settings:confirmFolder` keeps it: the page names the setting, never the path.
   let waiting = null;
   handle('settings:chooseFolder', async (win, key) => {
     if (!Settings.isFolderKey(key)) throw new Error('Kajiba has no folder setting called ' + String(key));
     waiting = null;
-    const result = await dialog.showOpenDialog(win, { title: 'Where ' + Settings.FOLDERS[key].name + ' is', defaultPath: settings[key] || FOLDER_DEFAULTS[key], properties: ['openDirectory'] });
+    const f = Settings.FOLDERS[key];
+    const result = await dialog.showOpenDialog(win, {
+      title: f.made ? 'Where Kajiba keeps ' + (key === 'projectsRoot' ? 'its projects' : 'Bloom\'s pictures') : 'Where ' + f.name + ' is',
+      defaultPath: settings[key] || FOLDER_DEFAULTS[key],
+      properties: f.made ? ['openDirectory', 'createDirectory'] : ['openDirectory'],
+    });
     if (result.canceled || !result.filePaths.length) return { folders: folders() };
     const dir = result.filePaths[0];
-    const wrong = Settings.check(key, dir, { exists: (p) => fs.existsSync(p), missing: (d) => Comfy.missing(d, (p) => fs.existsSync(p)) });
-    if (wrong) return { error: wrong, folders: folders() };
+    const wrong = Settings.check(key, dir, folderWays);
+    if (wrong) return { error: wrong, dir, folders: folders() };
     const ask = Settings.askFirst(key, dir);
     if (ask) {
       waiting = { key, dir };
-      return { ask, folders: folders() };
+      return { ask, dir, folders: folders() };
     }
     remember({ [key]: dir });
     return { folders: folders() };
@@ -338,7 +396,7 @@ function register() {
     return { folders: folders() };
   });
 
-  handle('projects:list', () => Projects.list(settings.projectsRoot));
+  handle('projects:list', () => Projects.list(root()));
   handle('projects:create', (win, name) => Projects.create(root(), name));
   handle('projects:folder', (win, name, editor) => Projects.editorDir(root(), name, editor));
   handle('projects:load', (win, name, editor) => Projects.load(root(), name, editor));
@@ -490,13 +548,16 @@ function register() {
     ready();
     return runner.lookup(String(kind), String(name));
   });
+  // Civitai's API key in File > Settings, Bloom (main/civitai-key.js): where the key in use comes from, and a new one ('' forgets it).
+  handle('civitai:keyState', () => civitaiKey.state());
+  handle('civitai:setKey', (win, text) => civitaiKey.change(text));
   // The gallery On Civitai (stage 8b): one page of a search ({ tab, query, sort, family, cursor }) as cards, with `narrowed` false
   // when Civitai has none of the family's base models and the search is not narrowed by it; a card's picture as a data URL, or
   // null; where each kind of download goes; and the downloads, whose steps go to the page that asked (civitai:download).
   let baseModels = null; // Civitai's names for its base models, asked once a run
   handle('civitai:search', async (win, request) => {
     const r = request && typeof request === 'object' ? request : {};
-    const tab = r.tab === 'models' ? 'models' : 'loras';
+    const tab = ['models', 'workflows'].includes(r.tab) ? r.tab : 'loras';
     let bases = [];
     if (typeof r.family === 'string' && r.family !== 'all') {
       if (!baseModels || !baseModels.length) baseModels = await civitai.baseModels(); // an empty answer is asked again
@@ -521,6 +582,7 @@ function register() {
   });
   handle('civitai:download', (win, tab, id, name) => {
     ready();
+    // A workflow is never downloaded to a folder (start refuses its tab): it is read in memory and saved by Load workflow.
     return downloads.start(String(tab), Number(id), String(name || ''), win.webContents);
   });
   handle('civitai:stop', (win, id) => downloads.stop(Number(id)));
@@ -549,10 +611,7 @@ function register() {
   const smith = SmithMain.create({
     dir: path.join(settingsDir, 'bloom'), forge: forgeNow, fetch,
     get: () => settings.promptSmith, set: (record) => remember({ promptSmith: record }),
-    crypt: {
-      encrypt: (text) => (safeStorage.isEncryptionAvailable() ? 'dpapi:' + safeStorage.encryptString(text).toString('base64') : 'plain:' + text),
-      decrypt: (s) => (s.startsWith('dpapi:') ? safeStorage.decryptString(Buffer.from(s.slice(6), 'base64')) : s.replace(/^plain:/, '')),
-    },
+    crypt,
   });
   let smithImported = null;
   const smithReady = () => (smithImported = smithImported || smith.importForge().catch((err) => { smithImported = null; logTo('bloom', 'Prompt Smith could not copy from Forge: ' + err.message); }));
@@ -597,22 +656,81 @@ function register() {
     if (result.canceled) return null;
     const file = result.filePaths[0], name = path.basename(file);
     if ((await fs.promises.stat(file)).size > MAX_WORKFLOW) throw new Error(name + ' is too large for a workflow');
-    const { api } = await Convert.read(await fs.promises.readFile(file), name, engineSetup.port);
-    const draft = Guess.guess(api, path.basename(file, path.extname(file)));
+    fromCivitai.delete(win.webContents.id);
+    return toDraft(win, await fs.promises.readFile(file), name, path.basename(file, path.extname(file)), name);
+  });
+  // A workflow file made a draft for the page: bytes of the file called `name`, the draft named `title`, `from` kept as its source.
+  // What a page holds here (its draft, a file from Civitai) goes with the page. Its id.
+  function watch(win) {
     const id = win.webContents.id;
     if (!watched.has(win.webContents)) {
       watched.add(win.webContents);
-      win.webContents.once('destroyed', () => drafts.delete(id));
+      win.webContents.once('destroyed', () => { drafts.delete(id); fromCivitai.delete(id); });
     }
+    return id;
+  }
+  // `read`: the file already read (Convert.read's promise), for a workflow of a file from Civitai that is picked again.
+  async function toDraft(win, bytes, name, title, from, more = {}, read = null) {
+    const { api } = await (read || Convert.read(bytes, name, engineSetup.port));
+    const draft = Guess.guess(api, title);
+    const id = watch(win);
     const info = await runner.info(), foreign = Workflow.foreign(info, api, draft.outputs);
-    drafts.set(id, { draft, from: name, foreign });
-    return Guess.shown(draft, Workflow.missing(info, api), foreign);
+    drafts.set(id, { draft, from, foreign });
+    return { ...Guess.shown(draft, Workflow.missing(info, api), foreign), ...more };
+  }
+  // A workflow from Civitai (stage 8c; main/civitai-workflow.js): the version's file read in memory and checked against its SHA256,
+  // and the first workflow in it shown as Load workflow shows a file. The others in the file are kept for this page, which shows one
+  // at a time (`picks`, comfy:pickWorkflow). Nothing is written until Save; `title` is the card's name.
+  const fromCivitai = new Map();
+  handle('civitai:workflow', async (win, id, title) => {
+    ready();
+    const version = await civitai.version(Number(id));
+    const file = CivitaiSearch.modelFile(version, 'workflows');
+    if (!file) throw new Error('The version has no workflow file');
+    const sha256 = CivitaiSearch.sha256Of(file);
+    if (!sha256) throw new Error('Civitai gives no SHA256 for ' + file.name + ', so Kajiba could not check the file: it is not read');
+    const url = file.downloadUrl || version.downloadUrl;
+    if (typeof url !== 'string' || !url) throw new Error('Civitai gives no download for it');
+    const flows = CivitaiWorkflow.flowsIn(await civitai.bytes(url, { sha256, most: CivitaiWorkflow.MAX_FILE }), String(file.name));
+    const page = 'https://civitai.com/models/' + (Number(version.modelId) || 0) + '?modelVersionId=' + Number(id);
+    fromCivitai.set(watch(win), { flows, page, title: String(title || '').slice(0, 80) });
+    // The first that reads: one that needs a node pack ComfyUI has not got is said when it is picked (Convert.read). A few are tried,
+    // since each is a page of ComfyUI's; then the first one's reason is said.
+    let failed = null;
+    const tried = Math.min(flows.length, TRY_FLOWS);
+    for (let i = 0; i < tried; i++) {
+      try {
+        return await pickWorkflow(win, i);
+      } catch (err) {
+        failed = failed || err;
+      }
+    }
+    fromCivitai.delete(win.webContents.id); // none read: the file is not held (code review 2026-12-11-flows, 3)
+    // Which one, and how many more were tried or left (UX review 2026-12-11-9, L5).
+    if (flows.length < 2) throw failed;
+    throw new Error(flows[0].name + ': ' + failed.message + '. ' + (tried - 1) + ' more of the file\'s ' + flows.length
+      + ' workflows could not be read' + (flows.length > tried ? ', and the rest were not tried' : ''));
   });
+  const TRY_FLOWS = 5;
+  handle('comfy:pickWorkflow', (win, index) => pickWorkflow(win, Number(index)));
+  function pickWorkflow(win, index) {
+    const held = fromCivitai.get(win.webContents.id);
+    if (!held) throw new Error('No workflow from Civitai is being loaded');
+    const flow = held.flows[index];
+    if (!flow) throw new Error('The file has no workflow ' + (index + 1));
+    const one = held.flows.length === 1;
+    // Read once per workflow, also when it does not read: a file in ComfyUI's own form is a page of ComfyUI's each time (optimizer
+    // 2026-12-11-flows, 1). Only the reading is kept; the draft asks ComfyUI what it has each time.
+    flow.read = flow.read || Convert.read(flow.bytes, flow.name + '.json', engineSetup.port);
+    flow.read.catch(() => {}); // said when it is picked
+    return toDraft(win, flow.bytes, flow.name + '.json', one && held.title ? held.title : flow.name, held.page + (one ? '' : ' (' + flow.name + ')'),
+      { picks: held.flows.map((f) => f.name), pick: index, cut: Boolean(held.flows.cut) }, flow.read);
+  }
   // PNG Info: the texts of a picture the page may read (opened or dropped): Forge's infotext and Bloom's own job. A picture that
   // is not a PNG has none here (Forge's JPEG and WebP keep theirs in EXIF, which Bloom does not read).
   handle('comfy:pngInfo', (win, file) => {
     const bytes = Buffer.from(readFile(String(file)));
-    const t = Png.isPng(bytes) ? Png.texts(bytes) : {};
+    const t = Png.isPng(bytes) ? Png.texts(bytes, ['parameters', 'kajiba']) : {};
     return { png: Png.isPng(bytes), parameters: t.parameters || '', kajiba: t.kajiba || '' };
   });
   // Saves the draft with the page's choices in workflows/ of the settings folder, never over a file, and under a name no workflow
@@ -632,13 +750,28 @@ function register() {
     const base = file.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/[. ]+$/, '') || 'workflow';
     Files.writeNew(dir, base + '.json', JSON.stringify(file, null, 2));
     drafts.delete(win.webContents.id);
+    fromCivitai.delete(win.webContents.id);
     return file.name;
   });
   // A job: { workflow, values, loras, styles, count }. Its id now, the rest as comfy:job events to this page.
   handle('comfy:run', (win, request) => {
     ready();
-    return runner.run(request && typeof request === 'object' ? request : {}, win.webContents);
+    return runner.run(request && typeof request === 'object' ? request : {}, win.webContents, () => picturesFor(win));
   });
+  // Where a page's pictures go (docs/first-run.md; John, 2026-12-11: "Per projekt när ett projekt är öppet"): the open project's
+  // image\output, else the Pictures folder. The project is the page's own, read from its address, where KajibaProject keeps it
+  // (shared/project-ui.js), so it is the one the page shows. A project that is gone is said, not made again.
+  function picturesFor(win) {
+    let project = null;
+    try {
+      project = Session.projectFrom(new URL(win.webContents.getURL()).search);
+    } catch {
+      project = null;
+    }
+    if (!project) return folderOf('outputRoot');
+    if (!fs.existsSync(Projects.projectDir(root(), project))) throw new Error('The project ' + project + ' is not in ' + root() + ' any more: open another, or close it (File > Close project)');
+    return path.join(Projects.editorDir(root(), project, 'bloom'), Output.FOLDER);
+  }
   // A picture Create held for the Detailer, saved as the page made it (main/runner.js keep): only this page's, once.
   handle('comfy:keep', (win, held, picture, passes) => runner.keep(held, picture === null ? null : String(picture), Array.isArray(passes) ? passes : [], win.webContents));
   // Saved in: File Explorer opens the folder with the picture chosen, only for a picture Bloom saved (John, 2026-12-09).

@@ -129,13 +129,13 @@
       case 'paused': return e.name + ' is paused' + via + part;
       case 'done': return e.there ? e.message : 'Downloaded ' + e.name + ': it is under On this computer now';
       case 'stopped': return 'Stopped downloading ' + e.name;
-      default: return 'Could not download ' + e.name + ': ' + e.message + (e.key ? '. Kajiba uses the API key from LoRA Info\'s settings in Forge' : '');
+      default: return 'Could not download ' + e.name + ': ' + e.message;
     }
   }
 
   // A card's download button: what it says, its icon, and whether it can be pressed, from the file's place and the download's last
   // step. A file on this computer has a tick, not a download arrow that cannot be pressed (UX review 8, L3).
-  const ICONS = ['ic-check', 'ic-stop', 'ic-arrow-line-down'];
+  const ICONS = ['ic-check', 'ic-stop', 'ic-arrow-line-down', 'ic-folder-open'];
   function getButton(name, there, step) {
     if (there) return { label: 'On this computer', icon: 'ic-check', disabled: true, title: name + ' is on this computer: it is under On this computer' };
     if (step && (step.state === 'queued' || step.state === 'downloading' || step.state === 'paused')) {
@@ -144,12 +144,19 @@
     return { label: 'Download', icon: 'ic-arrow-line-down', disabled: false, title: 'Download ' + name + ' into ComfyUI\'s folder for it, through Motrix when it runs' };
   }
 
+  // A workflow card's button On Civitai (stage 8c): Load reads the file and opens Load workflow; nothing is saved until Save there.
+  function loadButton(name, loading) {
+    // Load workflow's own icon: nothing goes into a folder, so not Download's arrow (UX review 2026-12-11-9, L3).
+    if (loading) return { label: 'Loading', icon: 'ic-folder-open', disabled: true, title: 'Reading ' + name + ' from Civitai' };
+    return { label: 'Load', icon: 'ic-folder-open', disabled: false, title: 'Load ' + name + ': it opens in Load workflow, which says what ComfyUI lacks; Save keeps it in Bloom' };
+  }
+
   // The model's page on Civitai, with the version.
   const civitaiPage = (hit, version) => 'https://civitai.com/models/' + hit.id + (version ? '?modelVersionId=' + version.id : '');
 
   const api = {
     TABS, ALL, nameOf, fits, shown, sorted, families, workflowFor, findable, summary, wordsButton, wordsSaid,
-    CIVITAI_SORTS, versionFor, onDisk, sizeText, downloadSaid, ICONS, getButton, civitaiPage,
+    CIVITAI_SORTS, versionFor, onDisk, sizeText, downloadSaid, ICONS, getButton, loadButton, civitaiPage,
   };
   root.BloomGalleryForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

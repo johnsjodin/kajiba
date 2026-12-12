@@ -137,8 +137,7 @@ test('a model that wants a key says so; with Forge\'s key it comes, and the key 
     without.q.start('loras', 7, 'Cat Ears v1');
     const refused = await end;
     assert.strictEqual(refused.state, 'failed');
-    assert.strictEqual(refused.key, true);
-    assert.match(refused.message, /API key/);
+    assert.equal(refused.message, 'Civitai wants an API key for this download: give it one in File > Settings, Bloom');
     server.auth.length = 0;
     const withKey = queue(server, null, dirs, { key: () => 'k3y' });
     end = withKey.ended(7);

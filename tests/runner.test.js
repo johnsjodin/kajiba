@@ -29,7 +29,7 @@ async function setUp(t, ...more) {
   for (let i = 0; i < 100 && !(await Comfy.probe(port, 200)); i++) await new Promise((r) => setTimeout(r, 30));
   const events = [], logged = [];
   const runner = Runner.create({
-    port, root: () => root, version: () => '0.44.0-fake', send: (e, owner) => events.push({ ...e, owner }), random: () => 0.5, log: (text) => logged.push(text),
+    port, root: () => path.join(root, 'output'), version: () => '0.44.0-fake', send: (e, owner) => events.push({ ...e, owner }), random: () => 0.5, log: (text) => logged.push(text),
     workflow: own.workflow || ((name) => { if (name !== KREA.name) throw new Error('No workflow called ' + name); return KREA; }), library: own.library,
   });
   t.after(() => { runner.close(); fake.kill(); fs.rmSync(root, { recursive: true, force: true }); });
@@ -431,6 +431,30 @@ test('a spot sends its clicks to SAM 3 without words and gets one mask, not save
   runner.run({ kind: 'spot', images: { image: pngUrl(64, 48) }, values: { ...values, detect_model: 'waiIllustriousSDXL_v170.safetensors' } });
   await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
   assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no detect_model called waiIllustriousSDXL/);
+});
+
+// docs/first-run.md: a job's pictures go in the folder it was asked for (the page's project then), also one held for the Detailer
+// and kept after the project was closed.
+test('a job saves in the folder it was asked for, and a held picture there too when it is kept', async (t) => {
+  const { events, runner, until, root } = await setUp(t);
+  const owner = { name: 'page' }, project = path.join(root, 'Ada', 'image', 'output');
+  const files = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).flatMap((d) => fs.readdirSync(path.join(dir, d))) : []);
+  runner.run({ workflow: KREA.name, values: { prompt: 'a fox', seed: 1, steps: 2, width: 64, height: 48 } }, owner, () => project);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.deepEqual([files(project), files(path.join(root, 'output'))], [['00000-1.png'], []]);
+  // A job that saves nothing (Upscale's layers, the Detailer's parts) does not ask where pictures go: a project gone does not stop it
+  // (code review 2026-12-11, first-run 2).
+  const gone = () => { throw new Error('The project is not there any more'); };
+  assert.throws(() => runner.run({ workflow: KREA.name, values: { prompt: 'x', seed: 1 } }, owner, gone), /not there any more/);
+  events.length = 0;
+  runner.run({ workflow: KREA.name, layer: true, values: { prompt: 'a layer', seed: 1, steps: 2, width: 64, height: 48 } }, owner, gone);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  events.length = 0;
+  runner.run({ workflow: KREA.name, hold: true, values: { prompt: 'a fox', seed: 2, steps: 2, width: 64, height: 48 } }, owner, () => project);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  runner.keep(events.find((e) => e.type === 'result').held, null, [], owner);
+  assert.deepEqual([files(project).sort(), files(path.join(root, 'output'))], [['00000-1.png', '00001-2.png'], []]);
 });
 
 test('with the Detailer Create\'s picture is held, its parts are not saved, and keep saves the picture the page made, once', async (t) => {

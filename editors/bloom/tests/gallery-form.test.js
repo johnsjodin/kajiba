@@ -114,8 +114,8 @@ test('sizes, and what a download\'s steps say', () => {
   assert.equal(G.downloadSaid({ state: 'queued', name: 'Cat', ahead: 0 }), 'Starting to download Cat');
   assert.equal(G.downloadSaid({ state: 'queued', name: 'Cat', ahead: 1 }), 'Cat waits for the download before it');
   assert.equal(G.downloadSaid({ state: 'done', there: true, message: 'cat.safetensors is on this computer already' }), 'cat.safetensors is on this computer already');
-  assert.equal(G.downloadSaid({ state: 'failed', name: 'Cat', message: 'Civitai wants an API key for this download', key: true }),
-    'Could not download Cat: Civitai wants an API key for this download. Kajiba uses the API key from LoRA Info\'s settings in Forge');
+  assert.equal(G.downloadSaid({ state: 'failed', name: 'Cat', message: 'Civitai wants an API key for this download: give it one in File > Settings, Bloom' }),
+    'Could not download Cat: Civitai wants an API key for this download: give it one in File > Settings, Bloom');
   assert.equal(G.downloadSaid({ state: 'stopped', name: 'Cat' }), 'Stopped downloading Cat');
 });
 
@@ -127,4 +127,10 @@ test('a card\'s download button: on this computer, stop while it runs, else down
   assert.deepEqual([G.getButton('Cat', true).icon, G.getButton('Cat', false, { state: 'queued' }).icon, G.getButton('Cat', false).icon],
     ['ic-check', 'ic-stop', 'ic-arrow-line-down']);
   for (const icon of ['ic-check', 'ic-stop', 'ic-arrow-line-down']) assert.ok(G.ICONS.includes(icon));
+  // A workflow is loaded, not downloaded (stage 8c): Load, and while it is read a button that cannot be pressed twice.
+  assert.deepEqual([G.loadButton('Flux img2img').label, G.loadButton('Flux img2img').disabled], ['Load', false]);
+  assert.deepEqual([G.loadButton('Flux img2img', true).label, G.loadButton('Flux img2img', true).disabled], ['Loading', true]);
+  assert.ok(G.ICONS.includes(G.loadButton('x').icon));
+  // Load workflow's icon, not Download's: nothing goes into a folder (UX review 2026-12-11-9, L3).
+  assert.equal(G.loadButton('x').icon, 'ic-folder-open');
 });

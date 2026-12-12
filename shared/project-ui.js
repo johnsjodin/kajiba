@@ -104,27 +104,7 @@
       async function fill() {
         list.textContent = '';
         listLabel.hidden = false;
-        let rootDir = await kajiba.projects.root();
-        if (!rootDir) {
-          const where = await kajiba.projects.defaultRoot();
-          const useDefault = el('button', { type: 'button', className: 'primary', textContent: 'Use ' + where, title: 'Keep the projects in a folder called projects in your Documents folder' });
-          const pick = el('button', { type: 'button', textContent: 'Choose a folder', title: 'Pick the folder for the projects yourself' });
-          const set = async (useIt) => {
-            try {
-              rootDir = await kajiba.projects.setRoot(useIt);
-              if (rootDir) fill();
-            } catch (err) {
-              say('Could not use that folder: ' + err.message);
-            }
-          };
-          useDefault.addEventListener('click', () => set(true));
-          pick.addEventListener('click', () => set(false));
-          list.append(el('li', { className: 'kajiba-first-run' }, el('span', { textContent: 'Where should Kajiba keep its projects?' }), useDefault, pick));
-          listLabel.hidden = true;
-          form.hidden = true;
-          useDefault.focus();
-          return;
-        }
+        // The projects folder is always there: chosen, or projects in Kajiba's own folder (docs/first-run.md).
         form.hidden = !allowNew;
         const projects = await kajiba.projects.list();
         const open = current();

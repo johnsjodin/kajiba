@@ -71,7 +71,7 @@ function create(options = {}) {
     return response;
   }
 
-  // A download's first answer, from Civitai's download address, with the key when there is one (options.key(): Forge's LoRA Info key)
+  // A download's first answer, from Civitai's download address, with the key when there is one (options.key(): main/civitai-key.js)
   // and only there: { location } for the file's own address (a signed one on Civitai's storage, asked without the key), or
   // { response } when Civitai sends the file itself. 401 and 403: the model wants a key (`key`).
   async function first(url, signal) {
@@ -96,12 +96,29 @@ function create(options = {}) {
       return { location: at.href };
     }
     if (response.status === 401 || response.status === 403) {
-      throw failure('key', key ? 'Civitai did not take the API key for this download' : 'Civitai wants an API key for this download');
+      throw failure('key', key ? 'Civitai did not take the API key for this download: give it another in File > Settings, Bloom' : 'Civitai wants an API key for this download: give it one in File > Settings, Bloom');
     }
     if (response.status === 404) throw failure('missing', 'Not on Civitai');
     if (response.status === 429) throw failure('rate', 'Civitai asks to wait', { retryAfter: 60 });
     if (!response.ok) throw failure('unavailable', 'Civitai answered ' + response.status);
     return { response };
+  }
+
+  // The answer with a file's bytes: Civitai's own, or the storage's it sends the download to (asked without the key).
+  async function fileAnswer(url, signal) {
+    const got = await first(url, signal);
+    if (!got.location) return got.response;
+    let response;
+    try {
+      response = await answered(got.location, { 'User-Agent': 'Kajiba' }, signal);
+    } catch {
+      throw signal && signal.aborted ? failure('stopped', 'Stopped') : failure('unavailable', 'Could not reach Civitai\'s storage');
+    }
+    if (!response.ok) {
+      if (response.body && response.body.cancel) response.body.cancel().catch(() => {});
+      throw failure('unavailable', 'Civitai\'s storage answered ' + response.status);
+    }
+    return response;
   }
 
   async function json(path) {
@@ -147,22 +164,18 @@ function create(options = {}) {
       if (got.response.body && got.response.body.cancel) got.response.body.cancel().catch(() => {});
       return null;
     },
+    // A small file read in memory (a workflow, stage 8c): its bytes, at most `most`, checked against `sha256`, which it must have.
+    async bytes(url, o = {}) {
+      if (!/^[0-9a-f]{64}$/i.test(String(o.sha256 || ''))) throw new Error('A file is read only with its SHA256');
+      const response = await fileAnswer(url);
+      const bytes = await Http.readLimited(response, o.most || MAX_JSON, 'The file is larger than Kajiba reads');
+      if (crypto.createHash('sha256').update(bytes).digest('hex') !== String(o.sha256).toLowerCase()) throw failure('unavailable', 'The file came broken: its SHA256 is not Civitai\'s');
+      return bytes;
+    },
     // A model file written to `file` (made new or emptied), its bytes counted against `size` (at most a little more) and checked
     // against `sha256` when Civitai gives one. progress(bytes so far, bytes in all or 0); signal stops it (err.kind 'stopped').
     async download(url, file, o = {}) {
-      const got = await first(url, o.signal);
-      let response = got.response;
-      if (got.location) {
-        try {
-          response = await answered(got.location, { 'User-Agent': 'Kajiba' }, o.signal);
-        } catch {
-          throw o.signal && o.signal.aborted ? failure('stopped', 'Stopped') : failure('unavailable', 'Could not reach Civitai\'s storage');
-        }
-        if (!response.ok) {
-          if (response.body && response.body.cancel) response.body.cancel().catch(() => {});
-          throw failure('unavailable', 'Civitai\'s storage answered ' + response.status);
-        }
-      }
+      const response = await fileAnswer(url, o.signal);
       const total = Number(response.headers.get('content-length')) || o.size || 0;
       const most = o.size ? Math.ceil(o.size * 1.01) + 1024 * 1024 : LARGEST;
       const hash = crypto.createHash('sha256'), out = await fs.promises.open(file, 'w');

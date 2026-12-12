@@ -454,6 +454,37 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
     await until(page, /^Undo/);
   });
 
+  // docs/first-run.md: the sounds stay, with no project; undo goes back to it first, as the newest step, while nothing is done after.
+  await t.test('Close project keeps the sounds with no project; undo brings the project back before the sound\'s own steps', async () => {
+    const steps = () => page.evaluate(() => window.AudioEditor.state.history.undo.length);
+    if (!(await steps())) { // a step of the sound's own, for undo to have something to pass by
+      await page.click('#wave', { position: { x: 30, y: 40 } });
+      await page.click('#btn-reverse');
+      await until(page, /^Reverse/);
+    }
+    const here = await now(page), had = await steps();
+    assert.deepEqual([here.project, had > 0], ['Ada skrattar', true]);
+    await page.click('#menu-file > summary');
+    await page.click('#btn-close-project');
+    let s = await until(page, /^Closed the project/);
+    assert.equal(s.status, 'Closed the project Ada skrattar. What is open stays open; Save project asks for a project');
+    assert.deepEqual([s.project, s.name, s.length, s.unsaved], ['No project', here.name, here.length, here.unsaved]);
+    assert.equal(await page.evaluate(() => new URLSearchParams(location.search).get('project')), null, 'the address follows');
+    assert.equal(await page.isDisabled('#btn-close-project'), true, 'nothing to close now');
+    await page.keyboard.press('Escape'); // the File menu
+    await page.click('#wave', { position: { x: 30, y: 40 } }); // the keys go to the sound
+    await page.keyboard.press('Control+z');
+    s = await until(page, /^Undo/);
+    assert.deepEqual([s.status, s.project, s.length], ['Undo: back in Ada skrattar', 'Ada skrattar', here.length]);
+    assert.equal(await steps(), had, 'none of the sound\'s own steps was undone');
+    await page.keyboard.press('Control+y');
+    s = await until(page, /^Redo/);
+    assert.deepEqual([s.status, s.project, s.length], ['Redo', 'No project', here.length]);
+    await page.keyboard.press('Control+z'); // back in Ada skrattar for the tests that follow
+    s = await until(page, /^Undo/);
+    assert.equal(s.project, 'Ada skrattar');
+  });
+
   await t.test('a loud sound opened, saved and opened and saved again keeps every sample', async () => {
     // The top and bottom integers and some between.
     const n = 4000;

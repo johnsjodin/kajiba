@@ -57,7 +57,7 @@ test('a job from Bloom runs in ComfyUI, its picture saved in output/ and handed 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-')), projects = path.join(dir, 'projects');
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const port = await freePort();
-  const { app, page } = await launch({ settings: { projectsRoot: projects }, comfy: { script: FAKE, port } });
+  const { app, page } = await launch({ settings: { projectsRoot: projects, outputRoot: path.join(projects, 'output') }, comfy: { script: FAKE, port } });
   t.after(() => app.close());
   await page.click('#open-bloom');
   await page.waitForURL('**/editors/bloom/index.html');

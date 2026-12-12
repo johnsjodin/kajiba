@@ -30,6 +30,26 @@ test('a search asks for every model, mature ones too, of the tab\'s types, in Ci
   assert.strictEqual(q.has('baseModels'), false);
 });
 
+test('workflows (stage 8c): Civitai\'s type, their file a .zip or .json of any file type, kept in no model folder', () => {
+  const p = new URLSearchParams(S.searchPath({ tab: 'workflows', query: 'img2img' }).split('?')[1]);
+  assert.deepStrictEqual(p.getAll('types'), ['Workflows']);
+  const zip = { id: 5, name: 'v1', baseModel: 'Flux.1 D', files: [{ name: 'notes.txt', type: 'Archive' }, { name: 'img2img.zip', type: 'Archive', primary: true, sizeKB: 6.5 }] };
+  const v = S.versionOf(zip, 'workflows');
+  assert.deepStrictEqual([v.file.name, v.file.safe, v.kind], ['img2img.zip', true, 'workflows']);
+  const json = S.versionOf({ id: 6, files: [{ name: 'Seed Hunter.json', type: 'Config', sizeKB: 558 }] }, 'workflows');
+  assert.deepStrictEqual([json.file.name, json.file.safe], ['Seed Hunter.json', true]);
+  // A model's tab takes only model files, and a workflow's no model file.
+  assert.strictEqual(S.versionOf(zip, 'loras'), null);
+  assert.strictEqual(S.versionOf({ id: 7, files: [{ name: 'x.safetensors', type: 'Model' }] }, 'workflows'), null);
+  assert.strictEqual(S.safeFile('x.zip'), false);
+  assert.strictEqual(S.safeFile('x.zip', 'workflows'), true);
+});
+
+test('a file\'s SHA256 is Civitai\'s, lower case, or none', () => {
+  assert.strictEqual(S.sha256Of({ hashes: { SHA256: 'AB'.repeat(32) } }), 'ab'.repeat(32));
+  for (const f of [{ hashes: { SHA256: 'abc' } }, { hashes: {} }, {}, null]) assert.strictEqual(S.sha256Of(f), '');
+});
+
 const version = (over = {}) => ({
   id: 11, name: 'v2', baseModel: 'Illustrious', publishedAt: '2026-12-01T00:00:00Z', trainedWords: ['catgirl', '<lora:x:1>'],
   files: [{ name: 'extra.zip', type: 'Training Data' }, { name: 'cat.safetensors', type: 'Model', primary: true, sizeKB: 1024 }],

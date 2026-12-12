@@ -47,7 +47,7 @@ async function open(t, root, civitai, motrix) {
   fs.mkdirSync(forge);
   fs.writeFileSync(path.join(forge, 'config.json'), JSON.stringify({ forge_preset: 'krea' }));
   const port = await freePort();
-  const { app, page, errors } = await launch({
+  const { app, page, errors, userData } = await launch({
     settings: { projectsRoot: path.join(root, 'projects') }, forge, civitai, motrix,
     comfy: { script: FAKE, port, args: '--loras ' + loras + ' --models ' + models + (typeof t.asked === 'string' ? ' --log ' + t.asked : '') },
   });
@@ -57,7 +57,7 @@ async function open(t, root, civitai, motrix) {
   await page.click('#mode-gen');
   await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
   await page.waitForFunction(() => document.getElementById('gen-file-model') && document.getElementById('gen-file-model').options.length > 1);
-  return { page, errors, models, loras };
+  return { app, page, errors, models, loras, userData };
 }
 
 const cards = (page) => page.$$eval('.gen-pic', (els) => els.map((e) => [e.dataset.name, e.classList.contains('other'), e.getAttribute('aria-selected')]));
@@ -271,7 +271,7 @@ test('On Civitai: the search, a safe picture first, a download through Motrix, a
   await tab(page, 'loras');
   await page.selectOption('#gen-pics-source', 'civitai');
   await page.waitForFunction(() => document.querySelectorAll('.gen-pic-cell').length === 2);
-  assert.equal(await page.isDisabled('#gen-pics-tab-workflows'), true);
+  assert.equal(await page.isDisabled('#gen-pics-tab-workflows'), false, 'workflows are on Civitai too (stage 8c)');
   // Every model, mature ones too, of the LoRA types, narrowed to the workflow's family by Civitai's own name for it.
   const asked = civitai.searches[civitai.searches.length - 1];
   assert.deepEqual([asked.getAll('types'), asked.get('nsfw'), asked.getAll('baseModels'), asked.get('sort')], [['LORA', 'LoCon', 'DoRA'], 'true', ['Krea 2'], 'Most Downloaded']);
@@ -316,6 +316,159 @@ test('On Civitai: the search, a safe picture first, a download through Motrix, a
   await page.click('.gen-pic[data-name="CatEars-KREA2.safetensors"]');
   await page.waitForFunction(() => /^Added CatEars-KREA2 as a row/.test(document.getElementById('gen-pics-status').textContent));
   await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+});
+
+// Stage 8c: a workflow on Civitai is loaded, not downloaded. Its file (a zip of two here, a .json for the other card) is read in
+// memory and opened in Load workflow over the gallery; Save keeps the one shown, and nothing goes into a model folder.
+test('On Civitai, Workflows: Load opens the file\'s workflows in Load workflow, one at a time, and Save chooses one', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gallery-flows-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { makeZip } = require('../../../tests/helpers/make-zip.js');
+  const krea = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8')).graph;
+  const gone = JSON.parse(JSON.stringify(krea));
+  Object.values(gone).find((n) => n.class_type === 'CLIPLoader').inputs.clip_name = 'gone_encoder.safetensors';
+  // The first gives no picture (a video workflow's way): the box opens on the first that reads, and says why when it is picked.
+  const video = Object.fromEntries(Object.entries(krea).filter(([, n]) => !['SaveImage', 'PreviewImage'].includes(n.class_type)));
+  assert.equal(Object.keys(video).length, Object.keys(krea).length - 1);
+  // The most a workflow from Civitai commonly has to say (UX review 2026-12-11-9, H1): files and nodes ComfyUI has not got.
+  const worst = JSON.parse(JSON.stringify(gone));
+  for (const n of Object.values(worst)) {
+    if (n.class_type === 'UNETLoader') n.inputs.unet_name = 'gone_model_with_a_rather_long_name_v2.safetensors';
+    if (n.class_type === 'VAELoader') n.inputs.vae_name = 'gone_vae_with_a_rather_long_name.safetensors';
+  }
+  for (let i = 0; i < 6; i++) worst['90' + i] = { class_type: 'SomePackNodeWithALongName' + i, inputs: {} };
+  const zip = makeZip([{ name: 'pack/readme.txt', bytes: 'hi' }, { name: 'pack/Video only.json', bytes: JSON.stringify(video) },
+    { name: 'pack/Krea plain.json', bytes: JSON.stringify(krea) }, { name: 'pack/Krea gone.json', bytes: JSON.stringify(gone) },
+    { name: 'pack/Krea worst.json', bytes: JSON.stringify(worst) }]);
+  const json = Buffer.from(JSON.stringify(krea));
+  const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+  const o = { files: { 51: zip, 61: json }, byId: {} };
+  const civitai = await FakeCivitai.start(o);
+  t.after(civitai.close);
+  const at = civitai.origin;
+  const flow = (id, model, name, bytes) => ({
+    id, modelId: model, name: 'v1', baseModel: 'Krea 2', downloadUrl: at + '/api/download/models/' + id, images: [],
+    files: [{ name, type: name.endsWith('.zip') ? 'Archive' : 'Config', primary: true, sizeKB: bytes.length / 1024, hashes: { SHA256: sha(bytes) }, downloadUrl: at + '/api/download/models/' + id }],
+  });
+  o.byId[51] = flow(51, 50, 'krea-pack.zip', zip);
+  o.byId[61] = flow(61, 60, 'Seed Hunter.json', json);
+  o.search = () => ({ items: [{ id: 50, name: 'Krea pack', type: 'Workflows', modelVersions: [o.byId[51]] }, { id: 60, name: 'Seed Hunter', type: 'Workflows', modelVersions: [o.byId[61]] }], metadata: {} });
+  const { app, page, errors, models, loras, userData } = await open(t, root, civitai.base);
+  // How often the main process reads a workflow file (Convert.read): a file in ComfyUI's own form is a page of ComfyUI's each time.
+  await app.evaluate((_, file) => {
+    const Convert = process.mainModule.require(file);
+    const read = Convert.read;
+    globalThis.__reads = 0;
+    Convert.read = (...a) => { globalThis.__reads++; return read(...a); };
+  }, path.join(__dirname, '..', '..', '..', 'main', 'convert.js'));
+  const reads = () => app.evaluate(() => globalThis.__reads);
+  const inFolders = () => fs.readdirSync(models).concat(fs.readdirSync(loras)).sort();
+  const before = inFolders();
+
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await tab(page, 'workflows');
+  await page.selectOption('#gen-pics-source', 'civitai');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-pic-cell').length === 2);
+  assert.deepEqual(civitai.searches[civitai.searches.length - 1].getAll('types'), ['Workflows']);
+  assert.equal(await page.textContent('.gen-pic-cell:has(.gen-pic[data-name="Krea pack"]) .gen-pic-get'), 'Load');
+  assert.equal(await page.textContent('#gen-pics-goes'), 'Opens in Load workflow, not in a folder');
+  // On one line (UX review 2026-12-11-9, L1).
+  assert.equal(await page.$eval('#gen-pics-goes', (e) => e.scrollWidth <= e.clientWidth), true);
+
+  // The gallery closed while the file is on its way: nothing opens over Create. A second Load meanwhile says the first is read (L4).
+  o.delay = 800;
+  await page.click('.gen-pic-cell:has(.gen-pic[data-name="Seed Hunter"]) .gen-pic-get');
+  await page.waitForFunction(() => document.querySelector('.gen-pic-cell:has(.gen-pic[data-name="Seed Hunter"]) .gen-pic-get').textContent === 'Loading');
+  await page.click('.gen-pic-cell:has(.gen-pic[data-name="Krea pack"]) .gen-pic-get');
+  assert.equal(await page.textContent('#gen-pics-status'), 'Reading Seed Hunter first');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('gen-pics').open);
+  while (!civitai.asked.includes('/files/61')) await new Promise((r) => setTimeout(r, 50));
+  // An absence: the page has the answer some milliseconds after the stand-in sent it; a second is room for it to open the box.
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.equal(await page.evaluate(() => document.getElementById('gen-load').open), false);
+  o.delay = 0;
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-pic-cell').length === 2);
+
+  // A .json is one workflow, named as the card; Escape closes Load workflow and leaves the gallery open.
+  await page.click('.gen-pic-cell:has(.gen-pic[data-name="Seed Hunter"]) .gen-pic-get');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
+  assert.equal(await page.inputValue('#gen-load-name'), 'Seed Hunter');
+  assert.equal(await page.isHidden('#gen-load-pick-box'), true);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('gen-load').open);
+  assert.equal(await page.evaluate(() => document.getElementById('gen-pics').open), true);
+
+  // A zip of two: Workflow lists them by their names in it, and each is its own draft, with what ComfyUI lacks.
+  await page.click('.gen-pic-cell:has(.gen-pic[data-name="Krea pack"]) .gen-pic-get');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
+  assert.equal(await page.isVisible('#gen-load-pick-box'), true);
+  assert.deepEqual(await page.$$eval('#gen-load-pick option', (os) => os.map((x) => x.textContent)), ['Video only', 'Krea plain', 'Krea gone', 'Krea worst']);
+  assert.equal(await page.inputValue('#gen-load-pick'), '1');
+  assert.equal(await page.inputValue('#gen-load-name'), 'Krea plain');
+  assert.equal(await page.isHidden('#gen-load-missing'), true);
+  const readBefore = (await reads()) - 2; // the box opened on the second: Video only, then Krea plain
+  // Where the title and Workflow stand, which another pick does not move (UX review 2026-12-11-9, M2).
+  const tops = () => page.evaluate(() => ['gen-load-title', 'gen-load-pick'].map((id) => document.getElementById(id).getBoundingClientRect().top));
+  const still = await tops();
+  // The box keeps Save and Cancel in the window (H1); the list of fields rolls inside it.
+  const fits = () => page.evaluate(() => {
+    const b = document.getElementById('gen-load'), save = document.getElementById('gen-load-save').getBoundingClientRect();
+    return b.scrollHeight <= b.clientHeight && save.bottom <= innerHeight;
+  });
+  assert.equal(await fits(), true);
+  await page.selectOption('#gen-load-pick', '0');
+  await page.waitForFunction(() => !document.getElementById('gen-load-status').textContent.startsWith('Reading'));
+  assert.equal(await page.textContent('#gen-load-status'), 'The workflow gives no picture: it has no Save Image or Preview Image node');
+  assert.equal(await page.$eval('#gen-load-status', (e) => e.classList.contains('error')), true, 'said in red (L8)');
+  assert.deepEqual([await page.inputValue('#gen-load-pick'), await page.inputValue('#gen-load-name')], ['1', 'Krea plain'], 'the one shown stays');
+  // With the keyboard: the select keeps the focus, so the next arrow picks the next (M3).
+  await page.focus('#gen-load-pick');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.getElementById('gen-load-name').value === 'Krea gone');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-load-pick');
+  assert.equal(await page.textContent('#gen-load-missing'), 'ComfyUI has not got gone_encoder.safetensors (CLIPLoader). Bloom saves the workflow all the same; it runs once they are there');
+  assert.deepEqual(await tops(), still);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.getElementById('gen-load-name').value === 'Krea worst');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-load-pick');
+  assert.deepEqual(await tops(), still);
+  assert.equal(await fits(), true);
+  // A name typed is kept when another is picked (L7).
+  await page.fill('#gen-load-name', 'From Civitai: Krea');
+  await page.selectOption('#gen-load-pick', '2');
+  await page.waitForFunction(() => document.getElementById('gen-load-missing').textContent.includes('gone_encoder') && !document.getElementById('gen-load-missing').textContent.includes('gone_vae'));
+  assert.equal(await page.inputValue('#gen-load-name'), 'From Civitai: Krea');
+  // Six picks of four workflows, one that does not read among them: each was read once (optimizer 2026-12-11-flows, 1).
+  assert.equal((await reads()) - readBefore, 4);
+  // An answer that comes after the box closed does not open it again (M1): the pick asked for, the box closed in the same task.
+  await page.evaluate(() => {
+    const pick = document.getElementById('gen-load-pick');
+    pick.value = '1';
+    pick.dispatchEvent(new Event('change'));
+    document.getElementById('gen-load').close();
+  });
+  // An absence: the answer is a round to the main process, a few milliseconds; a second is room for it to open the box.
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.equal(await page.evaluate(() => document.getElementById('gen-load').open), false);
+  // Load again: the box opens on the file's first that reads.
+  await page.click('.gen-pic-cell:has(.gen-pic[data-name="Krea pack"]) .gen-pic-get');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
+  await page.selectOption('#gen-load-pick', '2');
+  await page.waitForFunction(() => document.getElementById('gen-load-name').value === 'Krea gone');
+  await page.fill('#gen-load-name', 'From Civitai: Krea');
+  await page.click('#gen-load-save');
+  // Saved: the gallery closes, Create has it chosen, and its source is the version's page and its name in the zip.
+  await page.waitForFunction(() => !document.getElementById('gen-load').open && !document.getElementById('gen-pics').open);
+  assert.equal(await page.inputValue('#gen-workflow'), 'From Civitai: Krea');
+  assert.match(await page.textContent('#status'), /^Saved From Civitai: Krea/);
+  assert.deepEqual(fs.readdirSync(path.join(userData, 'workflows')), ['From Civitai- Krea.json']);
+  const saved = JSON.parse(fs.readFileSync(path.join(userData, 'workflows', 'From Civitai- Krea.json'), 'utf8'));
+  assert.equal(saved.source.loaded, 'https://civitai.com/models/50?modelVersionId=51 (Krea gone)');
+  assert.deepEqual(inFolders(), before, 'nothing went into a model folder');
   assert.deepEqual(errors, []);
 });
 

@@ -71,11 +71,10 @@
       search: 'Asks Civitai for models with these words in their names when you stop typing, or at once with Enter',
       family: 'The model family asked for on Civitai: the workflow\'s at first, or All families',
       sort: 'Civitai\'s order: the most downloaded, the highest rated or the newest first',
-      workflows: 'Workflows are on this computer only for now: choose On this computer in Source to see them',
+      workflows: 'ComfyUI workflows on Civitai: Load opens one in Load workflow, which says what ComfyUI lacks, and Save keeps it',
     },
   };
   const LOCAL_SORTS = [{ value: 'name', label: 'Name' }, { value: 'newest', label: 'Newest' }, { value: 'used', label: 'Most used' }];
-  const tabsNow = () => (source === 'civitai' ? ['models', 'loras'] : G.TABS);
   const WORDS_TITLE = $('gen-pics-words').title; // what the words box says on this computer, where its words can be chosen
 
   const entries = (kind) => (kind === 'loras' ? Gen.loras() : kind === 'models' ? models : Gen.workflows());
@@ -105,9 +104,9 @@
     if (box.open) return;
     if (G.TABS.includes(which)) tab = which;
     row = opts.row || null;
-    // The source chosen last (opts.source: another), but for a LoRA row, or on Workflows, what is on this computer.
+    // The source chosen last (opts.source: another), but for a LoRA row what is on this computer.
     const want = opts.source || kept.source;
-    source = !row && tab !== 'workflows' && want === 'civitai' && civitai ? 'civitai' : 'local';
+    source = !row && want === 'civitai' && civitai ? 'civitai' : 'local';
     $('gen-pics-source').value = source;
     $('gen-pics-title').textContent = row ? 'Gallery: a LoRA for the row' : 'Gallery';
     $('gen-pics-search').value = opts.search || '';
@@ -167,11 +166,15 @@
       const b = $('gen-pics-tab-' + t);
       b.setAttribute('aria-selected', String(t === tab));
       b.tabIndex = t === tab ? 0 : -1;
-      b.disabled = !tabsNow().includes(t);
     }
     const said = TITLES[source];
     $('gen-pics-tab-workflows').title = said.workflows;
-    for (const id of ['search', 'family', 'sort']) $('gen-pics-' + id).title = $('gen-pics-' + id).parentElement.title = said[id];
+    // On Civitai the Workflows tab asks for workflows, which a card loads (UX review 2026-12-11-9, L2).
+    const flows = source === 'civitai' && tab === 'workflows';
+    const search = flows ? said.search.replace('for models', 'for workflows') : said.search;
+    for (const id of ['search', 'family', 'sort']) $('gen-pics-' + id).title = $('gen-pics-' + id).parentElement.title = id === 'search' ? search : said[id];
+    $('gen-pics-version').title = $('gen-pics-version-row').title = flows ? 'The version of the workflow the card loads: the newest at first'
+      : 'The version of the model the card downloads: the newest for the family chosen at first';
   }
   // The Sort list's choices: this computer's or Civitai's, written again only when they change.
   function setSorts(list) {
@@ -500,7 +503,10 @@
 
   const versionOf = (hit) => G.versionFor(hit, $('gen-pics-family').value, chosenVersion.get(hit.id));
   // The files of a tab on this computer, by their names: what a card's file is compared with.
-  const there = (hit, v) => G.onDisk(v.file.name, hit.tab === 'loras' ? Gen.loras() : models);
+  const there = (hit, v) => hit.tab !== 'workflows' && G.onDisk(v.file.name, hit.tab === 'loras' ? Gen.loras() : models);
+  let loadingFlow = null; // the version of a workflow being read from Civitai (stage 8c)
+  // A card's button as it is now: a workflow's Load, or a model's Download, Stop or tick.
+  const buttonFor = (hit, v) => (hit.tab === 'workflows' ? G.loadButton(hit.name, loadingFlow === v.id) : G.getButton(hit.name, there(hit, v), steps.get(v.id)));
   const running = (v) => { const s = steps.get(v.id); return !!s && ['queued', 'downloading', 'paused'].includes(s.state); };
   const civPicture = (url) => {
     if (!url) return Promise.resolve(null);
@@ -617,7 +623,9 @@
     cell.className = 'gen-pic-cell';
     cell.setAttribute('role', 'none');
     const c = document.createElement('button');
-    c.className = 'gen-pic';
+    // A workflow's card looks as it does on this computer: two lines of name, the flower (UX review 2026-12-11-9, L10).
+    const flow = hit.tab === 'workflows';
+    c.className = 'gen-pic' + (flow ? ' gen-pic-flow' : '');
     c.dataset.id = String(hit.id);
     c.dataset.name = hit.name;
     c.dataset.picture = v.picture || '';
@@ -626,7 +634,7 @@
     const frame = document.createElement('span');
     frame.className = 'gen-pic-none';
     const icon = document.createElement('span');
-    icon.className = 'ic ic-image';
+    icon.className = 'ic ' + (flow ? 'ic-flower' : 'ic-image');
     frame.append(icon);
     const name = document.createElement('span');
     name.className = 'gen-pic-name';
@@ -652,7 +660,7 @@
   // What a Civitai card says now: on this computer, downloading, or to be downloaded.
   function markCiv(cell, hit) {
     const v = versionOf(hit), c = cell.querySelector('.gen-pic'), get = cell.querySelector('.gen-pic-get');
-    const on = there(hit, v), b = G.getButton(hit.name, on, steps.get(v.id));
+    const on = there(hit, v), b = buttonFor(hit, v);
     c.setAttribute('aria-selected', String(on));
     c.title = hit.name + (hit.creator ? ' by ' + hit.creator : '') + ', ' + (v.base || 'base not known') + '. Click: show it beside the grid' + (on ? '. It is on this computer' : '');
     getLooks(get, b, v);
@@ -690,7 +698,8 @@
     const where = folders && folders[v.kind];
     texts({
       'gen-pics-more': [hit.creator ? 'By ' + hit.creator : '', hit.downloads.toLocaleString('en') + ' downloads'].filter(Boolean).join('. '),
-      'gen-pics-goes': where ? 'Goes to ' + where : '',
+      // One line (UX review 2026-12-11-9, L1: the longer sentence was always cut); the box and help say the rest.
+      'gen-pics-goes': hit.tab === 'workflows' ? 'Opens in Load workflow, not in a folder' : where ? 'Goes to ' + where : '',
     });
     const words = $('gen-pics-words');
     words.textContent = '';
@@ -713,7 +722,7 @@
     page.disabled = false;
     page.title = 'Open its page on Civitai in your browser';
     const get = $('gen-pics-download'), focused = document.activeElement === get;
-    getLooks(get, G.getButton(hit.name, there(hit, v), steps.get(v.id)), v);
+    getLooks(get, buttonFor(hit, v), v);
     // Download pressed with the keyboard and now on this computer: the focus goes to the card, not to the page (UX review 8, L5).
     if (focused && get.disabled && stop) stop.focus();
   }
@@ -741,11 +750,39 @@
   // A card's download: queued, or stopped when it runs.
   function download(hit) {
     const v = versionOf(hit);
+    if (hit.tab === 'workflows') return loadFlow(hit, v);
     if (running(v)) return civitai.stop(v.id).catch((err) => status(String(err && err.message), true));
     const name = hit.name + (hit.versions.length > 1 ? ' ' + v.name : '');
     return civitai.download(hit.tab, v.id, name).catch((err) => status(String(err && err.message), true));
   }
   $('gen-pics-download').addEventListener('click', () => { if (detail && source === 'civitai') download(detail); });
+
+  // A workflow from Civitai (stage 8c): read by the main process and shown in Load workflow, over the gallery; once it is saved the
+  // gallery closes, and Create has it chosen.
+  let loadingName = '';
+  async function loadFlow(hit, v) {
+    // One file at a time, said rather than ignored (UX review 2026-12-11-9, L4).
+    if (loadingFlow) return status('Reading ' + loadingName + ' first');
+    const from = document.activeElement;
+    loadingFlow = v.id;
+    loadingName = hit.name;
+    remarkCiv(v.id);
+    status('Reading ' + hit.name + ' from Civitai');
+    try {
+      const draft = await civitai.workflow(v.id, hit.name);
+      status('');
+      // The gallery closed, or shows something else, since the file was asked for: nothing opens over it unasked (L4).
+      if (!box.open || source !== 'civitai' || tab !== 'workflows') return;
+      Gen.showDraft(draft, () => box.close());
+      // Escape or Cancel go back to the Load that opened it, not to the grid's card (L9).
+      $('gen-load').addEventListener('close', () => { if (box.open && from && from.isConnected) from.focus(); }, { once: true });
+    } catch (err) {
+      status(String(err && err.message), true);
+    } finally {
+      loadingFlow = null;
+      remarkCiv(v.id);
+    }
+  }
 
   // Each step of a download: on the box's line while it is open, else the last one on Bloom's; one that came is under On this
   // computer at once.
@@ -797,7 +834,7 @@
   }
   // Left and right move between the tabs, as in a tab list, and Home and End to the first and the last.
   $('gen-pics-tab-models').parentElement.addEventListener('keydown', (ev) => {
-    const list = tabsNow(), at = list.indexOf(tab), n = list.length;
+    const list = G.TABS, at = list.indexOf(tab), n = list.length;
     const to = { ArrowRight: (at + 1) % n, ArrowLeft: (at + n - 1) % n, Home: 0, End: n - 1 }[ev.key];
     if (to === undefined) return;
     ev.preventDefault();
@@ -806,7 +843,6 @@
   });
   $('gen-pics-source').addEventListener('change', () => {
     source = kept.source = $('gen-pics-source').value === 'civitai' && civitai ? 'civitai' : 'local';
-    if (source === 'civitai' && tab === 'workflows') tab = kept.tab = 'loras';
     keep();
     // A search waiting for the pause, or on its way, is not drawn over the other source (UX review 8, M3).
     clearTimeout(civTimer);
@@ -842,6 +878,38 @@
     }
     row = null;
   });
+
+  // --- File > Settings, Bloom: Civitai's API key (docs/first-run.md, 6) -----------------------------------------------------------
+  // As Enhance's key: Enter or leaving the box keeps what is typed, Escape drops it, the key is never shown. The box says where the
+  // key in use comes from: one kept here, or else LoRA Info's in Forge.
+  const keyBox = $('civitai-key'), forgetKey = $('civitai-key-forget');
+  const KEY_SAID = { kept: 'Kept: type another to replace it', forge: 'Forge\'s, from LoRA Info: type one to use your own', none: 'None: searching needs none, some downloads do' };
+  function showKey(state) {
+    if (!state) return;
+    keyBox.placeholder = KEY_SAID[state.from] || KEY_SAID.none;
+    forgetKey.disabled = state.from !== 'kept'; // greyed, not hidden: the box keeps its width
+  }
+  async function keepKey(text) {
+    try {
+      showKey(await civitai.setKey(text));
+      keyBox.removeAttribute('aria-invalid');
+    } catch (err) {
+      if (window.KajibaSettings) window.KajibaSettings.reveal(keyBox, String(err && err.message));
+    }
+  }
+  if (keyBox) {
+    keyBox.addEventListener('change', () => {
+      const typed = keyBox.value;
+      keyBox.value = '';
+      if (typed.trim()) keepKey(typed);
+    });
+    keyBox.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') keyBox.dispatchEvent(new Event('change', { bubbles: true }));
+      else if (ev.key === 'Escape') keyBox.value = '';
+    });
+    forgetKey.addEventListener('click', () => keepKey('').then(() => keyBox.focus()));
+    if (window.KajibaSettings) window.KajibaSettings.onOpen(() => { civitai.keyState().then(showKey, () => {}); });
+  }
 
   window.BloomGallery = { open, isOpen: () => box.open };
 })();
