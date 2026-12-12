@@ -786,7 +786,8 @@ test('Load workflow makes a ComfyUI workflow one of Bloom\'s: the guess shown, w
   await page.fill('#gen-load-name', 'Krea 2 Turbo: text to image');
   await page.click('#gen-load-save');
   await page.waitForFunction(() => document.getElementById('gen-load-status').textContent !== '');
-  assert.equal(await text(page, 'gen-load-status'), 'Bloom has a workflow called Krea 2 Turbo: text to image already');
+  assert.equal(await text(page, 'gen-load-status'), 'Bloom has a workflow called Krea 2 Turbo: text to image already: type another name');
+  assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.activeElement.getAttribute('aria-invalid'), document.getElementById('gen-load-status').classList.contains('error'), document.getElementById('gen-load-replace').hidden]), ['gen-load-name', 'true', true, true], 'Kajiba\'s own cannot be replaced');
   await page.fill('#gen-load-name', 'Mine: Krea');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => !document.getElementById('gen-load').open);

@@ -3460,7 +3460,12 @@
   });
   $('export-quality').addEventListener('change', keepExport);
 
-  window.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.classList.add('dragover'); });
+  // The frame says the drop lands there, so it is not lit over a place that takes the picture itself (data-drop), which stops the
+  // drop from coming here to put it out (UX review 2026-12-12, M3).
+  window.addEventListener('dragover', (ev) => {
+    ev.preventDefault();
+    wrap.classList.toggle('dragover', !(ev.target && ev.target.closest && ev.target.closest('[data-drop]')));
+  });
   window.addEventListener('dragleave', () => wrap.classList.remove('dragover'));
   // A dropped file keeps the path it came from, as an opened one does.
   window.addEventListener('drop', async (ev) => {

@@ -50,7 +50,7 @@ const text = (page, id) => page.evaluate((i) => document.getElementById(i).textC
 const rows = (page) => page.$$eval('#gen-own .own-caption .own-label, #gen-own .own-row .own-label', (els) => els.map((e) => e.textContent));
 
 test('More controls are ticked in Load workflow, stand in a column of their own, go with the run and come back with PNG Info', { skip }, async (t) => {
-  const { page, errors, dir, log, graphs, ready, answer } = await open(t);
+  const { page, errors, dir, log, graphs, ready, answer, userData } = await open(t);
   assert.equal(await page.isHidden('#gen-own'), true, 'a workflow of Kajiba\'s has none');
   const file = path.join(dir, NAME + '.json');
   fs.writeFileSync(file, JSON.stringify(graph()));
@@ -85,6 +85,12 @@ test('More controls are ticked in Load workflow, stand in a column of their own,
   await page.click('#gen-run');
   await page.waitForFunction(() => document.getElementById('status').textContent === 'Choose a picture for Your picture');
   assert.equal(await page.evaluate(() => document.activeElement.className.includes('own-tile') && document.activeElement.getAttribute('aria-invalid')), 'true');
+  // With the switch that uses it off the run needs no picture, and the mark goes (UX review 2026-12-12, L1).
+  const marks = () => page.$$eval('#gen-own [aria-invalid]', (l) => l.length);
+  await page.evaluate(() => window.BloomOwn.unmark());
+  assert.equal(await marks(), 0);
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelector('#gen-own [aria-invalid]'));
   // Picked, taken out, pasted, dropped.
   const picture = path.join(dir, 'me.png');
   fs.writeFileSync(picture, Png.blank(48));
@@ -107,6 +113,13 @@ test('More controls are ticked in Load workflow, stand in a column of their own,
   await has(true);
   await give('drop');
   await page.waitForFunction(() => document.querySelector('#gen-own .own-tile').title.includes('drop.png, 40 × 30'));
+  // Over a place that takes the drop itself the frame round the picture's area is out, so it does not stay lit after it (M3).
+  const lit = await page.evaluate(() => ['#view-wrap', '#gen-own .own-tile', '#gen-prompt', '#gen-refs', '#gen-control'].map((s) => {
+    document.querySelector(s).dispatchEvent(new DragEvent('dragover', { dataTransfer: new DataTransfer(), bubbles: true, cancelable: true }));
+    return document.getElementById('view-wrap').classList.contains('dragover');
+  }));
+  assert.deepEqual(lit, [true, false, true, false, false]);
+  await page.evaluate(() => { for (const e of document.querySelectorAll('.dragover')) e.classList.remove('dragover'); });
 
   // A wrong number is said and marked; then the run has every value in its node.
   const row = (label) => '#gen-own label:has(.own-label:text-is("' + label + '")) ';
@@ -146,6 +159,33 @@ test('More controls are ticked in Load workflow, stand in a column of their own,
   await page.click('#gen-png-use');
   await page.waitForFunction(() => !document.getElementById('gen-png').open);
   assert.deepEqual(await values(), kept);
+
+  // The same file again: its choices are in the box, one more is ticked, and Replace puts it in the old one's place (M1). Without its
+  // picture's box the workflow could not run, and the line says so (M4).
+  await page.click('#mode-gen');
+  await answer(file);
+  await page.click('#gen-workflow-load');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
+  assert.equal(await text(page, 'gen-load-status'), 'Loaded before as swap: the box has the choices it was saved with');
+  assert.deepEqual((await ticks()).filter((r) => r[2]).map((r) => r[0]).sort(), ['Feather', 'Fill', 'Swap the body', 'Your picture']);
+  assert.deepEqual([await page.isVisible('#gen-load-replace'), await page.isDisabled('#gen-load-replace'), await page.isDisabled('#gen-load-save')], [true, true, true]);
+  await tick('Your picture');
+  assert.equal(await text(page, 'gen-load-status'), 'The workflow cannot run without Your picture: the picture it names is not on this computer');
+  await tick('Your picture');
+  assert.equal(await text(page, 'gen-load-status'), '');
+  await tick('Type');
+  await page.click('#gen-load-trust');
+  await page.focus('#gen-load-name');
+  await page.keyboard.press('Enter');
+  assert.equal(await text(page, 'gen-load-status'), 'You have a workflow called swap: press Replace, or type another name');
+  await page.fill('#gen-load-name', 'another');
+  assert.deepEqual([await page.isHidden('#gen-load-replace'), await page.isDisabled('#gen-load-save')], [true, false]);
+  await page.fill('#gen-load-name', NAME);
+  await page.click('#gen-load-replace');
+  await page.waitForFunction(() => !document.getElementById('gen-load').open);
+  assert.deepEqual((await rows(page)).sort(), ['Feather', 'Fill', 'Swap the body', 'Type', 'Your picture']);
+  assert.equal((await values())['2.feather'], '8', 'what was in the boxes stays');
+  assert.deepEqual([fs.readdirSync(path.join(userData, 'workflows')).length, fs.readdirSync(path.join(userData, 'recycled')).length], [1, 1]);
 
   // In Edit the column is not there.
   await page.click('#mode-edit');

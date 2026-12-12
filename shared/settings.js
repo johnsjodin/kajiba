@@ -253,5 +253,6 @@
   // Where a control is: in the editor's own tab (#settings-<editor>), whether or not the window has been opened yet.
   const holds = (control) => !!(control && control.closest('#settings-' + editor));
 
-  root.KajibaSettings = { open, reveal, holds, onOpen: (fn) => opening.push(fn), isOpen: () => !!(box && box.open) };
+  // say(text, error): the window's line, for a control of an editor's own tab.
+  root.KajibaSettings = { open, say, reveal, holds, onOpen: (fn) => opening.push(fn), isOpen: () => !!(box && box.open) };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

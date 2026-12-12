@@ -63,7 +63,8 @@
   }
   function pictureTile(c) {
     const fig = el('figure', 'own-picture'), tile = el('button', 'own-tile'), line = el('figcaption', 'own-caption'), label = el('span', 'own-label', c.label);
-    const from = el('button', 'ic-only ic-image own-edit', 'From Edit'), out = el('button', 'ic-only ic-x own-out', 'Take out ' + c.label);
+    const from = el('button', 'ic-only ic-image own-edit', 'From Edit: ' + c.label), out = el('button', 'ic-only ic-x own-out', 'Take out ' + c.label);
+    fig.dataset.drop = '';
     label.title = titleOf(c);
     out.title = 'Take the picture out of ' + c.label;
     from.title = c.label + ' is the picture in Edit, as it shows there';
@@ -95,11 +96,14 @@
     rows.set(c.id, fig);
     return fig;
   }
-  // A picture pasted in Create (src/references.js), or null when the workflow has no box for one: the first empty box, else the first.
+  // A picture pasted in Create (src/references.js); false when the workflow has no box for one. The box with the focus takes it, else the
+  // first empty one; with all of them full none is written over (UX review 2026-12-12, L2).
   function paste(file) {
     const boxes = controls.filter((c) => c.type === 'picture');
     if (!boxes.length) return false;
-    setPicture(boxes.find((c) => !pictures().has(c.id)) || boxes[0], file, file.name || 'Pasted image');
+    const to = boxes.find((c) => rows.get(c.id).contains(document.activeElement)) || boxes.find((c) => !pictures().has(c.id)) || (boxes.length === 1 ? boxes[0] : null);
+    if (to) setPicture(to, file, file.name || 'Pasted image');
+    else say('Every picture box is full: take a picture out first', true);
     return true;
   }
 
@@ -123,6 +127,7 @@
         box.min = String(c.min);
         box.max = String(c.max);
         box.step = String(c.step || (c.type === 'int' ? 1 : 0.1));
+        box.setAttribute('aria-label', c.label); // else its arrows' names come with it
       }
     }
     const bounds = (c.type === 'int' || c.type === 'float') && Math.abs(c.min) < 2 ** 31 && c.max < 2 ** 31 ? ', ' + c.min + ' to ' + c.max : '';
@@ -175,6 +180,9 @@
       const boxes = this.read();
       for (const c of controls) if (c.type === 'choice') rows.get(c.id).classList.toggle('missing', !!F.missing([c], boxes, lists).length);
       return F.missing(controls, boxes, lists);
+    },
+    unmark() {
+      for (const e of panel.querySelectorAll('[aria-invalid]')) e.removeAttribute('aria-invalid');
     },
     // The box an error is about, marked and given the focus: by its id, or for a picture that has to be chosen by the main process's
     // words ("Choose a picture for <label>").

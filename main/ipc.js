@@ -32,6 +32,7 @@ const Convert = require('./convert.js');
 const Log = require('./log.js');
 const Guess = require('./guess.js');
 const Draft = require('./draft.js');
+const Saved = require('./saved-workflows.js');
 const Png = require('./png.js');
 const { isAppAddress } = require('./paths.js');
 
@@ -675,9 +676,10 @@ function register() {
   async function toDraft(win, bytes, name, title, from, more = {}, read = null) {
     const got = await (read || Convert.read(bytes, name, engineSetup.port));
     const id = watch(win);
-    const { draft, foreign, shown } = Draft.make(got, title, await runner.info());
+    workflows = Workflow.readFolders(workflowDirs);
+    const { draft, foreign, shown } = Draft.make(got, title, await runner.info(), { before: (d) => Saved.before(workflowDirs[1], workflows, d, from) });
     drafts.set(id, { draft, from, foreign });
-    return { ...shown, ...more };
+    return { ...shown, mine: Saved.names(workflowDirs[1], workflows), ...more };
   }
   // A workflow from Civitai (stage 8c; main/civitai-workflow.js): the version's file read in memory and checked against its SHA256,
   // and the first workflow in it shown as Load workflow shows a file. The others in the file are kept for this page, which shows one
@@ -734,9 +736,9 @@ function register() {
     const t = Png.isPng(bytes) ? Png.texts(bytes, ['parameters', 'kajiba']) : {};
     return { png: Png.isPng(bytes), parameters: t.parameters || '', kajiba: t.kajiba || '' };
   });
-  // Saves the draft with the page's choices in workflows/ of the settings folder, never over a file, and under a name no workflow
-  // has. Returns the name.
-  handle('comfy:saveWorkflow', (win, choices) => {
+  // Saves the draft with the page's choices in workflows/ of the settings folder (main/saved-workflows.js), under a name no workflow
+  // has, or in the place of the user's own when the page says `replace`. Returns the name.
+  handle('comfy:saveWorkflow', async (win, choices) => {
     const held = drafts.get(win.webContents.id);
     if (!held) throw new Error('No workflow is being loaded');
     const c = choices && typeof choices === 'object' ? choices : {};
@@ -745,11 +747,7 @@ function register() {
     const file = Guess.finish(held.draft, { ...c, from: held.from, when: new Date().toISOString().slice(0, 10) });
     Workflow.read(JSON.stringify(file), file.name);
     workflows = Workflow.readFolders(workflowDirs);
-    if (workflows.all.has(file.name)) throw new Error('Bloom has a workflow called ' + file.name + ' already');
-    const dir = path.join(settingsDir, 'workflows');
-    fs.mkdirSync(dir, { recursive: true });
-    const base = file.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/[. ]+$/, '') || 'workflow';
-    Files.writeNew(dir, base + '.json', JSON.stringify(file, null, 2));
+    await Saved.save(workflowDirs[1], file, workflows, { replace: c.replace === true, trash });
     drafts.delete(win.webContents.id);
     fromCivitai.delete(win.webContents.id);
     return file.name;

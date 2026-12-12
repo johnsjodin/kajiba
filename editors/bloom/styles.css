@@ -310,7 +310,7 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .own-row.check { grid-template-columns: auto minmax(0, 1fr); color: var(--text); }
 .own-row.check input { margin: 0; }
 .own-row.tall { grid-template-columns: minmax(0, 1fr); gap: 2px; height: 82px; align-content: start; }
-.own-row input:not([type="checkbox"]), .own-row select, .own-row textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.own-row input:not([type="checkbox"]), .own-row select, .own-row textarea { width: 100%; min-width: 0; box-sizing: border-box; font-size: 14px; }
 .own-row textarea { height: 62px; resize: none; padding: 4px 8px; background: var(--field); color: var(--text); border: 0; border-bottom: 1px solid var(--control-border); font: 14px/18px var(--font); cursor: text; }
 .own-row select.missing { box-shadow: inset 3px 0 0 var(--accent); }
 #gen-settings[hidden], #gen-panel[hidden], #gen-results[hidden], #gen-view[hidden], #gen-hint[hidden] { display: none; }
@@ -421,9 +421,9 @@ label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resi
 .gen-load-side > :is(h3, p) { flex: none; }
 .gen-load-side > :is(.gen-load-fields, .gen-load-own) { flex: 1 1 auto; min-height: 0; }
 .gen-load-side h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
-.gen-load-own { overflow-y: auto; margin-bottom: 8px; }
-.gen-load .gen-load-node { margin: 12px 0 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gen-load .gen-load-node:first-child { margin-top: 0; }
+.gen-load-own { overflow-y: auto; margin: 0 0 8px -4px; padding-left: 4px; }
+.gen-load-group + .gen-load-group { margin-top: 12px; }
+.gen-load .gen-load-node { margin: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gen-load .gen-load-own label.check { display: grid; grid-template-columns: auto minmax(0, 1fr) 190px; gap: 8px; min-height: 26px; font-size: 13px; }
 .gen-load-own label.check input { margin: 0; }
 .gen-load-own .own-what { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

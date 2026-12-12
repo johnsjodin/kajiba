@@ -63,6 +63,7 @@ test('the draft says which LoRAs are left out, and not that they, or a picture t
   api[1].inputs.unet_name = 'gone.safetensors';
   const { draft, shown, foreign } = Draft.make({ api, ui: JSON.stringify(UI) }, 'Swap', INFO);
   assert.deepEqual(shown.leftOut, ['not-here.safetensors']);
+  assert.equal(shown.own.find((c) => c.type === 'picture').lacks, true, 'the author\'s picture is not here: the workflow needs its box');
   assert.deepEqual(shown.missing, { nodes: [], values: ['gone.safetensors (UNETLoader)'] });
   assert.equal(draft.graph[7].inputs.vae_name, 'v.safetensors');
   assert.equal(api[7].inputs.vae_name, 'flux/v.safetensors', 'what was read is not changed');
@@ -70,6 +71,6 @@ test('the draft says which LoRAs are left out, and not that they, or a picture t
   assert.ok(foreign.some((n) => n.type === 'Pack Crop' && n.pack === 'test-pack'));
   assert.deepEqual(shown.own.find((c) => c.label === 'Feather'), { type: 'int', label: 'Feather', group: 'Pack Crop - Your picture', value: '24', multiline: false, tip: '', on: false });
   // The value of a text is not sent to the page: it can be long, and the box shows only which field it is.
-  assert.equal(Draft.make({ api, ui: '' }, 'Swap', INFO, 'generate').draft.kind, 'generate');
+  assert.equal(Draft.make({ api, ui: '' }, 'Swap', INFO, { kind: 'generate' }).draft.kind, 'generate');
   assert.throws(() => Draft.make({ api: { 1: {} }, ui: '' }, 'x', INFO), /not a ComfyUI workflow/);
 });

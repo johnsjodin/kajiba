@@ -88,7 +88,7 @@ async function main() {
   try {
     const got = await Convert.read(fs.readFileSync(opts.file), path.basename(opts.file), opts.port);
     const info = await Comfy.request(opts.port, 'GET', '/object_info', undefined, 60000);
-    const { draft, shown } = Draft.make(got, opts.name || path.basename(opts.file, path.extname(opts.file)), info, opts.kind);
+    const { draft, shown } = Draft.make(got, opts.name || path.basename(opts.file, path.extname(opts.file)), info, { kind: opts.kind });
     console.log('Read as ' + got.from + '.\n' + report(shown));
     if (!opts.out) return;
     const file = Guess.finish(draft, { ...opts.controls, ...(opts.own ? { own: opts.own } : {}), name: opts.name, family: opts.family, loras: opts.loras, from: path.basename(opts.file), when: new Date().toISOString().slice(0, 10) });

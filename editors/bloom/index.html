@@ -327,7 +327,7 @@
         </div>
         </div>
         <!-- ControlNet (etapp 5c, Forge's ControlNet unit): src/control-form.js, src/control.js. -->
-        <div id="gen-control" class="tab-body" role="tabpanel" aria-labelledby="gen-tab-control" hidden>
+        <div id="gen-control" class="tab-body" data-drop role="tabpanel" aria-labelledby="gen-tab-control" hidden>
           <div class="row gen-cn-head">
             <button id="gen-cn-pick" class="ic-only ic-plus" title="The control picture: a file, or drop one here. Click to pick a file">Pick picture</button>
             <button id="gen-cn-edit" class="ic-only ic-image" title="The picture in Edit, as it shows, is the control picture">From Edit</button>
@@ -729,7 +729,7 @@
       </div>
       <!-- References (etapp 5a, src/references.js): a row under the negative, shown when the workflow takes them or some are here.
            The mockup had a group in the left panel; Create with every group open had no room for even its heading. -->
-      <div class="gen-text" id="gen-refs" hidden>
+      <div class="gen-text" id="gen-refs" data-drop hidden>
         <div class="gen-text-head">
           <span class="gen-refs-name ic-text ic-images" title="Pictures the workflow takes in with the prompt, which names them image 1, image 2 and on: a face to keep, a thing to put in, a picture to change. A klein workflow takes up to 4">References</span>
           <span id="gen-refs-what" class="group-what" aria-live="polite"></span>
@@ -896,6 +896,7 @@
   <label class="check" id="gen-load-loras-box" title="LoRA rows: Bloom adds a LoRA loader per row after the model"><input type="checkbox" id="gen-load-loras" checked>LoRA rows</label>
   <p id="gen-load-status" class="kajiba-dialog-status" role="status"></p>
   <div class="kajiba-dialog-buttons">
+    <button id="gen-load-replace" title="" hidden>Replace</button>
     <button id="gen-load-cancel" title="Close without saving the workflow">Cancel</button>
     <button id="gen-load-save" class="primary" title="Save the workflow in Kajiba's settings folder and choose it">Save</button>
   </div>

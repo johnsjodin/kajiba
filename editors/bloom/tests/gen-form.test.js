@@ -135,6 +135,10 @@ test('the progress line, the header line, names and groups', () => {
   assert.equal(Form.progress({ type: 'queued', position: 3 }), 'Waiting, 2 before it');
   assert.equal(Form.progress({ type: 'progress', value: 5, max: 8, run: 2, runs: 3 }), 'Step 5 of 8, run 2 of 3');
   assert.equal(Form.progress({ type: 'progress', value: 5, max: 8, run: 1, runs: 1 }), 'Step 5 of 8');
+  // The row under the picture: the latest, and the one on the stage when it is older (UX review 2026-12-12, L10).
+  assert.deepEqual(Form.resultsShown([1, 2, 3, 4], 4, 3), [2, 3, 4]);
+  assert.deepEqual(Form.resultsShown([1, 2, 3, 4], 1, 3), [1, 3, 4]);
+  assert.deepEqual([Form.resultsShown([1, 2], null, 3), Form.resultsShown([1, 2], 9, 2), Form.resultsShown([], null, 0)], [[1, 2], [1, 2], []]);
   assert.equal(Form.resultLine({ file: 'C:\\p\\output\\2026-12-09\\00036-18.png', width: 1024, height: 768, seed: 18 }), '00036-18.png, 1024 × 768, seed 18');
   assert.equal(Form.stem('sub\\JANK2_v1.0_INT8.safetensors'), 'JANK2_v1.0_INT8');
   assert.equal(Form.modelLine('4x-UltraSharp.pth'), 'Model: 4x-UltraSharp (File > Settings)');

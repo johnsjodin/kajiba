@@ -157,7 +157,10 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   värdena, vad som är fel) och `src/own.js` (kolumnen `#gen-own` bredvid inställningarna, bara när workflowen har några). Load workflows
   More controls kryssar dem; kolumnen får aldrig rulla, så ett kryss som inte får plats tas inte (`MOST`, `PICTURES`, `ROW`, `TEXT` är
   höjderna i `styles.css`: ändras en, ändra den andra; `tests/own.e2e.test.js` mäter en full kolumn). Värdena sparas per workflow,
-  bilderna inte. Med kolumnen framme visar raden under bilden sju resultat. `own-form.js` laddas före `png-info.js`.
+  bilderna inte. Med kolumnen framme visar raden under bilden sju resultat, alltid med det som visas (`Form.resultsShown`). `own-form.js` laddas före
+  `png-info.js`. Samma fil laddad igen öppnas med valen den sparades med (`main/saved-workflows.js` `before`: samma noder), och
+  Replace lägger den i den gamlas ställe (den gamla filen i papperskorgen); bara användarens egna går att ersätta. Ett ställe som tar ett
+  bildsläpp själv har `data-drop`, så att ramen runt scenen inte tänds där och blir kvar.
   **Bildvisaren** (John, 2026-12-11: "Som i Forge", "Fit to screen"): ett klick på Creates sparade bild (`onStage`, inte en
   förhandsbild) öppnar `viewer.html` med `window.open`, det enda fönster en sida får öppna (`isViewer` i `main/paths.js`). Den läser
   bilderna ur sin opener (`BloomGenerate.pictures()`) vid varje steg, har pilar och Close på skärmen (John, 2026-12-11: "Ja, pilar

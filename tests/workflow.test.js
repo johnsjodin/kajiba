@@ -20,6 +20,11 @@ test('every workflow that comes with Kajiba reads, and every control points at a
   }
 });
 
+test('an empty field is missing as a file, not as nothing', () => {
+  const info = { LoadImage: { input: { required: { image: [['a.png'], { image_upload: true }] } } } };
+  assert.deepEqual(Workflow.missing(info, { 1: { class_type: 'LoadImage', inputs: { image: '' } } }).values, ['a file (LoadImage)']);
+});
+
 test('a LoRA that is not here is left out of a loaded workflow only: Bloom\'s own keeps its, so that the run is refused', () => {
   const moss = Workflow.read(fs.readFileSync(path.join(DIR, 'moss-edit.json'), 'utf8'), 'moss-edit.json'), id = moss.loras.model[0];
   const lists = { allLoras: ['mine.safetensors'], loras: ['mine.safetensors'] };

@@ -251,6 +251,11 @@
   const timeLine = (elapsed, left) => clock(elapsed) + (left === null ? '' : ', about ' + clock(Math.ceil(left / 1000) * 1000) + ' left');
 
   // The header's line for a result: its file's name, its size and its seed.
+  // The results the row has room for, oldest first: the latest ones, with the one on the stage among them.
+  function resultsShown(results, shown, most) {
+    const last = results.slice(Math.max(0, results.length - most));
+    return results.includes(shown) && !last.includes(shown) ? [shown, ...last.slice(1)] : last;
+  }
   const resultLine = (r) => String(r.file || '').replace(/^.*[\\/]/, '') + ', ' + r.width + ' × ' + r.height + ', seed ' + r.seed;
 
   // The workflows in groups by family, the families in the order they first come.
@@ -384,7 +389,7 @@
     return out;
   }
 
-  const api = { fitHeights, HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, foreignLines, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, modelLine, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
+  const api = { fitHeights, HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, foreignLines, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, modelLine, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, resultsShown, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

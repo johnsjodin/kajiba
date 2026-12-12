@@ -244,9 +244,9 @@ function describe(workflow) {
 }
 
 // The workflows in these folders, by name: the ones that come with Kajiba first, then the user's (Load workflow). A file that
-// does not read is left out and named in `broken`, so that one bad file does not take the others with it.
+// does not read is left out and named in `broken`, so that one bad file does not take the others with it. files: each one's path.
 function readFolders(dirs, fs = require('fs'), path = require('path')) {
-  const all = new Map(), broken = [];
+  const all = new Map(), files = new Map(), broken = [];
   for (const dir of dirs) {
     let names = [];
     try { names = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.json')); } catch { continue; }
@@ -255,13 +255,16 @@ function readFolders(dirs, fs = require('fs'), path = require('path')) {
         const w = read(fs.readFileSync(path.join(dir, f), 'utf8'), f);
         // The first of a name is the one listed; another with it is named, so its file is not left out without a word (codecheck 2026-12-09).
         if (all.has(w.name)) broken.push(f + ': there is a workflow called ' + w.name + ' already');
-        else all.set(w.name, w);
+        else {
+          all.set(w.name, w);
+          files.set(w.name, path.join(dir, f));
+        }
       } catch (err) {
         broken.push(String(err.message));
       }
     }
   }
-  return { all, broken };
+  return { all, files, broken };
 }
 
 // The names ComfyUI offers for a node's input, from its /object_info (both ways it writes a list), or null: not a list.
@@ -287,7 +290,7 @@ function missing(info, graph, uploaded = []) {
     for (const [input, v] of Object.entries(node.inputs)) {
       if (typeof v !== 'string' || uploaded.includes(v)) continue;
       const options = optionsOf(info, node.class_type, input);
-      if (options && !options.includes(v)) values.add(v + ' (' + String((node._meta && node._meta.title) || node.class_type) + ')');
+      if (options && !options.includes(v)) values.add((v || 'a file') + ' (' + String((node._meta && node._meta.title) || node.class_type) + ')');
     }
   }
   return { nodes: [...nodes], values: [...values] };

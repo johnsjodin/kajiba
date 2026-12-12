@@ -220,6 +220,17 @@ function finish(draft, choices) {
   };
 }
 
+// The draft with the choices `was` (a workflow made from the same graph, main/saved-workflows.js) was saved with.
+function asBefore(draft, was) {
+  const same = (a, b) => a.node === b.node && a.input === b.input;
+  for (const [key, f] of Object.entries(draft.fields)) {
+    if (key === 'text_encoders') draft.controls.text_encoders = (was.controls.text_encoders || []).filter((x) => f.list.some((y) => same(x, y)));
+    else f.guess = was.controls[key] ? f.list.findIndex((y) => same(was.controls[key], y)) : -1;
+  }
+  for (const c of draft.own) c.on = (was.own || []).some((w) => Own.idOf(w) === Own.idOf(c));
+  return Object.assign(draft, { name: was.name, family: was.family, before: { name: was.name, loras: !!was.loras } });
+}
+
 // What the page is shown of a draft, for the Load workflow box: each control's fields as text (a value fed by a link says so), the
 // guess, the families to choose from, and what is missing.
 // `foreign`: Workflow.foreign's nodes, which the page lists and asks about before it saves.
@@ -233,11 +244,11 @@ function shown(draft, lacking, foreign = []) {
     fields[key] = { list: f.list.map((c) => ({ title: c.title, input: c.input, value: short(c.value) })), guess: guessed };
   }
   return {
-    name: draft.name, family: draft.family, kind: draft.kind, loras: !!draft.loras, fields,
-    own: draft.own.map(({ type, label, group, value, multiline, tip, on }) => ({ type, label, group, value: type === 'text' || type === 'picture' ? '' : short(value), multiline: !!multiline, tip, on })),
+    name: draft.name, family: draft.family, kind: draft.kind, loras: !!draft.loras, lorasOn: !!draft.loras && (!draft.before || draft.before.loras), before: draft.before ? draft.before.name : null, fields,
+    own: draft.own.map(({ type, label, group, value, multiline, tip, on, lacks }) => ({ ...(lacks ? { lacks } : {}), type, label, group, value: type === 'text' || type === 'picture' ? '' : short(value), multiline: !!multiline, tip, on })),
     families: Object.entries(Families.LABELS).map(([id, label]) => ({ id, label })), missing: lacking || { nodes: [], values: [] },
     foreign: foreign.map(({ type, title, pack, output, online, missing }) => ({ type, title, pack, output, online, missing })),
   };
 }
 
-module.exports = { FIELDS, MAX_NAME, guess, finish, shown, distances };
+module.exports = { FIELDS, MAX_NAME, guess, finish, asBefore, shown, distances };
