@@ -153,6 +153,11 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   räknas i delar av en pixel (`overflow`: `scrollHeight` avrundar, och 0,67 px lämnade en rullningslist). Observatören läser bara
   höjder: rullningslisten gör allt smalare, och det krympte rutan direkt; under ett drag ger inget plats. Bara musen drar prompten
   förbi det som får plats (då rullar `#gen-panel`); tangenterna och End stannar där, och `aria-valuemax` är End.
+  **Workflowens egna reglage** (etapp 9; John, 2026-12-12: "C: egen kolumn"): `src/own-form.js` (`BloomOwnForm`, rena regler: höjden,
+  värdena, vad som är fel) och `src/own.js` (kolumnen `#gen-own` bredvid inställningarna, bara när workflowen har några). Load workflows
+  More controls kryssar dem; kolumnen får aldrig rulla, så ett kryss som inte får plats tas inte (`MOST`, `PICTURES`, `ROW`, `TEXT` är
+  höjderna i `styles.css`: ändras en, ändra den andra; `tests/own.e2e.test.js` mäter en full kolumn). Värdena sparas per workflow,
+  bilderna inte. Med kolumnen framme visar raden under bilden sju resultat. `own-form.js` laddas före `png-info.js`.
   **Bildvisaren** (John, 2026-12-11: "Som i Forge", "Fit to screen"): ett klick på Creates sparade bild (`onStage`, inte en
   förhandsbild) öppnar `viewer.html` med `window.open`, det enda fönster en sida får öppna (`isViewer` i `main/paths.js`). Den läser
   bilderna ur sin opener (`BloomGenerate.pictures()`) vid varje steg, har pilar och Close på skärmen (John, 2026-12-11: "Ja, pilar
@@ -173,7 +178,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
-  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js`,
+  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `own-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `generate.js`,
   `ref-form.js`, `references.js`, `control-form.js`, `control.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js`, `smith.js`, `tags.js`, `enhance.js`,
   `tag-complete.js`, `gallery-form.js`, `gallery.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.

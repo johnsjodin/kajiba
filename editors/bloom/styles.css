@@ -422,8 +422,8 @@ label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resi
 .gen-load-side > :is(.gen-load-fields, .gen-load-own) { flex: 1 1 auto; min-height: 0; }
 .gen-load-side h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
 .gen-load-own { overflow-y: auto; margin-bottom: 8px; }
-.gen-load-node { margin: 10px 0 2px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gen-load-node:first-child { margin-top: 0; }
+.gen-load .gen-load-node { margin: 12px 0 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gen-load .gen-load-node:first-child { margin-top: 0; }
 .gen-load .gen-load-own label.check { display: grid; grid-template-columns: auto minmax(0, 1fr) 190px; gap: 8px; min-height: 26px; font-size: 13px; }
 .gen-load-own label.check input { margin: 0; }
 .gen-load-own .own-what { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

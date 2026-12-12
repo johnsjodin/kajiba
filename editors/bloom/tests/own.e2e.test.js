@@ -182,6 +182,13 @@ test('a column as full as Load workflow lets it be fits John\'s window, with lon
     return { over: [p.scrollHeight - p.clientHeight, p.scrollWidth - p.clientWidth, g2.scrollHeight - g2.clientHeight], page: [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight], stage: document.getElementById('view-wrap').clientWidth };
   });
   assert.deepEqual([fit.over, fit.page], [[0, 0, 0], [0, 0]]);
+  // Beside the settings, the picture after it (the mockup John chose), and its heading cut with dots inside the column.
+  const place = await page.evaluate(() => {
+    const box = (id) => document.getElementById(id).getBoundingClientRect(), name = document.getElementById('gen-own-name');
+    return [Math.round(box('gen-own').left - box('gen-settings').right), box('stage').left >= box('gen-own').right, box('gen-own-name').right < box('gen-own').right, name.scrollWidth > name.clientWidth, getComputedStyle(name).textOverflow];
+  });
+  assert.deepEqual(place.slice(1), [true, true, true, 'ellipsis']);
+  assert.ok(place[0] >= 0 && place[0] <= 2, 'right after the settings: ' + place[0]);
   assert.ok(fit.stage >= 640, 'the picture keeps its room: ' + fit.stage);
 
   // The same in Load workflow: too many to tick, and the line says so.

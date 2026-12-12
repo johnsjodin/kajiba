@@ -52,6 +52,11 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   nodens namn och paket (`Convert.unknownNodes`): den går inte att köra senare heller, utan laddas om när paketet finns (mätt 2026-12-11). `Workflow.missing` säger vad ComfyUI saknar, och runnern
   stoppar en körning med ett värde ComfyUI inte har, också i en gren bakom en switch: ComfyUI avvisar då hela grenen och kör resten
   utan ett ord. Ett Electron-skript som använder den dolda sidan behöver `app.on('window-all-closed', () => {})`.
+  **En laddad workflows egna reglage** (etapp 9, `docs/bloom-custom-nodes.md`): `draft.js` gör utkastet, samma för rutan och verktyget;
+  `own-controls.js` (rent) säger vilka fält som blir reglage, och huvudprocessen kontrollerar varje värde mot nodens egna gränser;
+  `local-files.js` hittar filer i en annan mapp och slår av LoRAs som saknas. En bild krävs bara när körningen använder den
+  (`Own.needed`, förbi switcharna), annars får ComfyUI en tom: den kontrollerar varje nod uppströms. `own-nodes.js`: Kajibas egen
+  nodmapp (`nodes` i inställningsmappen), som bara den ComfyUI Bloom startar läser. Kajiba hämtar aldrig ett nodpaket själv: det är kod.
 - `launcher/`: startsidan, och raden överst som erbjuder den ComfyUI Kajiba hittar tills en är vald (`comfy-row.js`; den ligger
   över namnet, vars bokstäver når ovanför sin låda och tog klicken).
 - `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
