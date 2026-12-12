@@ -38,13 +38,16 @@ function kindOf(bytes, name = 'the file') {
 let session = null;
 // It reaches only ComfyUI on `port`, and only reads there (GET, and its websocket): a workflow from a stranger is loaded into
 // ComfyUI's page, and a flaw in the page or a node pack's script would otherwise have ComfyUI's API (POST /prompt) and the net
-// (security review 2026-12-11-flows, 2).
+// (security review 2026-12-11-flows, 2). One thing it may save: which version it is, which the page of a ComfyUI nobody has opened
+// saves first and waits for; refused, it never starts (measured 2026-12-12).
+const FIRST_SAVE = '/api/settings/Comfy.InstalledVersion';
 let allowedPort = null;
 function allowed(url, method, port) {
   let u;
   try { u = new URL(url); } catch { return false; }
   if (u.protocol === 'data:' || u.protocol === 'blob:') return true;
-  return ['http:', 'ws:'].includes(u.protocol) && u.hostname === '127.0.0.1' && Number(u.port) === port && method === 'GET';
+  if (!['http:', 'ws:'].includes(u.protocol) || u.hostname !== '127.0.0.1' || Number(u.port) !== port) return false;
+  return method === 'GET' || (method === 'POST' && u.pathname === FIRST_SAVE);
 }
 function convertSession(port) {
   allowedPort = port;

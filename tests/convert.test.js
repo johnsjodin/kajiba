@@ -45,6 +45,18 @@ test('the conversion page may only read from ComfyUI on its port', () => {
   }
 });
 
+// 2026-12-12: in a ComfyUI whose page was never opened, the page first saves which version it is and waits for it. Refused, it never
+// started, and Load workflow said that it took too long for every file in ComfyUI's own form.
+test('the conversion page may save its version, which it does once in a new ComfyUI, and no other setting', () => {
+  const at = 'http://127.0.0.1:8188/api/settings';
+  assert.equal(Convert.allowed(at + '/Comfy.InstalledVersion', 'POST', 8188), true);
+  for (const [url, method] of [[at, 'POST'], [at + '/Comfy.TutorialCompleted', 'POST'], [at + '/Comfy.InstalledVersion/../x', 'POST'],
+    [at + '/Comfy.InstalledVersion', 'DELETE'], ['http://127.0.0.1:9000/api/settings/Comfy.InstalledVersion', 'POST'],
+    ['http://example.com:8188/api/settings/Comfy.InstalledVersion', 'POST']]) {
+    assert.equal(Convert.allowed(url, method, 8188), false, method + ' ' + url);
+  }
+});
+
 test('a PNG from ComfyUI gives its API graph, or its own form when it has only that; anything else is said', () => {
   const both = Png.withText(PNG, { prompt: JSON.stringify(API), workflow: JSON.stringify(UI) });
   assert.deepEqual(Convert.kindOf(both), { api: API });
