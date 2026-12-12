@@ -45,6 +45,7 @@
         <li><a href="#ref-filters">Filters</a></li>
         <li><a href="#ref-mask">Mask</a></li>
         <li><a href="#ref-generate">Create</a></li>
+        <li><a href="#ref-characters">Characters</a></li>
       </ul>
     </li>
     <li><a href="#workflows">Workflows</a>
@@ -60,6 +61,7 @@
         <li><a href="#flow-batch">A whole folder at once</a></li>
         <li><a href="#flow-clipboard">A quick fix through the clipboard</a></li>
         <li><a href="#flow-compare">Which of two pictures is better?</a></li>
+        <li><a href="#flow-characters">A wizard who walks in a Redot game</a></li>
       </ul>
     </li>
     <li><a href="#formats">File formats</a></li>
@@ -229,7 +231,7 @@
     <p class="example"><b>Example:</b> a dark logo should be gold: pick the gold with the colour box, keep <span class="ui">Keep the shape</span> ticked and click <span class="ui">Fill</span>. To paint a solid background instead, add an empty layer under the figure, untick the box and fill it.</p></dd>
 
   <dt data-for="btn-settings">Settings</dt>
-  <dd>The last command in the File menu (<kbd>Ctrl</kbd>+<kbd>,</kbd>, from anywhere in Bloom) opens a window for what is chosen once and then seldom changed, so that it takes no room in the panels. It has two tabs. <i>Bloom</i> holds the export format, the models Upscale, Background, the Detailer and ControlNet use, Tag autocomplete, the language model Create's Enhance writes with, and Civitai's API key, described below; a list says <i>None yet</i> until ComfyUI has started and listed its models. <i>General</i> is the same in Cut, Bloom and Wave: four folders, each with <i>Choose</i>, to pick it, and <i>Default</i>, to go back. <i>Projects</i> is where the projects are, <code>projects</code> in Kajiba's own folder at first; it is not changed while a project is open (<span class="ui">Close project</span> in the File menu first). <i>Pictures</i> is where Create saves with no project open, <code>output</code> in Kajiba's own folder at first; with a project open the pictures go in the project. Both count at once. <i>ComfyUI</i> and <i>Forge</i> are <code>C:\AI\ComfyUI</code> and <code>C:\AI\ForgeNeo</code> unless others are chosen; the start page offers the ComfyUI it finds until one is chosen. ComfyUI's folder can be a portable package, a ComfyUI with its Python beside it (<code>venv</code>) or in it (<code>.venv</code>), or ComfyUI Desktop's folder. Any other folder is not taken, nor one for Forge without its <code>launch.py</code>, and the line at the bottom says why, in red. A ComfyUI folder on another computer (<code>\\nas\ai\ComfyUI</code>) is asked about first, since Kajiba runs ComfyUI from it and anyone who can change the files there can change what runs: <i>Use it</i> keeps it, <i>Cancel</i> (which has the focus) does not. Kajiba reads those two folders when it starts, so a new one counts from the next start, and the window says so until then; a ComfyUI chosen before Bloom has started one counts at once. Every choice counts at once and is kept; <kbd>Escape</kbd> or <i>Close</i> closes the window.
+  <dd>The last command in the File menu (<kbd>Ctrl</kbd>+<kbd>,</kbd>, from anywhere in Bloom) opens a window for what is chosen once and then seldom changed, so that it takes no room in the panels. It has two tabs. <i>Bloom</i> holds the export format, the models Upscale, Background, the Detailer and ControlNet use, Tag autocomplete, the language model Create's Enhance writes with, and Civitai's API key, described below; a list says <i>None yet</i> until ComfyUI has started and listed its models. <i>General</i> is the same in Cut, Bloom and Wave: five folders, each with <i>Choose</i>, to pick it, and <i>Default</i>, to go back. <i>Projects</i> is where the projects are, <code>projects</code> in Kajiba's own folder at first; it is not changed while a project is open (<span class="ui">Close project</span> in the File menu first). <i>Pictures</i> is where Create saves with no project open, <code>output</code> in Kajiba's own folder at first; with a project open the pictures go in the project. <i>Characters</i> is where the bodies and parts for game characters are, <code>characters</code> in Kajiba's own folder at first. These three count at once. <i>ComfyUI</i> and <i>Forge</i> are <code>C:\AI\ComfyUI</code> and <code>C:\AI\ForgeNeo</code> unless others are chosen; the start page offers the ComfyUI it finds until one is chosen. ComfyUI's folder can be a portable package, a ComfyUI with its Python beside it (<code>venv</code>) or in it (<code>.venv</code>), or ComfyUI Desktop's folder. Any other folder is not taken, nor one for Forge without its <code>launch.py</code>, and the line at the bottom says why, in red. A ComfyUI folder on another computer (<code>\\nas\ai\ComfyUI</code>) is asked about first, since Kajiba runs ComfyUI from it and anyone who can change the files there can change what runs: <i>Use it</i> keeps it, <i>Cancel</i> (which has the focus) does not. Kajiba reads those two folders when it starts, so a new one counts from the next start, and the window says so until then; a ComfyUI chosen before Bloom has started one counts at once. Every choice counts at once and is kept; <kbd>Escape</kbd> or <i>Close</i> closes the window.
     <p class="example"><b>Example:</b> ComfyUI was moved to <code>D:\ComfyUI</code>. Open <span class="ui">File</span>, <span class="ui">Settings</span>, click the <i>General</i> tab and <i>Choose</i> beside ComfyUI, and pick <code>D:\ComfyUI</code>. Close Kajiba and start it again: Bloom starts ComfyUI from there.</p></dd>
 
   <dt data-for="export-format export-quality">Export as, Quality</dt>
@@ -648,10 +650,10 @@
 <p>The Mask layer is part of the picture like any other layer. Untick it in the layer list, or remove it, before you export or copy the picture itself, or the paint is in the picture.</p>
 
 <h3 id="ref-generate">Create</h3>
-<p><span class="ui">Edit</span> and <span class="ui">Create</span> at the right end of the top bar switch between the two modes. Create makes new pictures from a prompt with ComfyUI, which Bloom starts when it opens: the word beside the buttons says how it stands (<i>Starting ComfyUI</i>, <i>ComfyUI ready</i>), and its hover text says more. Create has no layers and no painting tools. The settings are on the left, the workflow, the prompt, Generate under it and the LoRAs on the right, and the picture in the middle, with the pictures made so far in a row under it. Before the first picture, the middle says what to do, or why Generate waits (a file that is missing, ComfyUI that does not run); the picture being made stays there when you go to Edit and back. The top bar names the picture shown, its size and its seed. The menus belong to Edit: a command chosen from one switches to Edit first, except Help's. Bloom remembers the mode, and what the boxes held for each workflow, until next time.</p>
+<p><span class="ui">Edit</span>, <span class="ui">Create</span> and <span class="ui">Characters</span> at the right end of the top bar switch between the three modes. Create makes new pictures from a prompt with ComfyUI, which Bloom starts when it opens: the word beside the buttons says how it stands (<i>Starting ComfyUI</i>, <i>ComfyUI ready</i>), and its hover text says more. Create has no layers and no painting tools. The settings are on the left, the workflow, the prompt, Generate under it and the LoRAs on the right, and the picture in the middle, with the pictures made so far in a row under it. Before the first picture, the middle says what to do, or why Generate waits (a file that is missing, ComfyUI that does not run); the picture being made stays there when you go to Edit and back. The top bar names the picture shown, its size and its seed. The menus belong to Edit: a command chosen from one switches to Edit first, except Help's. Bloom remembers the mode, and what the boxes held for each workflow, until next time.</p>
 <dl class="ref">
-  <dt data-for="mode-edit mode-gen">Edit, Create</dt>
-  <dd>Switch between touching up a picture in layers (Edit) and making new ones (Create). The mode you are in is the tab with the line under it. Each keeps what it has: the picture in Edit stays while you generate, and the pictures made stay while you edit.</dd>
+  <dt data-for="mode-edit mode-gen mode-char">Edit, Create, Characters</dt>
+  <dd>Switch between touching up a picture in layers (Edit), making new ones (Create) and putting a game character together (<a href="#ref-characters">Characters</a>). The mode you are in is the tab with the line under it. Each keeps what it has: the picture in Edit stays while you generate, and the pictures made stay while you edit.</dd>
 
   <dt data-for="gen-engine-start">Start again</dt>
   <dd>Shows beside <i>ComfyUI stopped</i>, when ComfyUI stopped or could not start, and starts it once more; the word goes to <i>Starting ComfyUI</i>, and the boxes stay as they are. Why it stopped is in the word's hover text, and in full under <span class="ui">Help</span>, <span class="ui">Error log</span>.
@@ -933,6 +935,76 @@
 <p>The picture's settings say what the prompt was made from, as <code>Template</code>, the way Dynamic Prompts writes it in Forge.</p>
 <p>Every picture made is saved at once, in a folder for the day. With a project open it goes in the project, in <code>image\output</code> (<code>Ada laughing\image\output\2026-12-09</code>); with none, in Kajiba's Pictures folder (<code>output\2026-12-09</code> in Kajiba's folder, unless another is chosen under Settings, General). Each is named as Forge names its pictures: a number that goes on from the largest in the folder, then the seed (<code>00035-3495800397.png</code>). The settings are written into the file as Forge writes them, so that Forge's PNG Info reads them. The line under the picture says where. The row beside it has the last twelve pictures made: click one to show it.</p>
 
+<h3 id="ref-characters">Characters</h3>
+<p><span class="ui">Characters</span> at the right end of the top bar is for a character in a game seen from above, as small pixel pictures: you pick a body, put parts on it (hair, a hat, clothes, something in the hand), choose the colours, and export the sheet of pictures the game shows one after another. Nothing is made by a model here: every part is a ready drawing that fits the body in each step and direction, so a change shows at once and the character is the same in all of them. To the left is the character, in the middle how it looks and moves, to the right the parts for the place you have chosen.</p>
+<p>The bodies and parts are files in Kajiba's Characters folder (<span class="ui">Settings</span>, <i>General</i>). Bloom reads it each time you come to Characters. A body is in <code>bodies</code>, its parts in <code>parts</code> under the body's name; a part fits only the body it was drawn for. What cannot be read is named in the line at the bottom, and the rest is there. Kajiba comes without bodies and parts, and the middle then says where they go.</p>
+<p>The File and Edit menus have the mode's own commands while Characters shows, and Image, Canvas, Crop and Many files are away: they are for the picture in Edit. Bloom remembers the character, also one that is not saved, until next time.</p>
+<dl class="ref">
+  <dt data-for="btn-char-new">New character</dt>
+  <dd>In the File menu (<kbd>Ctrl</kbd>+<kbd>N</kbd>): the same body with its eyes and nothing on. The character that was there comes back with Undo.</dd>
+
+  <dt data-for="btn-char-open">Open character</dt>
+  <dd>In the File menu (<kbd>Ctrl</kbd>+<kbd>O</kbd>): a box with a picture of each saved character, the one saved last first. They are the project's when one is open, else those in the Characters folder. Click one to go on with it; what was there comes back with Undo.</dd>
+
+  <dt data-for="btn-char-save btn-char-save-as">Save character, Save character as</dt>
+  <dd>In the File menu (<kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). A saved character is a small file that says which parts, colours and times it has, not the pictures: if a part is drawn anew, every character that wears it has the new one. With a project open it goes in the project, in <code>image\characters</code>; with none, in <code>saved</code> in the Characters folder. The first time, and with Save character as, a box asks for its name. After that Save character writes it again without asking. The top bar has the name, and says <i>not saved</i> when something has changed since.
+    <p class="example"><b>Example:</b> with the project <i>Village</i> open, press <kbd>Ctrl</kbd>+<kbd>S</kbd>, write <i>Innkeeper</i> and press <kbd>Enter</kbd>: the file is <code>Village\image\characters\Innkeeper.json</code>.</p></dd>
+
+  <dt data-for="ch-save-name ch-save-go ch-save-cancel">Name, Save, Cancel</dt>
+  <dd>The box for the name. It becomes the file's name, so it cannot have <code>/</code>, <code>?</code> and the like in it. If there is already a character of that name there, Kajiba asks before it is replaced.</dd>
+
+  <dt data-for="ch-open-cancel">Cancel</dt>
+  <dd>Closes the box with the saved characters, and nothing is opened.</dd>
+
+  <dt data-for="btn-char-undo btn-char-redo">Undo, Redo</dt>
+  <dd>In the Edit menu while Characters shows (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>): the last change to the character back, or done again. A part, a colour, a time, Random, New character and Open character are a step each. The picture in Edit has its own steps, which these leave alone.</dd>
+
+  <dt data-for="ch-body">Body</dt>
+  <dd>The body everything is drawn on, with how tall it is in the picture. Another body moves in its own way and has its own parts: what is worn stays on if the new body has a part of the same name, and the rest comes off. Under it are the colours of the skin, of the body's own shorts, and of the eyes.</dd>
+</dl>
+<p><b>The colours.</b> Each little square is a colour with its shadow and its light. The first is the colour as it was drawn. The last, with an edge, is one of your own: click it to open a colour picker. The figure follows while you look for a colour, and it counts when you close the picker. Bloom makes the darker and lighter tones itself, so the figure stays shaded. <kbd>Left</kbd> and <kbd>Right</kbd> go from one to the next.</p>
+<p><b>Wearing</b> has a row for each place on the body: what is there, and its colours. Click a row to see the parts for that place to the right. The eye hides the part without taking it off, to look at what is under it; a hidden part is not exported. A name in yellow is a part that is not drawn for the animation shown yet, or that is no longer in the folder.</p>
+<dl class="ref">
+  <dt data-for="ch-random">Random</dt>
+  <dd>Another part and colour in every place, and another colour for the skin and the eyes. Some places stay empty. Click again for another, and Undo takes you back to one you liked.</dd>
+
+  <dt data-for="ch-bare">Take all off</dt>
+  <dd>Every part comes off but the eyes. Undo brings them back.</dd>
+
+  <dt data-for="ch-grass ch-stone ch-squares">Grass, Stone, Squares</dt>
+  <dd>The ground under the figure, to see how it stands out in a game. It is never exported.
+    <p class="example"><b>Example:</b> a wizard in a green robe is hard to see on Grass; on Stone or Squares you see the outline as it is.</p></dd>
+
+  <dt data-for="ch-down ch-side-left ch-side-right ch-up">Down, Left, Right, Up</dt>
+  <dd>The figure in the four directions a game shows it in, moving together. Click one to see it large.</dd>
+
+  <dt data-for="ch-play">Play</dt>
+  <dd>Stops the movement or lets it go on (it says <span class="ui">Play</span> when it is stopped). The steps beside it are the pictures of the animation: click one to stop there and look at it. The box under a step is how long it is shown, in milliseconds, from 10 to 5000; at the end is the time for all of them. The times go with the character and into the files for PNG and Redot.
+    <p class="example"><b>Example:</b> a tired guard: set each step of Walk to 140, and the lap is 1120 ms in place of 800.</p></dd>
+
+  <dt data-for="ch-find">Find</dt>
+  <dd>Shows only the parts with these letters in their name, in the place you are in. Each card shows the character wearing that part, standing. A card that says <i>No Walk</i> is a part that is not drawn for the animation shown. <i>None</i> takes the part off. The arrow keys go from card to card.
+    <p class="example"><b>Example:</b> click the row <i>Headwear</i>, and then a hat: the hair it covers is hidden, and comes back when the hat is taken off. The colours under the cards are the hat's.</p></dd>
+
+  <dt data-for="ch-empty-settings">Open Settings</dt>
+  <dd>Shows when there are no bodies where Kajiba looked: opens Settings at the row <i>Characters</i>, to choose the folder they are in.</dd>
+
+  <dt data-for="btn-char-export">Export sprites</dt>
+  <dd>In the File menu (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>): a box that says what will be written and shows the sheet. A row in the sheet is a direction (down, left, right, up) and a column a step. Each export makes a new folder: with a project open in <code>image\sprites</code>, else in a folder you pick.</dd>
+
+  <dt data-for="ch-export-for">For</dt>
+  <dd>Which files the game wants. <i>PNG and JSON</i>: the sheet, and a file that says where each step is and how long it lasts, written as Aseprite writes it; most game engines have a reader for it. <i>Redot: PNG and SpriteFrames</i>: the sheet and a <code>.tres</code> file that an AnimatedSprite2D takes as it is, in Godot too; the animations are called <code>walk_down</code>, <code>walk_left</code> and so on. Put both files in the same folder in the game. <i>RPG Maker: PNG with 3 steps</i>: the sheet RPG Maker MV and MZ read, a step, standing and the other step, in a file whose name starts with <code>$</code>; it goes in <code>img/characters</code>.</dd>
+
+  <dt data-for="ch-export-cell">Cell</dt>
+  <dd>The square each step has in the sheet. The figure keeps its size; only the room around it changes. The box starts with the smallest square that nothing sticks out of, and says how many pixels are cut off if you choose a smaller one.</dd>
+
+  <dt data-for="ch-export-sheet">Sheet</dt>
+  <dd><i>The finished character</i> is one sheet. <i>A sheet for each part</i> is one for the body and one for each part, all laid out alike, for a game where the player changes clothes: draw them on top of each other. The JSON file says in which order for each direction, since a cape is behind the figure from the front and before it from the back.</dd>
+
+  <dt data-for="ch-export-go ch-export-cancel">Export, Cancel</dt>
+  <dd>Export writes the files and says in the line at the bottom where they are. Above it is a tick for each animation to have in the sheet. One that a part is not drawn for yet cannot be ticked, and says which part: take it off or hide it. RPG Maker takes Stand and Walk, both.</dd>
+</dl>
+
 <h2 id="workflows">Workflows</h2>
 <p>Whole jobs from start to finish, each with the buttons in the order you press them.</p>
 
@@ -1086,6 +1158,19 @@
 </ol>
 </section>
 
+<section class="flow" id="flow-characters">
+<h3>A wizard who walks in a Redot game</h3>
+<p>A character put together from parts and shown in a game, with the bodies and parts in Kajiba's Characters folder. The names are those of the human body's first parts; any others do as well.</p>
+<ol>
+  <li>On Kajiba's start page, make the project <i>Village</i> and click Bloom beside it. Click <span class="ui">Characters</span> at the right end of the top bar.</li>
+  <li>Under <span class="ui">Wearing</span>, click <i>Clothes</i>, and to the right the card <i>Wizard robe</i>. Go on with <i>Headwear</i> and <i>Wizard hat</i>, <i>Beard</i> and <i>Long beard</i>, <i>Right hand</i> and <i>Wizard staff</i>.</li>
+  <li>Click <i>Clothes</i> again and another colour under the cards. The robe has it in all four directions at once.</li>
+  <li><span class="ui">Save character</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>), write <i>Wizard</i> and press <kbd>Enter</kbd>.</li>
+  <li><span class="ui">Export sprites</span> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). Choose <i>Redot: PNG and SpriteFrames</i> in <span class="ui">For</span> and click <span class="ui">Export</span>. The files are in <code>Village\image\sprites\Wizard_1</code>.</li>
+  <li>Copy <code>Wizard.png</code> and <code>Wizard.tres</code> into the game's folder. In Redot, give an AnimatedSprite2D <code>Wizard.tres</code> as its Sprite Frames, and play <code>walk_down</code>. Set the node's texture filter to Nearest, or the pixels are blurred.</li>
+</ol>
+</section>
+
 <h2 id="formats">File formats</h2>
 <p>The three kinds of file that <span class="ui">Export</span> and <span class="ui">Many files</span> can write:</p>
 <table>
@@ -1115,6 +1200,7 @@
   <tr><td><kbd>Delete</kbd></td><td>Rub out what is selected on the active layer, or take the spot chosen away. <kbd>Backspace</kbd> does the same. Not while a button, box, slider or checkbox has the keyboard: click in the picture first. In a spot's line opened from its badge, <kbd>Delete</kbd> takes the spot away until you write in it.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> also redoes.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td>Open a picture file, open a project.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>N</kbd></td><td>In Characters: a new character. Open a file, save, save as, export, undo and redo are the character's there, on the same keys as here.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Save the project, save as another or a new project.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Export the finished picture.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copy the picture, paste a picture.</td></tr>

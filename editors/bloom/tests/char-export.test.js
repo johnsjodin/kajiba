@@ -85,3 +85,11 @@ test('files: a sheet for each part, and which lies in front in each direction', 
   assert.equal(order.left[0], 'Mage right.png', 'the hand on the far side is behind');
   assert.deepEqual(E.files({ ...given, kind: 'redot' }).files.map((f) => f.name), ['Mage body.png', 'Mage body.tres', 'Mage head.png', 'Mage head.tres', 'Mage right.png', 'Mage right.tres', 'Mage.json']);
 });
+
+test('gather: a piece that an animation has not is an empty sheet there', () => {
+  const robe = sheetOf(1), animations = [stand(), walk()], got = E.gather([[{ id: 'body', sheet: animations[0].sheet }, { id: 'clothes', sheet: robe }], [{ id: 'body', sheet: animations[1].sheet }]], animations);
+  assert.deepEqual(got.map((p) => p.id), ['body', 'clothes']);
+  assert.deepEqual(got[0].sheets, animations.map((a) => a.sheet));
+  assert.equal(got[1].sheets[0], robe);
+  assert.deepEqual([got[1].sheets[1].width, got[1].sheets[1].data.some((v) => v)], [4 * C, false]);
+});

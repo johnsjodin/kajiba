@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { launch, sizePage } = require('./helpers/app.js');
+const { writeLibrary } = require('./helpers/characters.js');
 const { USUAL } = require('./helpers/sizes.js');
 
 const SMALLER = USUAL.filter(([w, h]) => w < 1707 || h < 889);
@@ -47,6 +48,12 @@ const EDITORS = {
       for (const fold of document.querySelectorAll('details.fold')) fold.open = true;
     });
   },
+  // Characters (src/characters.js), with its figure moving.
+  async 'bloom characters'(page) {
+    await page.click('#mode-char');
+    await page.waitForFunction(() => window.BloomCharacters.settled());
+    await page.click('#ch-places [data-place="clothes"] .ch-pick');
+  },
   async cut(page) {
     for (const file of ['testsrc-12f-16fps.mp4', 'described-3f.mp4']) {
       const bytes = Array.from(fs.readFileSync(path.join(FIXTURES, file)));
@@ -78,21 +85,23 @@ const READY = { bloom: 'ImageEditor', cut: 'VideoEditor', wave: 'AudioEditor' };
 const shown = () => [...document.querySelectorAll('canvas')].filter((c) => c.checkVisibility() && c.width && c.height).map((c) => '#' + c.id);
 
 test('every canvas drawn at the screen\'s pixels is cleared or filled whole, in its own pixels, in a page drawn smaller', async (t) => {
-  const { app, page, errors, close } = await launch();
+  const { app, page, errors, home, close } = await launch();
   t.after(close);
-  for (const editor of Object.keys(EDITORS)) {
-    await t.test(editor, async (st) => {
+  writeLibrary(path.join(home, 'characters'));
+  for (const what of Object.keys(EDITORS)) {
+    const [editor] = what.split(' ');
+    await t.test(what, async (st) => {
       await page.goto('kajiba://app/editors/' + editor + '/index.html');
       await page.waitForFunction((name) => window[name], READY[editor]);
       await page.evaluate(watch);
-      await EDITORS[editor](page);
+      await EDITORS[what](page);
       const visible = new Set();
       for (const mode of editor === 'wave' ? ['edit', 'compose', 'sound'] : [null]) {
         if (mode) await page.evaluate((m) => window.AudioEditor.setMode(m), mode);
         for (const [w, h] of SMALLER) {
           const drawn = await sizePage(app, page, w, h);
           assert.ok(drawn.zoom < 1, w + ' x ' + h + ' is drawn smaller');
-          if (AGAIN[editor]) await AGAIN[editor](page);
+          if (AGAIN[what]) await AGAIN[what](page);
           await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
           for (const id of await page.evaluate(shown)) visible.add(id);
         }

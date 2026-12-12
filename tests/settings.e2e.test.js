@@ -48,11 +48,12 @@ test('Settings', async (t) => {
     await page.waitForFunction(() => { const d = document.getElementById('kajiba-settings'); return d && d.open && d.querySelector('.kajiba-settings-row'); });
     let shown = await box();
     assert.deepEqual(shown.tabs, [], 'Cut has nothing of its own: no tab row');
-    assert.equal(shown.rows.length, 4);
+    assert.equal(shown.rows.length, 5);
     assert.equal(shown.rows[0], 'Projects ' + projects + ' Choose Default');
     assert.equal(shown.rows[1], 'Pictures ' + path.join(home, 'output') + ' (default) Choose Default');
-    assert.match(shown.rows[2], /^ComfyUI C:\\AI\\ComfyUI \(default\) Choose Default$/);
-    assert.match(shown.rows[3], /^Forge C:\\AI\\ForgeNeo \(default\) Choose Default$/);
+    assert.equal(shown.rows[2], 'Characters ' + path.join(home, 'characters') + ' (default) Choose Default');
+    assert.match(shown.rows[3], /^ComfyUI C:\\AI\\ComfyUI \(default\) Choose Default$/);
+    assert.match(shown.rows[4], /^Forge C:\\AI\\ForgeNeo \(default\) Choose Default$/);
     assert.equal(await page.isDisabled('#kajiba-settings button[data-folder="comfyRoot"]:text("Default")'), true, 'nothing to go back from');
 
     // The pictures' folder (docs/first-run.md) is kept at once, and counts at once: no "until it starts again".
@@ -83,15 +84,15 @@ test('Settings', async (t) => {
     assert.equal(saved().comfyRoot || null, null, 'not kept');
 
     await choose(comfy);
-    await page.waitForFunction((dir) => document.querySelectorAll('#kajiba-settings .kajiba-settings-path')[2].textContent === dir, comfy);
+    await page.waitForFunction((dir) => document.querySelectorAll('#kajiba-settings .kajiba-settings-path')[3].textContent === dir, comfy);
     shown = await box();
-    assert.equal(shown.rows[2], 'ComfyUI ' + comfy + ' Choose Default');
+    assert.equal(shown.rows[3], 'ComfyUI ' + comfy + ' Choose Default');
     assert.equal(shown.status, '');
     assert.equal(shown.focus, 'Choose', 'the focus stays on the button');
     assert.equal(saved().comfyRoot, comfy);
 
     await page.click('#kajiba-settings button[data-folder="comfyRoot"]:text("Default")');
-    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[2].textContent));
+    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[3].textContent));
     assert.equal(saved().comfyRoot, null);
 
     // A ComfyUI on another computer is asked about first, in the box (John, 2026-12-11). This computer's own share stands in for one.
@@ -112,7 +113,7 @@ test('Settings', async (t) => {
     await page.waitForFunction(() => !document.querySelector('#kajiba-settings .kajiba-settings-ask'));
     assert.equal(saved().comfyRoot, shared);
     await page.click('#kajiba-settings button[data-folder="comfyRoot"]:text("Default")');
-    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[2].textContent));
+    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[3].textContent));
 
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);

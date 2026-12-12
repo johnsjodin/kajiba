@@ -13,6 +13,7 @@ const { launch, sizePage, answerDialogs } = require('./helpers/app.js');
 const { EVERY } = require('./helpers/sizes.js');
 const { ROOM } = require('../main/fit.js');
 const { makeFont } = require('../editors/wave/tests/sf2.js');
+const { writeLibrary } = require('./helpers/characters.js');
 
 const LONG = 'wan2_1-i2v-480p_' + 'a'.repeat(20) + '-portrait_smile_' + 'b'.repeat(20) + '_00042';
 const FIXTURES = path.join(__dirname, '..', 'editors', 'cut', 'tests', 'fixtures');
@@ -45,6 +46,36 @@ const load = {
   }, LONG),
 };
 // Compose, or Sound with each kind of instrument, with as many tracks, patterns and places as a song often has, and more, all with long names.
+// Bloom's Characters (src/characters.js): a part in every place, all with the longest names there can be, and the last error too long for its line.
+const NAMED = 'Robe_' + 'w'.repeat(55);
+function library(folder) {
+  writeLibrary(folder);
+  const parts = path.join(folder, 'parts', 'doll');
+  // The places the doll has nothing for wear its robe.
+  for (const slot of ['hair', 'feet', 'hands']) {
+    fs.cpSync(path.join(parts, 'robe'), path.join(parts, slot), { recursive: true });
+    const file = path.join(parts, slot, 'part.json');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), id: slot, slot }));
+  }
+  for (const part of fs.readdirSync(parts)) {
+    const file = path.join(parts, part, 'part.json'), json = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify({ ...json, name: NAMED, materials: json.materials.map((m) => ({ ...m, name: NAMED })) }));
+  }
+}
+const characters = async (page) => {
+  await page.click('#mode-char');
+  await page.waitForFunction(() => window.BloomCharacters.settled());
+  for (const place of await page.$$eval('#ch-places li', (l) => l.map((e) => e.dataset.place))) {
+    await page.click(`#ch-places [data-place="${place}"] .ch-pick`);
+    const part = '#ch-cards .ch-card:nth-child(2)';
+    if (place !== 'left') await page.click(part); // the doll has nothing for its left hand
+  }
+  await page.click('#ch-places [data-place="head"] .ch-pick');
+  await page.keyboard.press('Control+s');
+  await page.fill('#ch-save-name', 'N'.repeat(60));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('char-name').textContent === 'N'.repeat(60));
+};
 // Bloom's Generate mode (src/generate.js) after a picture with a long name is open in Edit: a long prompt, LoRA rows past the room
 // (their list scrolls, the panel does not) and a long name in the header.
 const generate = async (page) => {
@@ -102,22 +133,23 @@ const OPENED = {
 const READY = { bloom: 'ImageEditor', cut: 'VideoEditor', wave: 'AudioEditor' };
 
 test('no panel needs scrolling and the header is one row, with each group open in turn', async (t) => {
-  const { app, page, errors, close } = await launch();
+  const { app, page, errors, home, close } = await launch();
   t.after(close);
+  library(path.join(home, 'characters'));
   await sizePage(app, page);
 
-  for (const what of ['bloom', 'bloom generate', 'cut', 'wave', 'wave compose', 'wave compose drums', 'wave sound synth', 'wave sound sampler', 'wave sound drums', 'wave sound drums chop', 'wave sound sampler font', 'wave sound drums font','wave compose synth merge', 'wave mix']) {
+  for (const what of ['bloom', 'bloom generate', 'bloom characters', 'cut', 'wave', 'wave compose', 'wave compose drums', 'wave sound synth', 'wave sound sampler', 'wave sound drums', 'wave sound drums chop', 'wave sound sampler font', 'wave sound drums font','wave compose synth merge', 'wave mix']) {
     const [editor, mode, kind, more] = what.split(' ');
     await t.test(what, async () => {
       await page.goto('kajiba://app/editors/' + editor + '/index.html');
       await page.waitForFunction((name) => window[name], READY[editor]);
-      await (editor === 'bloom' && mode === 'generate' ? generate(page) : mode ? compose(page, LONG, mode, kind) : load[editor](page));
+      await (editor === 'bloom' && mode ? { generate, characters }[mode](page) : mode ? compose(page, LONG, mode, kind) : load[editor](page));
       if (more) await OPENED[more](page, app);
       await page.waitForTimeout(300);
       const seen = await page.evaluate(() => {
         const problems = [];
         const check = (when) => {
-          for (const el of document.querySelectorAll('main > aside, main > .panel, #tools, #clips, #edit, .lane-head, .band, .card, .card-body, .strip, .chain, #mix-side section, #chop, #chop-tools, #chop-foot, #chop-foot p, #sound-play, .tile, #merge-box')) {
+          for (const el of document.querySelectorAll('main > aside, main > .panel, #ch-stage, .ch-bar, #ch-figure, #ch-steps, #ch-left .fold, .ch-foot, .ch .ch-line, #ch-colours, #tools, #clips, #edit, .lane-head, .band, .card, .card-body, .strip, .chain, #mix-side section, #chop, #chop-tools, #chop-foot, #chop-foot p, #sound-play, .tile, #merge-box')) {
             if (el.scrollHeight > el.clientHeight + 1) problems.push(`${when}: #${el.id} scrolls, ${el.scrollHeight} in ${el.clientHeight}`);
             if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id} too wide, ${el.scrollWidth} in ${el.clientWidth}`);
           }

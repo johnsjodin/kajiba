@@ -95,3 +95,45 @@ test('what does not show: a part the library has not, and one not drawn for the 
   assert.equal(F.partOf(library, c, 'feet').id, 'boots');
   assert.equal(F.partOf(library, c, 'hair'), null);
 });
+
+// --- Its pictures ---
+
+const { CELL } = require('../src/char-map.js');
+const K = require('../src/char-stack.js');
+
+test('dress: what is worn and drawn for the animation, in its colours, with a held thing laid in the hand', () => {
+  const sheet = (steps) => K.emptySheet(steps), drawn = { null: { stand: { sheet: sheet(1) }, walk: { sheet: sheet(2) } }, robe: { stand: { sheet: sheet(1) }, walk: { sheet: sheet(2) } }, boots: { walk: { sheet: sheet(2) } }, hat: { stand: { sheet: sheet(1), hides: sheet(1) } }, staff: { held: { data: new Uint8ClampedArray([1, 2, 3, 255]), width: 1, height: 1 } } };
+  const asked = [], of = (id) => { asked.push(id); return drawn[id] || null; };
+  const c = F.hide(F.wear(F.wear(F.wear(F.wear(F.colour(start(), 'body', 0, RED), 'clothes', 'robe', [RED]), 'feet', 'boots'), 'right', 'staff'), 'head', 'hat'), 'head', true);
+  const { body: own, worn } = F.dress(library, c, 'stand', of);
+  assert.deepEqual([own.sheet, own.colours], [drawn.null.stand.sheet, [RED]]);
+  assert.deepEqual(Object.keys(worn), ['clothes', 'right'], 'not the hidden hat, the boots that are not drawn for Stand, nor the eyes whose pictures are not here');
+  assert.deepEqual([worn.clothes.sheet, worn.clothes.colours, worn.clothes.materials], [drawn.robe.stand.sheet, [RED], [{ name: 'Cloth' }]]);
+  assert.deepEqual([...worn.right.sheet.data.slice((40 * CELL.size + 10) * 4, (40 * CELL.size + 10) * 4 + 4)], [1, 2, 3, 255], 'in the hand, by its grip');
+  assert.deepEqual(asked, [null, 'robe', 'staff', 'eyes'].sort((a, b) => asked.indexOf(a) - asked.indexOf(b)), 'nothing is read that does not show');
+  assert.equal(F.dress(library, c, 'stand', () => null), null, 'the body is not here yet');
+  assert.equal(F.dress(library, { ...c, body: 'ghost' }, 'stand', of), null);
+});
+
+test('still: standing, or the first animation a part is drawn for', () => {
+  assert.equal(F.still(body('human')), 'stand');
+  assert.equal(F.still(body('human'), library.parts.find((p) => p.id === 'boots')), 'walk');
+  assert.equal(F.still(body('human'), part('x', 'feet', { animations: ['jump'] })), null);
+});
+
+test('a hidden part is neither missed nor waited for', () => {
+  const c = F.hide(F.hide(F.wear(F.wear(start(), 'feet', 'boots'), 'head', 'crown'), 'feet', true), 'head', true);
+  assert.deepEqual([F.gone(library, c), F.lacking(library, c, 'stand')], [[], []]);
+});
+
+test('boxOf and reach: how large what is drawn is, in a part of a picture and in every cell', () => {
+  const sheet = K.emptySheet(2), dot = (x, y) => { sheet.data[(y * sheet.width + x) * 4 + 3] = 255; };
+  assert.equal(F.boxOf(sheet, 0, 0, 64, 64), null);
+  assert.equal(F.reach(sheet, 48), 48, 'at least what is asked for');
+  dot(30, 20); dot(33, 51); dot(64 + 5, 64 + 30);
+  assert.deepEqual(F.boxOf(sheet, 0, 0, 64, 64), { x: 30, y: 20, w: 4, h: 32 });
+  assert.deepEqual(F.boxOf(sheet, 64, 64, 64, 64), { x: 69, y: 94, w: 1, h: 1 });
+  assert.equal(F.reach(sheet, 10), 54, 'the dot 27 from the middle of its own cell');
+  dot(63, 0);
+  assert.equal(F.reach(sheet, 10), 64);
+});

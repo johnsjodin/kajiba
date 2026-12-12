@@ -364,7 +364,7 @@
     }
     settleCards();
     $('ch-colours').hidden = !part || !part.materials.length;
-    $('ch-colours-title').textContent = part ? part.name : '';
+    $('ch-colours-name').textContent = part ? part.name : '';
     refill($('ch-colour-rows'), part ? part.materials.map((m, i) => colourRow(id + i, m.name, m, Form.COLOURS, worn.colours[i], pickColour(id, i, part.name))) : []);
   }
   $('ch-find').addEventListener('input', () => { renderRight(); soon(); });
