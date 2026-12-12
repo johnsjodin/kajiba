@@ -43,9 +43,11 @@ test('part: refused with a reason', () => {
 
 test('character: the parts by slot with their colours, null for as it was drawn', () => {
   const given = { kajiba: 'character', version: 1, name: 'Mage', body: 'human', colours: [null, RED], wear: { head: { part: 'wizard-hat', colours: [RED] }, tail: { part: 'x' } } };
-  assert.deepEqual(L.character(given), { ...given, wear: { head: { part: 'wizard-hat', colours: [RED] } } });
+  assert.deepEqual(L.character(given), { ...given, wear: { head: { part: 'wizard-hat', colours: [RED] } }, times: {} });
   assert.deepEqual(L.character({ ...given, colours: undefined, wear: undefined }).wear, {});
-  for (const [more, why] of [[{ kajiba: 'body' }, /not a character/], [{ version: 9 }, /another version/], [{ body: '..' }, /which body/], [{ colours: ['red'] }, /four tones/], [{ wear: { head: { part: '../hat' } } }, /what it wears \(head\)/]]) assert.throws(() => L.character({ ...given, ...more }), why);
+  for (const [more, why] of [[{ kajiba: 'body' }, /not a character/], [{ version: 9 }, /another version/], [{ body: '..' }, /which body/], [{ colours: ['red'] }, /four tones/], [{ wear: { head: { part: '../hat' } } }, /what it wears \(head\)/], [{ times: { walk: [] } }, /times/], [{ times: { '../x': [100] } }, /times/], [{ times: { walk: [100, 1e9] } }, /times/]]) assert.throws(() => L.character({ ...given, ...more }), why);
+  const more = { ...given, wear: { head: { part: 'wizard-hat', colours: [], hidden: true }, back: { part: 'cape', colours: [], hidden: 'no' } }, times: { walk: [80, 120] } };
+  assert.deepEqual(L.character(more), { ...more, wear: { ...more.wear, back: { part: 'cape', colours: [] } } }, 'hidden, and times of its own');
 });
 
 test('files: the pictures of a body and of its parts, only for animations the body has', () => {

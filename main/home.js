@@ -1,13 +1,13 @@
 // Where Kajiba keeps what it makes when nothing else is chosen (docs/first-run.md; John, 2026-12-11: "Alla output-mappar som
 // används av Kajiba ska börja med default-mappar inuti installationsmappen"): its own folder, the one Kajiba.exe is in, with
-// projects\ and output\ in it. Run from the repo (npm start) that is the repo's folder; a test app gives its own (KAJIBA_HOME).
+// projects\, output\ and characters\ in it. Run from the repo (npm start) that is the repo's folder; a test app gives its own (KAJIBA_HOME).
 // When Kajiba's folder cannot be written in (installed under Program Files), Documents\Kajiba, and the Settings window says so.
 // Pure but for `writable`, which is given; tested in node.
 'use strict';
 const path = require('path');
 
 // The folders a setting of this name falls back on, in `home`.
-const PARTS = Object.freeze({ projectsRoot: 'projects', outputRoot: 'output' });
+const PARTS = Object.freeze({ projectsRoot: 'projects', outputRoot: 'output', charactersRoot: 'characters' });
 
 // { dir, moved }: Kajiba's home, and whether it is Documents\Kajiba because its own folder cannot be written in.
 // `writable(dir)` says whether a file can be made in `dir`.

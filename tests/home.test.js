@@ -39,8 +39,9 @@ test('npm run package leaves the projects and pictures in out\\Kajiba, and takes
   clear(path.join(out, 'not there')); // a first build
 });
 
-test('projects and output are folders in the home; nothing else has one', () => {
+test('projects, output and characters are folders in the home; nothing else has one', () => {
   assert.equal(Home.defaultFor('C:\\K', 'projectsRoot'), path.join('C:\\K', 'projects'));
   assert.equal(Home.defaultFor('C:\\K', 'outputRoot'), path.join('C:\\K', 'output'));
+  assert.equal(Home.defaultFor('C:\\K', 'charactersRoot'), path.join('C:\\K', 'characters'));
   assert.throws(() => Home.defaultFor('C:\\K', 'comfyRoot'), /no default folder/);
 });

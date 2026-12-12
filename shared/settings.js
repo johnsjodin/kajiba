@@ -1,5 +1,5 @@
 // The Settings window, the same in all three editors (docs/settings.md; John, 2026-12-11: "Det låter som en smart lösning"): a box
-// with a tab for what all of Kajiba shares (General: where the projects, Bloom's pictures, ComfyUI and Forge are) and a tab for the editor's own, the
+// with a tab for what all of Kajiba shares (General: where the projects, Bloom's pictures and characters, ComfyUI and Forge are) and a tab for the editor's own, the
 // choices made once that would otherwise take room in its panels. The editor's tab is its own markup, #settings-<editor> in its
 // index.html, moved into the box the first time it opens, so its controls keep their ids and their code. File > Settings opens it,
 // and Ctrl+, (Keys.COMMON settings) from anywhere in the editor.
@@ -29,8 +29,8 @@
     status.classList.toggle('error', !!error && !!text);
   }
 
-  // General: the projects folder, the folder for Bloom's pictures made without a project, and ComfyUI's and Forge's, each with
-  // Choose and Default, kept the moment they are chosen (docs/first-run.md). The projects and pictures count at once; ComfyUI and
+  // General: the projects folder, the folder for Bloom's pictures made without a project, its characters', and ComfyUI's and Forge's, each
+  // with Choose and Default, kept the moment they are chosen (docs/first-run.md). The projects, pictures and characters count at once; ComfyUI and
   // Forge are read when Kajiba starts, so a change of those counts from then. The projects folder is not changed under an open
   // project: its Save would write in the new folder (File > Close project first).
   async function showGeneral(said) {
@@ -132,7 +132,7 @@
       own.classList.add('kajiba-settings-panel');
       named.push([NAMES[editor], own, 'What only ' + NAMES[editor] + ' uses']);
     }
-    named.push(['General', general, 'What all of Kajiba uses: where the projects, Bloom\'s pictures, ComfyUI and Forge are']);
+    named.push(['General', general, 'What all of Kajiba uses: where the projects, Bloom\'s pictures and characters, ComfyUI and Forge are']);
     panels = named.map(([, panel]) => panel);
     tabs.hidden = panels.length < 2; // Cut and Wave have nothing of their own yet: General alone, without a tab row
     named.forEach(([name, panel, title], i) => {

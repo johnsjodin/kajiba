@@ -49,6 +49,24 @@ test('stack: each part in the colours chosen for it, and the sheets it got are n
   assert.deepEqual(clothes.sheet.data, before);
 });
 
+test('pieces: laid on each other in the order of each direction they are the figure', () => {
+  const pixels = ['5,5', '6,5', '7,5', '8,5'], body = part(1, pixels);
+  const worn = {
+    hair: part(2, ['5,5', '6,5']), clothes: part(3, ['6,5', '7,5'], { colours: [ramp(9)] }), right: part(4, ['7,5']), legs: { sheet: null },
+    back: part(5, ['7,5', '8,5'], { over: sheetOf({ '8,5': ramp(5)[1] }, 1, [0]) }), head: part(6, ['9,5'], { hides: sheetOf({ '5,5': 'ffffff' }) }),
+  };
+  const apart = K.pieces(body, worn), whole = K.stack(body, worn), laid = K.emptySheet(1);
+  assert.deepEqual(apart.map((p) => p.id), ['body', 'over', 'hair', 'head', 'clothes', 'back', 'right']);
+  K.DIRECTIONS.forEach((direction, r) => {
+    for (const id of K.ORDER[direction]) {
+      const piece = apart.find((p) => p.id === id);
+      for (let k = r * C * C; piece && k < (r + 1) * C * C; k++) if (piece.sheet.data[k * 4 + 3]) laid.data.set(piece.sheet.data.subarray(k * 4, k * 4 + 4), k * 4);
+    }
+  });
+  assert.deepEqual(laid.data, whole.data);
+  assert.equal(at(apart[0].sheet, 5, 5), '', 'what the hat hides is cut away');
+});
+
 test('stack: a part that is not drawn for the animation is left out, and one of another size is refused', () => {
   const body = part(1, ['5,5']);
   assert.deepEqual(seen(K.stack(body, { clothes: { sheet: null } })), ['1', '1', '1', '1']);

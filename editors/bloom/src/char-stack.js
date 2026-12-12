@@ -53,15 +53,7 @@
   // sheet whose solid pixels are hidden on COVERED, and colours a ramp or null for each material. Every sheet has the same size; a part that is
   // missing for the animation (sheet null) is left out.
   function stack(body, worn) {
-    const { width, height } = body.sheet, out = new Uint32Array(width * height), hidden = new Uint8Array(out.length), layers = { body: { data: recolour(body.sheet.data, body.materials, body.colours) } };
-    for (const slot of SLOTS) {
-      const part = worn[slot];
-      if (!part || !part.sheet) continue;
-      for (const sheet of [part.sheet, part.over, part.hides]) if (sheet && (sheet.width !== width || sheet.height !== height)) throw new Error(`The ${slot} has another size than the body.`);
-      layers[slot] = { data: recolour(part.sheet.data, part.materials, part.colours) };
-      if (part.hides) for (let k = 0; k < hidden.length; k++) if (part.hides.data[k * 4 + 3]) hidden[k] = 1;
-      if (slot === 'back' && part.over) layers.over = { data: recolour(part.over.data, part.materials, part.colours) };
-    }
+    const { width, height } = body.sheet, out = new Uint32Array(width * height), { layers, hidden } = layersOf(body, worn);
     DIRECTIONS.forEach((direction, r) => {
       for (const name of ORDER[direction]) {
         if (!layers[name]) continue;
@@ -71,8 +63,30 @@
     });
     return { data: new Uint8ClampedArray(out.buffer), width, height };
   }
+  // The same as a sheet for each piece, [{ id, sheet }], without what another piece hides: laid on each other in a direction's ORDER they are the figure.
+  function pieces(body, worn) {
+    const { width, height } = body.sheet, { layers, hidden } = layersOf(body, worn);
+    return ['body', 'over', ...SLOTS].filter((id) => layers[id]).map((id) => {
+      const { data } = layers[id];
+      if (COVERED.includes(id)) for (let k = 0; k < hidden.length; k++) if (hidden[k]) data.fill(0, k * 4, k * 4 + 4);
+      return { id, sheet: { data, width, height } };
+    });
+  }
+  // Each piece in its colours, and which pixels are hidden on COVERED.
+  function layersOf(body, worn) {
+    const { width, height } = body.sheet, hidden = new Uint8Array(width * height), layers = { body: { data: recolour(body.sheet.data, body.materials, body.colours) } };
+    for (const slot of SLOTS) {
+      const part = worn[slot];
+      if (!part || !part.sheet) continue;
+      for (const sheet of [part.sheet, part.over, part.hides]) if (sheet && (sheet.width !== width || sheet.height !== height)) throw new Error(`The ${slot} has another size than the body.`);
+      layers[slot] = { data: recolour(part.sheet.data, part.materials, part.colours) };
+      if (part.hides) for (let k = 0; k < hidden.length; k++) if (part.hides.data[k * 4 + 3]) hidden[k] = 1;
+      if (slot === 'back' && part.over) layers.over = { data: recolour(part.over.data, part.materials, part.colours) };
+    }
+    return { layers, hidden };
+  }
 
-  const api = { DIRECTIONS, SLOTS, ORDER, COVERED, HELD, sheetSize, emptySheet, layCells, holdSheet, stack };
+  const api = { DIRECTIONS, SLOTS, ORDER, COVERED, HELD, sheetSize, emptySheet, layCells, holdSheet, stack, pieces };
   root.CharStack = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

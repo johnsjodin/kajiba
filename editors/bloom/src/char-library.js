@@ -54,11 +54,12 @@
     out.animations = {};
     for (const [id, a] of Object.entries(json.animations)) {
       need(isId(id) && isObject(a), 'An animation has no name Kajiba can use.');
-      need(Array.isArray(a.ms) && a.ms.length && a.ms.length <= MOST.steps && a.ms.every((ms) => isWhole(ms, 1, MOST.ms)), `The times of ${id} are not right.`);
+      need(areTimes(a.ms), `The times of ${id} are not right.`);
       out.animations[id] = { name: nameOf(a.name), ms: a.ms.slice(), hands: handsOf(a.hands, a.ms.length, id) };
     }
     return out;
   }
+  const areTimes = (list) => Array.isArray(list) && list.length > 0 && list.length <= MOST.steps && list.every((ms) => isWhole(ms, 1, MOST.ms));
   function handsOf(hands, steps, id) {
     const point = (p) => Array.isArray(p) && p.length === 2 && p.every((v) => isWhole(v, 0, CELL.size - 1));
     const rows = (list) => Array.isArray(list) && list.length === DIRECTIONS.length && list.every((row) => Array.isArray(row) && row.length === steps && row.every(point));
@@ -84,19 +85,23 @@
     return Object.assign(out, { animations: json.animations.slice(), over: json.over === true && json.slot === 'back', hides: json.hides === true });
   }
 
-  // A saved character: { name, body, colours, wear: { <slot>: { part, colours } } }. colours: for each material a ramp, or null for as it was drawn.
+  // A saved character: { name, body, colours, wear: { <slot>: { part, colours, hidden } }, times }. colours: for each material a ramp, or null for as it was
+  // drawn. hidden: kept on, but not shown. times: the milliseconds of each step of an animation, where they are not the body's own.
   function character(json) {
     need(isObject(json) && json.kajiba === 'character', 'This is not a character file.');
     ours(json.version);
     need(isId(json.body), 'It does not say which body it has.');
     const colours = (list) => { need(list === undefined || (Array.isArray(list) && list.length <= MOST.materials && list.every((c) => c === null || isRamp(c))), 'A colour is not four tones.'); return (list || []).map((c) => c && c.slice()); };
-    const out = { kajiba: 'character', version: VERSION, name: nameOf(json.name), body: json.body, colours: colours(json.colours), wear: {} };
+    const out = { kajiba: 'character', version: VERSION, name: nameOf(json.name), body: json.body, colours: colours(json.colours), wear: {}, times: {} };
     for (const slot of SLOTS) {
       const worn = isObject(json.wear) ? json.wear[slot] : undefined;
       if (worn === undefined) continue;
       need(isObject(worn) && isId(worn.part), `It does not say what it wears (${slot}).`);
-      out.wear[slot] = { part: worn.part, colours: colours(worn.colours) };
+      out.wear[slot] = { part: worn.part, colours: colours(worn.colours), ...(worn.hidden === true ? { hidden: true } : {}) };
     }
+    const times = isObject(json.times) ? Object.entries(json.times) : [];
+    need(times.length <= MOST.animations && times.every(([id, ms]) => isId(id) && areTimes(ms)), 'The times of its steps are not right.');
+    for (const [id, ms] of times) out.times[id] = ms.slice();
     return out;
   }
 

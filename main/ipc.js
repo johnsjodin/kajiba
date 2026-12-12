@@ -34,6 +34,7 @@ const Guess = require('./guess.js');
 const Draft = require('./draft.js');
 const Saved = require('./saved-workflows.js');
 const Png = require('./png.js');
+const Characters = require('./characters.js');
 const { isAppAddress } = require('./paths.js');
 
 const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
@@ -322,7 +323,7 @@ function register() {
   // projects and pictures folders count at once, so theirs is the one in use).
   const FOLDER_DEFAULTS = {
     projectsRoot: Home.defaultFor(home.dir, 'projectsRoot'), outputRoot: Home.defaultFor(home.dir, 'outputRoot'),
-    comfyRoot: Comfy.DEFAULT_ROOT, forgeRoot: Library.DEFAULT_FORGE,
+    charactersRoot: Home.defaultFor(home.dir, 'charactersRoot'), comfyRoot: Comfy.DEFAULT_ROOT, forgeRoot: Library.DEFAULT_FORGE,
   };
   const folders = () => Object.fromEntries(Object.entries(Settings.FOLDERS).map(([key, f]) => [key, {
     ...f, chosen: settings[key], default: FOLDER_DEFAULTS[key], inUse: f.now ? folderOf(key) : startedWith[key],
@@ -370,7 +371,7 @@ function register() {
     waiting = null;
     const f = Settings.FOLDERS[key];
     const result = await dialog.showOpenDialog(win, {
-      title: f.made ? 'Where Kajiba keeps ' + (key === 'projectsRoot' ? 'its projects' : 'Bloom\'s pictures') : 'Where ' + f.name + ' is',
+      title: f.made ? 'Where Kajiba keeps ' + ({ projectsRoot: 'its projects', outputRoot: 'Bloom\'s pictures', charactersRoot: 'Bloom\'s characters and their parts' })[key] : 'Where ' + f.name + ' is',
       defaultPath: settings[key] || FOLDER_DEFAULTS[key],
       properties: f.made ? ['openDirectory', 'createDirectory'] : ['openDirectory'],
     });
@@ -428,6 +429,20 @@ function register() {
     if (!access.canRead(source)) throw new Error('Kajiba may not read ' + source);
     return Files.copyIn(Projects.editorDir(root(), name, editor), source, known);
   });
+
+  // ---- Bloom's characters (main/characters.js) ----
+
+  // The library as text (a large object through IPC holds up the page), and the pictures of one of its bodies, or of a part.
+  handle('characters:library', () => JSON.stringify({ folder: folderOf('charactersRoot'), ...Characters.list(folderOf('charactersRoot')) }));
+  handle('characters:pictures', (win, body, part) => Characters.pictures(folderOf('charactersRoot'), body, part));
+  // Where a page's characters are saved: its project's image\characters, or saved\ in the library's folder with no project open.
+  const charactersIn = (project) => {
+    if (project) there(project);
+    const base = project ? Projects.editorDir(root(), project, 'bloom') : folderOf('charactersRoot');
+    return [base, path.join(base, project ? Characters.FOLDER : Characters.SAVED)];
+  };
+  handle('characters:saved', (win, project) => JSON.stringify(Characters.saved(...charactersIn(project))));
+  handle('characters:save', (win, project, character, replace) => Characters.save(...charactersIn(project), character, replace));
 
   // ---- Wave's presets, in the settings folder ----
 
@@ -757,6 +772,9 @@ function register() {
     ready();
     return runner.run(request && typeof request === 'object' ? request : {}, win.webContents, () => picturesFor(win));
   });
+  function there(project) {
+    if (!fs.existsSync(Projects.projectDir(root(), project))) throw new Error('The project ' + project + ' is not in ' + root() + ' any more: open another, or close it (File > Close project)');
+  }
   // Where a page's pictures go (docs/first-run.md; John, 2026-12-11: "Per projekt när ett projekt är öppet"): the open project's
   // image\output, else the Pictures folder. The project is the page's own, read from its address, where KajibaProject keeps it
   // (shared/project-ui.js), so it is the one the page shows. A project that is gone is said, not made again.
@@ -768,7 +786,7 @@ function register() {
       project = null;
     }
     if (!project) return folderOf('outputRoot');
-    if (!fs.existsSync(Projects.projectDir(root(), project))) throw new Error('The project ' + project + ' is not in ' + root() + ' any more: open another, or close it (File > Close project)');
+    there(project);
     return path.join(Projects.editorDir(root(), project, 'bloom'), Output.FOLDER);
   }
   // A picture Create held for the Detailer, saved as the page made it (main/runner.js keep): only this page's, once.

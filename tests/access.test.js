@@ -86,11 +86,11 @@ test('the projects folder may be read and written in', () => {
 test('settings: defaults when there are none or they are broken, and kept as written', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-settings-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [], folders: {}, comfyRoot: null, forgeRoot: null, outputRoot: null });
+  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [], folders: {}, comfyRoot: null, forgeRoot: null, outputRoot: null, charactersRoot: null });
   fs.writeFileSync(path.join(dir, Settings.FILE), '{broken');
-  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [], folders: {}, comfyRoot: null, forgeRoot: null, outputRoot: null });
+  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [], folders: {}, comfyRoot: null, forgeRoot: null, outputRoot: null, charactersRoot: null });
   fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ projectsRoot: 'relative', recent: ['x', 7, P('a.png')], extra: 1, folders: { soundfonts: P('Music', 'SoundFonts'), odd: 'relative', 'a b': P('x'), ['__proto__']: P('y') } }));
-  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [P('a.png')], folders: { soundfonts: P('Music', 'SoundFonts') }, comfyRoot: null, forgeRoot: null, outputRoot: null }, 'only plain kinds and whole paths');
+  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [P('a.png')], folders: { soundfonts: P('Music', 'SoundFonts') }, comfyRoot: null, forgeRoot: null, outputRoot: null, charactersRoot: null }, 'only plain kinds and whole paths');
   fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ comfyRoot: P('AI', 'ComfyUI'), forgeRoot: 'relative', outputRoot: 'relative' }));
   assert.deepEqual([Settings.load(dir).comfyRoot, Settings.load(dir).forgeRoot, Settings.load(dir).outputRoot], [P('AI', 'ComfyUI'), null, null], 'Forge\'s and the pictures\' folders only as a whole path');
   fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ outputRoot: P('Pictures', 'AI') }));
@@ -100,7 +100,7 @@ test('settings: defaults when there are none or they are broken, and kept as wri
   fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ civitaiKey: 42 }));
   assert.equal('civitaiKey' in Settings.load(dir), false);
   Settings.save(dir, { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')], folders: {} });
-  assert.deepEqual(Settings.load(dir), { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')], folders: {}, comfyRoot: null, forgeRoot: null, outputRoot: null });
+  assert.deepEqual(Settings.load(dir), { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')], folders: {}, comfyRoot: null, forgeRoot: null, outputRoot: null, charactersRoot: null });
 });
 
 test('a dialog opens where a file of its kind was last opened, or else in the first folder for it, when they are there', async () => {
@@ -137,16 +137,17 @@ test('the Settings window\'s folders: ComfyUI must be a ComfyUI install and Forg
     assert.equal(Settings.isFolderKey(key), false, key);
     assert.match(Settings.check(key, P('x'), ways), /no folder setting/);
   }
-  assert.deepEqual(Object.keys(Settings.FOLDERS), ['projectsRoot', 'outputRoot', 'comfyRoot', 'forgeRoot']);
+  assert.deepEqual(Object.keys(Settings.FOLDERS), ['projectsRoot', 'outputRoot', 'charactersRoot', 'comfyRoot', 'forgeRoot']);
   // The projects and the pictures may be any folder; they count at once (docs/first-run.md), ComfyUI and Forge from the next start.
-  for (const key of ['projectsRoot', 'outputRoot']) {
+  for (const key of ['projectsRoot', 'outputRoot', 'charactersRoot']) {
     assert.equal(Settings.check(key, P('Anywhere'), ways), null, key);
     assert.match(Settings.check(key, 'relative', ways), /whole path/, key);
     assert.deepEqual([Settings.FOLDERS[key].now, Settings.FOLDERS[key].made], [true, true], key);
   }
   // Code review 2026-12-11 (first-run, 4): a folder Kajiba cannot write in was kept, and only a later Save said so; the pictures in
   // the projects' own folder made the day folders look like projects.
-  const made = { writable: (dir) => !dir.includes('Locked'), folderOf: (key) => P('Home', key === 'projectsRoot' ? 'projects' : 'output') };
+  const made = { writable: (dir) => !dir.includes('Locked'), folderOf: (key) => P('Home', { projectsRoot: 'projects', outputRoot: 'output', charactersRoot: 'characters' }[key]) };
+  assert.match(Settings.check('charactersRoot', P('Home', 'projects'), { ...ways, ...made }), /is the Projects folder/);
   assert.match(Settings.check('outputRoot', P('Locked'), { ...ways, ...made }), /^Kajiba cannot write in .*Locked/);
   assert.match(Settings.check('outputRoot', P('HOME', 'Projects'), { ...ways, ...made }), /is the Projects folder/);
   assert.match(Settings.check('projectsRoot', P('Home', 'output'), { ...ways, ...made }), /is the Pictures folder/);

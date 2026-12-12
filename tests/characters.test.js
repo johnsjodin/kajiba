@@ -1,0 +1,102 @@
+// The library of characters and the saved ones, on the disk (main/characters.js), in temp folders.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const C = require('../main/characters.js');
+const { png, writeLibrary } = require('./helpers/characters.js');
+
+function library(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-library-')), root = path.join(dir, 'characters');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  writeLibrary(root);
+  return { dir, root, part: (id) => path.join(root, 'parts', 'doll', id) };
+}
+const mage = (more = {}) => ({ kajiba: 'character', version: 1, name: 'Mage', body: 'doll', colours: [], wear: { head: { part: 'hat', colours: [] } }, times: {}, ...more });
+
+test('the library: its bodies and parts, and none of it broken', (t) => {
+  const { root } = library(t), got = C.list(root);
+  assert.deepEqual(got.bodies.map((b) => b.id), ['doll']);
+  assert.deepEqual(got.parts.map((p) => p.id), ['beard', 'cape', 'eyes', 'hat', 'helmet', 'robe', 'staff', 'trousers']);
+  assert.deepEqual(got.broken, []);
+});
+
+test('no library is an empty one', (t) => {
+  const { dir } = library(t);
+  assert.deepEqual(C.list(path.join(dir, 'nothing')), { bodies: [], parts: [], broken: [] });
+});
+
+test('a broken one is named with what is wrong, and the others are there; what is no folder of a part is passed by', (t) => {
+  const { root, part } = library(t);
+  fs.writeFileSync(path.join(part('hat'), 'part.json'), '{ "kajiba": "part"');
+  fs.rmSync(path.join(part('robe'), 'part.json'));
+  fs.writeFileSync(path.join(part('cape'), 'part.json'), ' '.repeat(C.MOST.json + 1));
+  fs.renameSync(part('beard'), part('moustache'));
+  fs.mkdirSync(part('Not an id'));
+  fs.writeFileSync(path.join(root, 'parts', 'doll', 'notes'), 'mine');
+  const got = C.list(root);
+  assert.deepEqual(got.parts.map((p) => p.id), ['eyes', 'helmet', 'staff', 'trousers']);
+  assert.deepEqual(got.broken, ['cape: part.json is too large', 'hat: part.json is not a file Kajiba can read', 'moustache: It lies in a folder with another name than its own.', 'robe: part.json is not there']);
+});
+
+test('a link to somewhere else is not followed', (t) => {
+  const { dir, root, part } = library(t), away = path.join(dir, 'away');
+  fs.renameSync(part('hat'), away);
+  fs.symlinkSync(away, part('hat'), 'junction');
+  assert.ok(!C.list(root).parts.some((p) => p.id === 'hat'));
+  assert.throws(() => C.pictures(root, 'doll', 'hat'), /link to somewhere else/);
+  assert.throws(() => C.save(part('hat'), path.join(part('hat'), 'saved'), mage()) && C.save(root, part('hat'), mage()), /link to somewhere else/);
+  assert.deepEqual(C.saved(root, part('hat')), { characters: [], broken: [] });
+});
+
+test('pictures: those of a body and of a part, as they are on the disk', (t) => {
+  const { root, part } = library(t);
+  assert.deepEqual(C.pictures(root, 'doll').map((p) => [p.file, p.animation, p.kind]), [['stand.png', 'stand', 'sheet'], ['walk.png', 'walk', 'sheet']]);
+  const hat = C.pictures(root, 'doll', 'hat');
+  assert.deepEqual(hat.map((p) => [p.file, p.animation, p.kind]), [['stand.png', 'stand', 'sheet'], ['stand.hides.png', 'stand', 'hides'], ['walk.png', 'walk', 'sheet'], ['walk.hides.png', 'walk', 'hides']]);
+  assert.deepEqual(Buffer.from(hat[0].bytes), fs.readFileSync(path.join(part('hat'), 'stand.png')));
+  assert.deepEqual(C.pictures(root, 'doll', 'staff').map((p) => [p.file, p.animation, p.kind]), [['held.png', null, 'held']]);
+});
+
+test('pictures: refused for another size, another kind of file, one that is not there, and a name that is no id', (t) => {
+  const { root, part } = library(t), file = path.join(part('hat'), 'walk.png'), picture = (width, height) => png({ data: new Uint8Array(width * height * 4), width, height });
+  for (const [bytes, why] of [[picture(64, 64), /Hat: walk\.png is 64 × 64 pixels/], [Buffer.from('RIFF a picture of another kind'), /not a PNG/], [picture(128, 256).subarray(0, 20), /not a PNG/], [Buffer.alloc(C.MOST.picture + 1), /too large/]]) {
+    fs.writeFileSync(file, bytes);
+    assert.throws(() => C.pictures(root, 'doll', 'hat'), why);
+  }
+  fs.rmSync(file);
+  assert.throws(() => C.pictures(root, 'doll', 'hat'), /walk\.png is not there/);
+  for (const [body, one] of [['..', undefined], ['doll', '../doll/hat'], ['doll', ''], [null, 'hat'], ['doll', {}]]) assert.throws(() => C.pictures(root, body, one), /no such part/);
+});
+
+test('a character is saved, read again, and replaced only when that is said', (t) => {
+  const { root } = library(t), dir = path.join(root, C.SAVED), file = path.join(dir, 'Mage.json');
+  assert.deepEqual(C.saved(root, dir), { characters: [], broken: [] });
+  assert.deepEqual(C.save(root, dir, mage()), { name: 'Mage', file });
+  assert.deepEqual(C.saved(root, dir).characters, [mage()]);
+  assert.deepEqual(C.save(root, dir, mage({ wear: {} }), 'yes'), { taken: true }, 'only true replaces');
+  assert.deepEqual(C.saved(root, dir).characters, [mage()]);
+  C.save(root, dir, mage({ wear: {} }), true);
+  assert.deepEqual(C.saved(root, dir).characters, [mage({ wear: {} })]);
+});
+
+test('saved: the newest first, each called what its file is called, and a broken one named', (t) => {
+  const { root } = library(t), dir = path.join(root, C.SAVED);
+  C.save(root, dir, mage());
+  C.save(root, dir, mage({ name: 'Knight' }));
+  fs.utimesSync(path.join(dir, 'Mage.json'), new Date(), new Date(Date.now() - 60000));
+  fs.renameSync(path.join(dir, 'Knight.json'), path.join(dir, 'Sir Rowan.json'));
+  fs.writeFileSync(path.join(dir, 'bad.json'), '[]');
+  const got = C.saved(root, dir);
+  assert.deepEqual(got.characters.map((c) => c.name), ['Sir Rowan', 'Mage']);
+  assert.deepEqual(got.broken, ['bad.json: This is not a character file.']);
+});
+
+test('save: a name no file can have, and what is no character, are refused', (t) => {
+  const { root } = library(t), dir = path.join(root, C.SAVED);
+  for (const name of ['../Mage', 'a:b', 'CON', 'Mage.', '']) assert.throws(() => C.save(root, dir, mage({ name })), /name/, name);
+  assert.throws(() => C.save(root, dir, { name: 'Mage' }), /not a character/);
+  assert.ok(!fs.existsSync(dir), 'nothing is made for it');
+});
