@@ -133,6 +133,15 @@ test('each run\'s prompt is made before it is sent: styles, a tag into the chain
   assert.match(saved.parameters, /^a \w+ fox, sharp focus, detailtrig <lora:Detailer-KREA2:0\.6> <lora:WarmLightSlider-KREA2_v1:0\.4>\nNegative prompt: blurry, embedding:lazyneg\n/);
   assert.match(saved.parameters, /Template: "a __colour__ fox <lora:WarmLightSlider-KREA2_v1:0\.4>"/);
   assert.deepEqual(JSON.parse(saved.kajiba).template.styles, ['Sharp']);
+  // From pictures without Use the same LoRAs: none from the row, the prompt or a style, and no trigger words.
+  fs.writeFileSync(path.join(bloom, 'styles.csv'), 'name,prompt,negative_prompt\r\nSharp,"{prompt}, sharp focus <lora:Detailer-KREA2:0.3>",lazyneg\r\n');
+  runner.run({
+    workflow: KREA.name, styles: ['Sharp'], noLoras: true, loras: [{ name: 'Detailer-KREA2.safetensors', weight: 0.6 }],
+    values: { prompt: 'a fox <lora:WarmLightSlider-KREA2_v1:0.4>', seed: 10 },
+  });
+  await until(() => events.filter((e) => e.type === 'done' || e.type === 'error').length === 2);
+  const bare = Object.values(JSON.parse(asked().split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]));
+  assert.deepEqual([bare.filter((n) => /^Lora/.test(n.class_type)), bare.find((n) => n.class_type === 'CLIPTextEncode').inputs.text], [[], 'a fox, sharp focus']);
   // A wildcard that is not there is refused before anything is sent.
   const before = asked().split('\n').filter((l) => l.startsWith('GRAPH ')).length;
   runner.run({ workflow: KREA.name, values: { prompt: '__nope__' } });

@@ -10,6 +10,7 @@
   const ed = window.ImageEditor, Gen = window.BloomGenerate, R = window.BloomRefineForm, Form = window.BloomGenForm;
   if (!$('grp-refine') || !comfy || !ed || !ed.refine || !Gen || !R || !Form) return;
   const Ed = ed.refine;
+  const PICTURES = $('ref-pictures').title;
   const SUMMARY = $('grp-refine').querySelector('summary').title;
 
   const STORE = 'bloom-refine';
@@ -164,6 +165,10 @@
       : w ? 'Model, LoRAs, negative and sampling as in Create: ' + w.name : 'No workflow is chosen in Create')
       + (refs ? '; with the References of From pictures, image 1' + (refs > 1 ? ' to image ' + refs : '') + ', which the prompt and the spots\' lines can name' : '');
     $('grp-refine').querySelector('summary').title = SUMMARY + '. ' + uses;
+    const there = window.BloomPictures ? window.BloomPictures.count('references') : 0;
+    $('ref-pictures').dataset.count = refs || '';
+    $('ref-pictures').title = PICTURES + (refs ? '. Now ' + (refs > 1 ? 'image 1 to image ' + refs + ' go' : 'image 1 goes') + ' with Refine and Inpaint'
+      : there && w ? '. ' + (there > 1 ? 'Those there now do' : 'The one there now does') + ' not go: ' + w.name + ' takes none' : '');
     if (!job && at && !why) run.title += '. ' + uses;
     renderResults();
   }

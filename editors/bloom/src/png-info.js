@@ -216,8 +216,9 @@
         if (!has(key)) notHere(part, v);
         else if (file) row(part, v, part + ' ' + stem(file) + (key === 'model' && why ? ', in ' + target + ' (' + why + ')' : ''), { [key]: file });
         else row(part, v, list(key) ? 'Not on this computer' : 'Not known until ComfyUI is ready');
-      } else if (part === 'Workflow') row(part, v, why === 'the workflow it was made with' ? 'Workflow ' + target : 'Bloom has no workflow called ' + v);
+      } else if (part === 'Workflow') row(part, v, why === 'the workflow it was made with' ? 'Workflow ' + target : (ctx.elsewhere || []).includes(v) ? 'Made in From pictures, where this workflow is' : 'Bloom has no workflow called ' + v);
       else if (part === 'Template' || part === 'Negative Template') row(part, v, 'The ' + (part === 'Template' ? 'prompt' : 'negative') + ' above');
+      else if (/^ControlNet \d+$/.test(part)) row(part, v, 'Set in From pictures, under ControlNet');
       else row(part, v, 'Not in Bloom');
     }
   }

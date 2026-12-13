@@ -50,7 +50,13 @@
     return models.find((m) => /union/i.test(m)) || models[0] || '';
   }
 
-  const api = { DEFAULTS, MODULES, BOXES, number, request, model };
+  // What was kept, read from the page's storage: a box that is no text is the default's.
+  function clean(raw) {
+    const from = raw && typeof raw === 'object' ? raw : {};
+    return Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, typeof from[key] === 'string' ? from[key] : value]));
+  }
+
+  const api = { DEFAULTS, MODULES, BOXES, clean, number, request, model };
   root.BloomControlForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

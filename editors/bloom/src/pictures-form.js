@@ -85,6 +85,8 @@
     });
     return out;
   }
+  // The choice once picture `i` is taken out: a later one moves up with its picture, and the one taken out leaves Create's.
+  const sizeWithout = (value, i) => (value === 'create' || Number(value) < i ? value : Number(value) === i ? 'create' : String(Number(value) - 1));
   const sizeChosen = (list, value) => list.find((s) => s.value === value) || list[0];
 
   // --- The run ---
@@ -106,18 +108,25 @@
     return { ...kept, values, loras: t.loras ? kept.loras : [], styles: mine ? [] : create.styles.slice(), count: create.count };
   }
 
-  // Which LoRAs go along, beside the tick: Create's rows for the workflow, so a model of another family has others, and those named
-  // in the prompt that goes (the box's own, else Create's); a row wins over a tag, as in the run.
-  function along(t, d, loras, prompt) {
-    if (!d.loras) return 'This workflow takes none';
-    if (!t.loras) return 'None is loaded';
-    const rows = (loras || []).filter((r) => r.on && r.name).map((r) => ({ stem: Form.stem(r.name), weight: r.weight }));
-    const tags = Prompt.loraTags(t.prompt.trim() ? t.prompt : prompt || '').tags.filter((tag) => !rows.some((r) => Prompt.fileFor(tag.stem, [r.stem + '.safetensors'])));
-    const on = rows.concat(tags).filter((r) => Number(r.weight) !== 0).map((r) => r.stem + ' ' + r.weight);
-    return on.length ? on.join(', ') : 'Create has none for ' + d.name;
+  // How many pictures a run makes, when it is more than one: Create's Count and Batch, which the box has no boxes for.
+  function howMany({ count, batch }) {
+    const runs = Number(count) || 0, each = Number(batch) || 1;
+    if (runs * each <= 1 || runs < 1) return '';
+    return runs * each + ' pictures: Create\'s ' + [runs > 1 && 'Count ' + runs, each > 1 && 'Batch ' + each].filter(Boolean).join(', ');
   }
 
-  const api = { TABS, NAMES, SAMPLING, pictureName, clean, blankTab, takers, inCreate, groups, choice, sizeOf, sizes, sizeChosen, formOf, along };
+  // Which LoRAs go along, beside the tick: Create's rows for the workflow, so a model of another family has others, and those named
+  // in the prompt that goes (the box's own, else Create's); a row wins over a tag, as in the run.
+  function along(t, d, kept, prompt) {
+    if (!d.loras) return 'This workflow takes none';
+    if (!t.loras) return 'None is loaded';
+    const rows = (kept.loras || []).filter((r) => r.on && r.name).map((r) => ({ stem: Form.stem(r.name), weight: r.weight }));
+    const tags = Prompt.loraTags(t.prompt.trim() ? t.prompt : prompt || '').tags.filter((tag) => !rows.some((r) => Prompt.fileFor(tag.stem, [r.stem + '.safetensors'])));
+    const on = rows.concat(tags).filter((r) => Number(r.weight) !== 0).map((r) => r.stem + ' ' + r.weight);
+    return on.length ? on.join(', ') : 'Create has none for ' + (kept.lorasOf || d.name);
+  }
+
+  const api = { TABS, NAMES, SAMPLING, pictureName, clean, blankTab, takers, inCreate, groups, choice, sizeOf, sizes, sizeWithout, sizeChosen, formOf, along, howMany };
   root.BloomPicturesForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

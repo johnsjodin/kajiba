@@ -52,6 +52,16 @@ test('Size says what each choice makes; a choice of a picture that is gone is Cr
   assert.equal(P.sizeChosen(list, '3').width, 1344);
 });
 
+test('the size chosen goes with its picture when another is taken out, and is Create\'s when its own is', () => {
+  assert.deepEqual(['create', '0', '1', '2'].map((v) => P.sizeWithout(v, 1)), ['create', '0', 'create', '1']);
+});
+
+test('how many pictures Create\'s Count and Batch make is said when it is more than one', () => {
+  const said = (count, batch) => P.howMany({ count, batch });
+  assert.deepEqual([said('1', '1'), said('1', ''), said('x', '1'), said('0', '3')], ['', '', '', '']);
+  assert.deepEqual([said('2', '3'), said('4', '1'), said('1', '2')], ['6 pictures: Create\'s Count 2, Batch 3', '4 pictures: Create\'s Count 4', '2 pictures: Create\'s Batch 2']);
+});
+
 const KEPT = { values: { prompt: 'old', negative: 'kept bad', model: 'm', steps: '24', cfg: '4.5', seed: '77', batch: '1', hr_on: true }, loras: [{ name: 'a.safetensors', weight: '0.8', on: true }], styles: ['Kept'], own: {}, count: '1' };
 const CREATE = { prompt: 'a fox <lora:fur:0.5>', negative: null, styles: ['Anime'], count: '3', batch: '2' };
 const tab = (more) => ({ ...P.blankTab(), ...more });
@@ -78,12 +88,13 @@ test('Use the same LoRAs: ticked, Create\'s rows go; not ticked, none, also none
   const none = P.formOf(tab({ loras: false }), ILL, KEPT, CREATE, SIZE, 'm');
   assert.deepEqual([none.loras, none.values.prompt], [[], 'a fox']);
   assert.equal(P.formOf(tab({ loras: false, prompt: 'x, <lora:b:1>' }), ILL, KEPT, CREATE, SIZE, 'm').values.prompt, 'x');
-  assert.equal(P.along(tab(), ILL, [...KEPT.loras, { name: 'off.safetensors', weight: '1', on: false }, { name: 'zero.safetensors', weight: '0', on: true }]), 'a 0.8');
-  assert.equal(P.along(tab(), ILL, []), 'Create has none for Illustrious');
-  assert.equal(P.along(tab(), ILL, KEPT.loras, 'a fox <lora:fur:0.5> <lora:a:1>'), 'a 0.8, fur 0.5', 'a tag too, and a row wins over one');
-  assert.equal(P.along(tab({ prompt: 'x <lora:own:1>' }), ILL, [], 'a fox <lora:fur:0.5>'), 'own 1', 'the prompt that goes');
-  assert.equal(P.along(tab({ loras: false }), ILL, KEPT.loras), 'None is loaded');
-  assert.equal(P.along(tab(), { ...ILL, loras: false }, KEPT.loras), 'This workflow takes none');
+  assert.equal(P.along(tab(), ILL, { loras: [...KEPT.loras, { name: 'off.safetensors', weight: '1', on: false }, { name: 'zero.safetensors', weight: '0', on: true }] }), 'a 0.8');
+  assert.equal(P.along(tab(), ILL, { loras: [] }), 'Create has none for Illustrious');
+  assert.equal(P.along(tab(), ILL, { loras: [], lorasOf: 'MOSS Image: text to image' }), 'Create has none for MOSS Image: text to image', 'whose rows it takes');
+  assert.equal(P.along(tab(), ILL, KEPT, 'a fox <lora:fur:0.5> <lora:a:1>'), 'a 0.8, fur 0.5', 'a tag too, and a row wins over one');
+  assert.equal(P.along(tab({ prompt: 'x <lora:own:1>' }), ILL, { loras: [] }, 'a fox <lora:fur:0.5>'), 'own 1', 'the prompt that goes');
+  assert.equal(P.along(tab({ loras: false }), ILL, KEPT), 'None is loaded');
+  assert.equal(P.along(tab(), { ...ILL, loras: false }, KEPT), 'This workflow takes none');
 });
 
 test('what is kept is read back, and anything else becomes the blank box', () => {

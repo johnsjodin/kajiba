@@ -89,6 +89,9 @@ test('the job is Generate\'s with Refine\'s prompt, Strength, size, kind and pic
   assert.deepEqual(withRefs.references, refs);
   assert.notEqual(withRefs.references, refs);
   assert.equal('references' in R.request({ ...generate, references: [] }, { kind: 'refine', prompt: 'x', strength: '0.5', count: '1', image: 'i' }).request, false);
+  // From pictures without Use the same LoRAs: the Detailer's parts are made from such a request, and go without too.
+  const part = (more) => R.request({ ...generate, ...more }, { kind: 'detailer', prompt: 'x <lora:a:1>', strength: '0.5', count: '1', image: 'i' }).request;
+  assert.deepEqual([part({ noLoras: true }).noLoras, 'noLoras' in part({})], [true, false]);
   assert.deepEqual(R.request(generate, { kind: 'refine', strength: '2', count: '1' }), { error: 'Strength must be from 0 to 1', field: 'strength' });
   assert.deepEqual(R.request(generate, { kind: 'inpaint', strength: '1', count: '1', softOn: true, soft: '' }), { error: 'Soft strength must be a number', field: 'soft' });
 });

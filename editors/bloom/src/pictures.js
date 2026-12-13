@@ -18,7 +18,7 @@
 
   const readStore = (name) => { try { return JSON.parse(localStorage.getItem(name)); } catch { return null; } };
   const state = P.clean(readStore(STORE));
-  const control = { ...C.DEFAULTS, ...(readStore(CONTROL_STORE) || {}) };
+  const control = C.clean(readStore(CONTROL_STORE));
   function keep() {
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
@@ -91,27 +91,42 @@
     return { url: c.toDataURL('image/png'), width: size.width, height: size.height };
   }
 
+  // What a picture is called in the box's own line.
+  const calledIn = (tab, i) => (MOST[tab] > 1 ? P.pictureName(tab, i) : 'The picture');
+
   // Pictures from these sources ({ source, name }) into the tab, in order, while there is room; `at` replaces that one. ControlNet
   // has one, so a new one takes its place.
   async function add(sources, at = -1) {
-    const tab = state.tab, most = MOST[tab];
-    if (most === 1 && pictures[tab].length) at = 0;
+    const tab = state.tab, most = MOST[tab], old = at >= 0 ? pictures[tab][at] : null;
+    const full = () => {
+      if (most === 1 || pictures[tab].length < most) return false;
+      refuse(P.NAMES[tab] + ' takes ' + most + ' pictures: take one out first');
+      return true;
+    };
+    const some = [];
+    let wrong = false;
+    const refuse = (text) => { wrong = true; say(text, true); };
     say('');
     for (const { source, name } of sources) {
-      if (at < 0 && pictures[tab].length >= most) {
-        say(P.NAMES[tab] + ' takes ' + most + ' pictures: take one out first', true);
-        break;
-      }
+      if (!old && full()) break;
       const png = await toPng(source);
       if (!png) {
-        say(F.shortName(name) + ' is not a picture Bloom can read', true);
+        refuse(F.shortName(name) + ' is not a picture Bloom can read');
         continue;
       }
-      const picture = { ...png, name: F.shortName(name), full: String(name) };
-      pictures[tab] = at >= 0 && at < pictures[tab].length ? pictures[tab].map((p, i) => (i === at ? picture : p)) : pictures[tab].concat(picture);
-      if (at >= 0) break;
+      // Others can have been added or taken out while this one was read.
+      const picture = { ...png, name: F.shortName(name), full: String(name) }, i = most === 1 ? 0 : pictures[tab].indexOf(old);
+      if (pictures[tab][i]) pictures[tab] = pictures[tab].map((p, k) => (k === i ? picture : p));
+      else if (full()) break;
+      else pictures[tab] = pictures[tab].concat(picture);
+      some.push(picture);
+      if (old || most === 1) break;
     }
     changed();
+    if (wrong || !some.length) return;
+    const names = some.map((p) => pictures[tab].indexOf(p)).filter((i) => i >= 0).map((i) => calledIn(tab, i));
+    if (most === 1 && sources.length > 1) say('ControlNet takes one picture: ' + some[0].name + ' is used');
+    else say(names.join(', ') + (names.length > 1 ? ' are in' : ' is in'));
   }
   function changed() {
     render();
@@ -149,9 +164,10 @@
       const out = el('button', 'ic-only ic-x from-out', 'Take out', MOST[tab] > 1 ? 'Take ' + name + ' out; the ones after it move up' : 'Take the picture out');
       out.addEventListener('click', () => {
         pictures[tab] = pictures[tab].filter((x) => x !== p);
-        say('');
+        if (tab === 'references') state[tab].size = P.sizeWithout(state[tab].size, i);
+        keep();
         changed();
-        focusCard(i);
+        say(calledIn(tab, i) + ' is taken out');
       });
       top.append(out);
       const pick = el('button', 'from-pic', '', name + ': ' + p.full + ', ' + p.width + ' × ' + p.height + '. Click to pick another file');
@@ -165,16 +181,15 @@
     const edit = el('button', 'ic-text ic-image', 'From Edit', editHasPicture() ? 'Take the picture in Edit, as it shows there (its visible layers)' : 'There is no picture open in Edit');
     pick.disabled = !next;
     edit.disabled = !next || !editHasPicture();
-    pick.addEventListener('click', async () => { await fromFile(); focusCard(i); });
-    edit.addEventListener('click', async () => { await fromEdit(); focusCard(i); });
-    empty.append(pick, edit, el('span', '', 'or drop or paste one'));
+    pick.addEventListener('click', () => fromFile());
+    edit.addEventListener('click', fromEdit);
+    empty.append(pick, edit, el('span', '', next ? 'or drop or paste one' : ''));
     c.append(empty, el('p', 'from-name'));
     return c;
   }
-  // The focus stays by the picture that was added or taken out: the buttons pressed are gone.
-  function focusCard(i) {
-    const at = cardsOf(state.tab).children[i], button = at && at.querySelector('button.from-pic, .empty button:not(:disabled)');
-    if (button && box.open) button.focus();
+  // The cards are made anew, so the one that had the focus gets it again: on its picture, or the button that gives it one.
+  function focusCard(tab, i) {
+    (cardsOf(tab).children[i].querySelector('button.from-pic, .empty button:not(:disabled)') || box).focus();
   }
   const cardsOf = (tab) => $(tab === 'references' ? 'gen-from-references' : 'gen-from-control-picture');
 
@@ -185,7 +200,9 @@
       const key = drawn[tab], edit = editHasPicture();
       if (key && key.list === pictures[tab] && key.edit === edit) continue;
       drawn[tab] = { list: pictures[tab], edit };
+      const had = [...cardsOf(tab).children].findIndex((x) => x.contains(document.activeElement));
       cardsOf(tab).replaceChildren(...Array.from({ length: MOST[tab] }, (_, i) => card(tab, i)));
+      if (had >= 0) focusCard(tab, had);
     }
   }
 
@@ -227,6 +244,7 @@
       return group;
     }));
     model.value = c ? R.choiceValue(c.workflow, c.model) : '';
+    $('gen-from-workflow').textContent = c ? c.workflow : '';
     model.title = 'The model the picture is made with, under its workflow: those that can work from pictures of this kind. Create\'s own model is not changed' + (c ? '. ' + Form.stem(c.model) + ', ' + c.workflow : '');
 
     const sizes = sizesNow(c);
@@ -247,7 +265,9 @@
 
     put($('gen-from-prompt'), t.prompt);
     put($('gen-from-negative'), t.negative);
-    $('gen-from-prompt').placeholder = tab === 'references' ? 'Say what to make of the pictures, as image 1, image 2 and on. Empty: Create\'s prompt' : 'Empty: Create\'s prompt';
+    const said = create().prompt.trim().replace(/\s+/g, ' ');
+    $('gen-from-prompt').placeholder = (tab === 'references' ? 'Say what to make of the pictures, as image 1, image 2 and on. ' : '')
+      + 'Empty: Create\'s prompt' + (said ? ', "' + (said.length > 90 ? said.slice(0, 90).trim() + '...' : said) + '"' : '');
     $('gen-from-negative').disabled = !c || !('negative' in c.d.values);
     $('gen-from-negative').placeholder = $('gen-from-negative').disabled ? 'Not used by this model' : 'Empty: Create\'s negative';
     $('gen-from-loras').checked = t.loras;
@@ -268,7 +288,7 @@
 
   function renderAlong(c = chosen()) {
     const line = $('gen-from-along');
-    line.textContent = line.title = c ? P.along(shown(), c.d, Gen.keptOf(c.workflow).loras, create().prompt) : '';
+    line.textContent = line.title = c ? P.along(shown(), c.d, Gen.keptOf(c.workflow), create().prompt) : '';
   }
 
   // Why nothing can be made now, or ''.
@@ -276,12 +296,13 @@
     if (!c) return 'No workflow in Bloom works from pictures of this kind';
     if (!pictures[state.tab].length) return 'Add a picture first';
     if (Gen.busy()) return 'Create is making a picture: wait for it, or cancel it there';
-    return Gen.blockedWith(c.workflow) || (Gen.ready() ? '' : 'ComfyUI is not ready: see the header');
+    return Gen.blockedWith(c.workflow) || (Gen.ready() ? '' : $('gen-engine').textContent || 'ComfyUI is not ready');
   }
   function renderRun(c = chosen()) {
     const not = why(c);
     $('gen-from-run').disabled = !!not;
     $('gen-from-run').title = not || 'Make it with the model and settings here (Ctrl+Enter). The box closes, and the picture comes in Create';
+    $('gen-from-count').textContent = P.howMany(create());
   }
 
   // --- Generate ----------------------------------------------------------------------------------------------------------------
@@ -293,7 +314,8 @@
     const made = Form.request(form, c.d);
     if (made.error) {
       const here = { width: 'gen-from-size', height: 'gen-from-size' }[made.field] || 'gen-from-' + made.field;
-      return $(here) ? { error: made.error, box: $(here) } : { error: made.error + ', in Create\'s settings for ' + c.workflow };
+      if ($(here)) return { error: made.error, box: $(here) };
+      return { error: made.error + (made.field === 'count' || made.field === 'batch' ? ', beside Create\'s Generate' : ', in Create\'s settings for ' + c.workflow) };
     }
     const out = made.request;
     if (!t.loras) out.noLoras = true;
@@ -305,12 +327,18 @@
     }
     // The Detailer's parts are made as in Create: without the pictures and without a second pass.
     const detail = t.detail && window.BloomDetailer ? window.BloomDetailer.prepare(true) : null;
-    if (detail && detail.error) return { error: detail.error };
-    return { request: out, detail, base: detail && Form.request(form, c.d, { hires: false }).request };
+    if (detail && detail.error) return { error: detail.error + ' (in Create, under Hires fix, Detailer)' };
+    const base = detail && Form.request(form, c.d, { hires: false }).request;
+    if (base && !t.loras) base.noLoras = true;
+    return { request: out, detail, base };
   }
 
   function generate() {
-    if (why(chosen())) return renderRun();
+    const not = why(chosen());
+    if (not) {
+      renderRun();
+      return say(not);
+    }
     unmark();
     const made = request();
     if (made.error) {
@@ -318,8 +346,10 @@
       return say(made.error, true);
     }
     say('');
+    const inEdit = document.body.dataset.mode !== 'generate';
     box.close();
     Gen.run(made.request, made.detail, made.base);
+    if (inEdit) $('gen-from-open').focus(); // Create shows now: the button in Edit the box was opened from is gone
   }
 
   // --- The box ------------------------------------------------------------------------------------------------------------------
@@ -329,11 +359,11 @@
     lists = await Gen.allLists(true).catch(() => lists);
     render();
   }
-  function open(tab) {
+  function open(tab, fromEdit) {
     if (tab) state.tab = tab;
     if (box.open) return render();
     unmark();
-    say('');
+    say(fromEdit ? 'In Edit, Refine and Inpaint take these pictures when the box is closed, with a model that takes references. Generate makes a new one in Create' : '');
     box.showModal();
     render();
     readLists();
@@ -366,12 +396,13 @@
   $('gen-from-run').addEventListener('click', generate);
   $('gen-from-close').addEventListener('click', () => box.close());
   $('gen-from-open').addEventListener('click', () => open());
-  $('ref-pictures').addEventListener('click', () => open('references'));
+  $('ref-pictures').addEventListener('click', () => open('references', true));
 
   // Open over Edit or Create: their keys stay out of it (as PNG Info's), and Ctrl+Enter is the box's Generate.
   box.addEventListener('keydown', (ev) => {
-    ev.stopPropagation();
-    if (window.Keys.action(window.BLOOM_KEYS, ev) !== 'generate') return;
+    const act = window.Keys.action(window.BLOOM_KEYS, ev);
+    if (act !== 'help') ev.stopPropagation();
+    if (act !== 'generate') return;
     ev.preventDefault();
     if (!ev.repeat) generate();
   });
@@ -389,9 +420,12 @@
       target.classList.remove('dragover');
       const dt = ev.dataTransfer, result = dt && dt.getData('application/x-bloom-result');
       const sources = result ? [{ source: result, name: dt.getData('text/plain') || 'A result' }] : filesOf(dt).map((f) => ({ source: f, name: f.name }));
-      if (!sources.length) return;
+      if (!sources.length && !(dt && dt.files.length)) return; // a text, say
       open();
-      add(sources);
+      if (!sources.length) return say('That is not a picture: drop a png, jpg, webp, bmp or gif', true);
+      // One dropped on a picture takes its place, as one picked by a click on it does.
+      const c = ev.target.closest('.from-card'), i = c ? [...c.parentElement.children].indexOf(c) : -1;
+      add(sources, sources.length === 1 && i < pictures[state.tab].length ? i : -1);
     });
   }
   takesDrops(box);

@@ -931,7 +931,7 @@
   </div>
   <div id="gen-from-panel" role="tabpanel" aria-labelledby="gen-from-tab-references">
     <div class="from-set">
-      <label class="from-wide" title="The model the picture is made with">Model <select id="gen-from-model" title="The model the picture is made with"></select></label>
+      <label class="from-wide" title="The model the picture is made with">Model <select id="gen-from-model" title="The model the picture is made with"></select><b id="gen-from-workflow"></b></label>
       <div id="gen-from-basic" class="from-view">
         <label class="from-size" title="The size of the picture made: Create's, or a picture's own">Size <select id="gen-from-size" title="The size of the picture made: Create's, or a picture's own (a much larger or smaller one in its shape, at the model's size)"></select></label>
       </div>
@@ -973,6 +973,7 @@
   </div>
   <p id="gen-from-status" class="kajiba-dialog-status" role="status"></p>
   <div class="kajiba-dialog-buttons">
+    <span id="gen-from-count"></span>
     <button id="gen-from-close" title="Close the box: the pictures and the settings stay for the next time (Escape)">Close</button>
     <button id="gen-from-run" class="primary ic-text ic-sparkle" title="Make it with the model and settings here (Ctrl+Enter)">Generate</button>
   </div>

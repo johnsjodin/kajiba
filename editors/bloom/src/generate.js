@@ -196,7 +196,7 @@
     if (!near) return form;
     const from = keptOf(near.name);
     for (const key of ['vae', 'text_encoders']) if (key in d.values && key in near.values) form.values[key] = from.values[key];
-    return { ...form, loras: from.loras };
+    return { ...form, loras: from.loras, lorasOf: near.name };
   }
 
   // `carry` is the prompt, the negative and the styles of the workflow left, which go with you (John, 2026-12-09: "ofta vill man
@@ -538,7 +538,7 @@
       // ComfyUI is asked once: the first workflow's lists are fresh, the others read the same answer (optimize 1).
       if (ready()) for (const [i, w] of workflows.entries()) lists[w.name] = await comfy.lists(w.name, i === 0).catch(() => null);
       remember();
-      const plan = Info.plan(texts, { current: current ? current.name : '', workflows: createWorkflows(), lists, hiresFits: Form.hiresFits });
+      const plan = Info.plan(texts, { current: current ? current.name : '', workflows: createWorkflows(), elsewhere: workflows.filter((w) => w.needsPicture).map((w) => w.name), lists, hiresFits: Form.hiresFits });
       if (png) URL.revokeObjectURL(png.picture);
       png = { path, name, picture, plan, lists };
       $('gen-png-name').textContent = name + (plan.error ? '' : '. Workflow: ' + plan.target);

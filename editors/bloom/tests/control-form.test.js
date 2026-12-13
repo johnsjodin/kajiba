@@ -27,6 +27,12 @@ test('what is wrong is said, with the box to mark', () => {
   assert.deepEqual(C.request({ ...FORM, low: '0.8' }, 'p'), { error: 'Canny\'s Low must be under its High', field: 'low' });
 });
 
+test('what is kept is read back; anything else is the default, also what the version before kept', () => {
+  assert.deepEqual(C.clean(null), C.DEFAULTS);
+  assert.deepEqual(C.clean({ ...FORM, on: true }), FORM);
+  assert.deepEqual(C.clean({ weight: 2, module: 'depth', end: null }), { ...C.DEFAULTS, module: 'depth' });
+});
+
 test('the model kept while ComfyUI has it, else the first Union model, else the first', () => {
   const models = ['canny-sdxl.safetensors', 'xinsir-controlnet-union-sdxl-1.0-promax.safetensors'];
   assert.equal(C.model(models, 'canny-sdxl.safetensors'), 'canny-sdxl.safetensors');

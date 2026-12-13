@@ -95,6 +95,14 @@ test('an embedding\'s name as a word becomes embedding:name, and nothing else do
   assert.equal(P.embeddings('lazyposing, embedding:lazypos', names), 'lazyposing, embedding:lazypos');
 });
 
+test('a prompt with a very long run of line breaks or commas is read at once, as a short one is', () => {
+  const began = Date.now();
+  for (const run of ['\n', ' \n', ',', '\n,']) assert.equal(P.loraTags('a' + run.repeat(40000) + 'b').tags.length, 0);
+  assert.equal(P.loraTags('a fox' + '\n'.repeat(80000) + '<lora:x:1>').text, 'a fox');
+  assert.equal(P.loraTags('\n , a  fox <lora:x:1> , red ,, hat ,\n').text, 'a fox, red, hat');
+  assert.ok(Date.now() - began < 500, (Date.now() - began) + ' ms');
+});
+
 test('all of it: styles, tags into the chain (a row wins), trigger words once, wildcards by the run\'s seed, embeddings', () => {
   const ctx = {
     styles: P.readStyles(STYLES_CSV),

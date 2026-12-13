@@ -141,6 +141,11 @@ test('References: pasted, dropped and From Edit are image 1 and on, made with a 
   await page.click('#ref-pictures');
   assert.equal(await page.evaluate(() => window.BloomPictures.isOpen()), true);
 
+  // A picture dropped beside the open box is not put in Edit behind it.
+  await give(page, 'body', 30, 30, 'beside.png');
+  await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.layers.length, window.BloomPictures.count('references')]), [1, 3]);
+
   // Take out image 2: the one after it moves up, and the focus goes to it.
   await page.click('#gen-from-references .from-card:nth-child(2) .from-out');
   assert.deepEqual((await cards(page)).map((c) => c.split(',')[0]), ['image 1: red.png', 'image 2: portrait']);
@@ -162,6 +167,21 @@ test('References: pasted, dropped and From Edit are image 1 and on, made with a 
   await count(page, 'references', 4);
   await give(page, '#gen-from', 20, 20, 'five.png');
   await page.waitForFunction(() => document.getElementById('gen-from-status').textContent === 'References takes 4 pictures: take one out first');
+  // Two at once when there is room for one: the one read last is refused, as a fifth is.
+  await page.click('#gen-from-references .from-card:nth-child(4) .from-out');
+  await count(page, 'references', 3);
+  await page.evaluate(async () => {
+    const c = Object.assign(document.createElement('canvas'), { width: 900, height: 900 });
+    c.getContext('2d').fillRect(0, 0, 900, 900);
+    const png = await new Promise((r) => c.toBlob(r));
+    for (const name of ['a.png', 'b.png']) {
+      const dt = new DataTransfer();
+      dt.items.add(new File([png], name, { type: 'image/png' }));
+      document.getElementById('gen-from').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }
+  });
+  await page.waitForFunction(() => document.getElementById('gen-from-status').textContent === 'References takes 4 pictures: take one out first');
+  assert.equal(await page.evaluate(() => window.BloomPictures.count('references')), 4);
   await page.click('#gen-from-close');
   await page.fill('#gen-prompt', 'a fox');
   await page.click('#gen-run');
@@ -175,6 +195,81 @@ test('References: pasted, dropped and From Edit are image 1 and on, made with a 
   await page.waitForFunction((w) => document.getElementById('gen-from-model').value.includes(w), KLEIN);
   assert.equal(await page.inputValue('#gen-from-prompt'), 'image 1 on image 2');
   assert.equal(await page.evaluate(() => window.BloomPictures.count('references')), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('over Edit the box keeps the keys and the focus, says what comes and goes, and why nothing can be made', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  await inEdit(page, 60, 40, 'behind');
+  await page.click('#mode-edit');
+  await page.evaluate(() => { document.getElementById('grp-refine').open = true; });
+  const alpha = () => page.evaluate(() => { const s = window.ImageEditor.state; return s.pix.get(s.doc.active).getContext('2d').getImageData(30, 20, 1, 1).data[3]; });
+  await page.click('#ref-pictures');
+  assert.match(await status(page), /^In Edit, Refine and Inpaint take these pictures/);
+  // Ctrl+Enter with nothing to make it from says so.
+  await page.keyboard.press('Control+Enter');
+  assert.equal(await status(page), 'Add a picture first');
+  await page.click('#gen-from-references .ic-image');
+  await count(page, 'references', 1);
+  await page.waitForFunction(() => document.getElementById('gen-from-status').textContent === 'image 1 is in');
+  const focused = () => page.evaluate(() => { const e = document.activeElement; return e.title || e.id || e.tagName; });
+  assert.match(await focused(), /^image 1: behind, /);
+  await give(page, 'paste', 300, 900, 'two.png');
+  await page.waitForFunction(() => document.getElementById('gen-from-status').textContent === 'image 2 is in');
+  assert.match(await focused(), /^image 1: behind, /, 'the focus stays on its card');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  assert.equal(await alpha(), 255, 'the layer behind is not cleared');
+  // A file dropped on a picture takes its place; what is no picture is refused.
+  await give(page, '#gen-from-references .from-card:nth-child(1) .from-pic', 400, 400, 'one.png');
+  await page.waitForFunction(() => /one\.png/.test(document.querySelector('#gen-from-references .from-name').textContent));
+  assert.equal(await page.evaluate(() => window.BloomPictures.count('references')), 2);
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['x'], 'notes.txt', { type: 'text/plain' }));
+    document.getElementById('gen-from').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  assert.equal(await status(page), 'That is not a picture: drop a png, jpg, webp, bmp or gif');
+  // The size chosen goes with its picture.
+  await page.selectOption('#gen-from-size', '1');
+  const size = () => page.evaluate(() => document.getElementById('gen-from-size').selectedOptions[0].text);
+  const tall = (await size()).split(': ')[1];
+  await page.click('#gen-from-references .from-card:nth-child(1) .from-out');
+  assert.equal(await status(page), 'image 1 is taken out');
+  assert.equal(await size(), 'As image 1: ' + tall);
+  await page.click('#gen-from-references .from-card:nth-child(1) .from-out');
+  assert.match(await size(), /^As Create: /);
+  await give(page, 'paste', 300, 900, 'three.png');
+  await count(page, 'references', 1);
+  assert.match(await size(), /^As Create: /, 'and does not come back with the next');
+  // The button in Edit says how many go with Refine: none with Krea, which takes none.
+  await page.click('#gen-from-close');
+  assert.equal(await page.getAttribute('#ref-pictures', 'data-count'), '');
+  assert.match(await page.getAttribute('#ref-pictures', 'title'), /The one there now does not go: Krea 2 Turbo: text to image takes none$/);
+  await page.waitForFunction((w) => [...document.querySelectorAll('#ref-model optgroup')].some((g) => g.label === w), KLEIN);
+  await page.selectOption('#ref-model', await page.evaluate((w) => [...document.querySelectorAll('#ref-model optgroup')].find((g) => g.label === w).children[0].value, KLEIN));
+  assert.equal(await page.getAttribute('#ref-pictures', 'data-count'), '1');
+  // Create's Count and Batch are said where Generate is, and an empty prompt shows the one that goes.
+  await page.click('#mode-gen');
+  await page.fill('#gen-count', '2');
+  await page.fill('#gen-prompt', 'a red fox');
+  await page.click('#gen-from-open');
+  assert.match(await page.textContent('#gen-from-count'), /^2 pictures: Create's Count 2/);
+  assert.match(await page.getAttribute('#gen-from-prompt', 'placeholder'), /Empty: Create's prompt, "a red fox"$/);
+  assert.ok((await page.textContent('#gen-from-workflow')).length > 0);
+  // Two pictures for ControlNet: the first is used, and that is said.
+  await page.click('#gen-from-tab-control');
+  await page.evaluate(async () => {
+    const dt = new DataTransfer(), c = Object.assign(document.createElement('canvas'), { width: 20, height: 20 });
+    c.getContext('2d').fillRect(0, 0, 20, 20);
+    const png = await new Promise((r) => c.toBlob(r));
+    for (const n of ['first.png', 'second.png']) dt.items.add(new File([png], n, { type: 'image/png' }));
+    document.getElementById('gen-from').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await page.waitForFunction(() => document.getElementById('gen-from-status').textContent === 'ControlNet takes one picture: first.png is used');
   assert.deepEqual(errors, []);
 });
 

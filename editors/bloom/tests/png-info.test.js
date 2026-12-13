@@ -50,6 +50,8 @@ test('each part says what it becomes; what Bloom has no box for says so, and the
   assert.equal(becomes.Model, 'Model JANK2_v1.0_INT8_CONVROT');
   assert.match(becomes.Seed, /will not be the same/);
   assert.deepEqual([becomes.Spectrum, becomes['Model hash'], becomes.Version], ['Not in Bloom', 'Not in Bloom', 'Not in Bloom']);
+  const made = Info.plan({ parameters: 'a coat\nSteps: 8, ControlNet 0: "Module: canny", Workflow: MOSS Image: edit' }, { current: '', workflows: [], elsewhere: ['MOSS Image: edit'] });
+  assert.deepEqual(made.rows.filter((r) => /^(ControlNet|Workflow)/.test(r.part)).map((r) => r.becomes), ['Set in From pictures, under ControlNet', 'Made in From pictures, where this workflow is']);
   const { values } = Info.picked(got.rows);
   assert.deepEqual(values, { prompt: 'a fox <lora:Detailer-KREA2:0.7>\nin the grass', steps: 8, sampler: 'euler_ancestral', scheduler: 'karras', cfg: 1, seed: 42, width: 832, height: 1216, model: 'JANK2_v1.0_INT8_CONVROT.safetensors' });
   assert.deepEqual(Info.picked(got.rows, true).values, { prompt: 'a fox <lora:Detailer-KREA2:0.7>\nin the grass' }, 'Prompt only');

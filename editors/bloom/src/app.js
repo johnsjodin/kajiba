@@ -3487,7 +3487,7 @@
   window.addEventListener('drop', async (ev) => {
     ev.preventDefault();
     wrap.classList.remove('dragover');
-    if (generating()) return;
+    if (generating() || behindBox()) return;
     const files = Array.from(ev.dataTransfer.files);
     const sources = new Map();
     for (const file of files) sources.set(file, await droppedPath(file));
@@ -3495,7 +3495,7 @@
   });
 
   window.addEventListener('paste', (ev) => {
-    if (generating()) return;
+    if (generating() || behindBox()) return;
     const files = Array.from((ev.clipboardData && ev.clipboardData.files) || []);
     if (!files.some((file) => Values.looksLikeImage(file.name, file.type))) return; // text goes where it was headed
     ev.preventDefault();
@@ -3638,7 +3638,7 @@
       $('btn-help').click();
       return;
     }
-    if (state.busy || generating()) return;
+    if (state.busy || generating() || behindBox()) return;
     // Escape in an open tool drop-down closes it, and nothing else: the
     // selection and what is shown stay (UX review, M1).
     const dropped = TOOL_MORE.map($).find((d) => d.open);
@@ -3843,6 +3843,10 @@
   function generating() {
     return !!(document.body && document.body.dataset && document.body.dataset.mode === 'generate');
   }
+
+  // Whether a box (Settings, From pictures) lies over the page: what is pressed, dropped or pasted then is not for the picture behind
+  // it (UX review 2026-12-13-3, H1: Delete cleared the layer there).
+  const behindBox = () => !!document.querySelector('dialog[open]');
 
   // ----- what Refine and inpaint (src/refine.js) asks of Edit -----
 

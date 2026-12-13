@@ -14,15 +14,22 @@ const FAMILIES = {
   qwen21: ['qwen 2.1'],
   klein: ['flux.2 klein 4b', 'flux.2 klein 4b-base', 'flux.2 klein 9b', 'flux.2 klein 9b-base'],
   anima: ['anima'],
+  // Video models: Bloom has no workflow for them, so they stand in no Model list of another family (John, 2026-12-13).
+  wan: ['wan video', 'wan video 1.3b t2v', 'wan video 14b t2v', 'wan video 14b i2v 480p', 'wan video 14b i2v 720p', 'wan video 2.2 ti2v-5b', 'wan video 2.2 i2v-a14b',
+    'wan video 2.2 t2v-a14b', 'wan video 2.5 t2v', 'wan video 2.5 i2v', 'wan video 2.7', 'wan video 3.0'],
 };
 const LABELS = {
   krea2: 'Krea 2', illustrious: 'Illustrious and NoobAI', pony: 'Pony', sdxl: 'SDXL', sd1: 'SD 1.5', moss: 'MOSS Image',
-  qwen21: 'Qwen 2.1', klein: 'Flux.2 Klein', anima: 'Anima',
+  qwen21: 'Qwen 2.1', klein: 'Flux.2 Klein', anima: 'Anima', wan: 'Wan (video)',
 };
 const PARENTS = { illustrious: 'sdxl', pony: 'sdxl' };
 // Forge's "sd version" of a LoRA, when Civitai's base model is not known. Forge's xl holds SDXL, Illustrious and Pony alike, so it
 // says no family.
 const SD_VERSIONS = { krea: 'krea2', moss: 'moss', qwen21: 'qwen21', klein: 'klein' };
+
+// The architecture a GGUF file's header says (general.architecture), where it means one family: "flux" is Flux.1 and Flux.2 alike.
+const ARCHITECTURES = { wan: 'wan', krea2: 'krea2' };
+const ofArchitecture = (name) => (Object.prototype.hasOwnProperty.call(ARCHITECTURES, name) ? ARCHITECTURES[name] : null);
 
 const BY_BASE = Object.fromEntries(Object.entries(FAMILIES).flatMap(([family, bases]) => bases.map((b) => [b, family])));
 
@@ -50,4 +57,4 @@ const fitting = (family) => (family ? Object.keys(FAMILIES).filter((w) => matche
 const PRESETS = { sd: 'sd1', xl: 'sdxl', krea: 'krea2', moss: 'moss', anima: 'anima', klein: 'klein', qwen21: 'qwen21' };
 const ofPreset = (preset) => (typeof preset === 'string' && Object.prototype.hasOwnProperty.call(PRESETS, preset) ? PRESETS[preset] : null);
 
-module.exports = { FAMILIES, LABELS, PARENTS, ofBase, ofLora, matches, label, fitting, ofPreset };
+module.exports = { FAMILIES, LABELS, PARENTS, ofBase, ofArchitecture, ofLora, matches, label, fitting, ofPreset };

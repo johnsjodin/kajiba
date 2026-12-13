@@ -146,3 +146,23 @@ test('each model file ComfyUI lists has the family its info file says, or null',
   assert.deepEqual(Library.modelFamilies([a], ['Krea2_Turbo.safetensors', 'noob.safetensors', 'klein-9b.gguf', '..\\x.safetensors']),
     { 'Krea2_Turbo.safetensors': 'krea2', 'noob.safetensors': 'illustrious', 'klein-9b.gguf': null, '..\\x.safetensors': null });
 });
+
+// John 2026-12-13: the two Wan 2.2 models, which Civitai does not know, stood under Flux.2 Klein.
+test('a GGUF file says its family itself when its info file does not; "flux" is more than one, and a broken header says none', (t) => {
+  const a = tmp(t);
+  const text = (s) => { const n = Buffer.alloc(8); n.writeBigUInt64LE(BigInt(s.length)); return Buffer.concat([n, Buffer.from(s)]); };
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+  const gguf = (...keys) => Buffer.concat([Buffer.from('GGUF'), u32(3), Buffer.alloc(16), ...keys]);
+  const arch = (name) => Buffer.concat([text('general.architecture'), u32(8), text(name)]);
+  const files = {
+    'Wan.gguf': gguf(arch('wan')), 'later.gguf': gguf(text('general.file_type'), u32(4), u32(17), arch('krea2')), 'klein.gguf': gguf(arch('flux')),
+    'long.gguf': gguf(Buffer.alloc(8, 255)), 'short.gguf': Buffer.from('GG'), 'array.gguf': gguf(text('tokens'), u32(9)), 'proto.gguf': gguf(arch('constructor')), 'named.gguf': gguf(arch('wan')),
+  };
+  for (const [name, bytes] of Object.entries(files)) put(path.join(a, name), bytes);
+  put(path.join(a, 'Wan.json'), JSON.stringify({ civitai_lookup: { status: 'not_found' } }));
+  put(path.join(a, 'named.json'), JSON.stringify({ civitai_lookup: { base_model: 'Anima' } }));
+  assert.deepEqual(Library.modelFamilies([a], Object.keys(files)),
+    { 'Wan.gguf': 'wan', 'later.gguf': 'krea2', 'klein.gguf': null, 'long.gguf': null, 'short.gguf': null, 'array.gguf': null, 'proto.gguf': null, 'named.gguf': 'anima' });
+  const [entry] = Library.modelList([a], ['Wan.gguf']);
+  assert.deepEqual([entry.family, entry.label, entry.families], ['wan', 'Wan (video)', ['wan']], 'in the gallery too');
+});

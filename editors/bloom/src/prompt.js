@@ -65,7 +65,8 @@
       tags.push({ stem: m[1].trim(), weight: Number(m[2]) });
       return '';
     });
-    text = text.replace(/[ \t]{2,}/g, ' ').replace(/\s+,/g, ',').replace(/,\s*,/g, ',').replace(/^[\s,]+|[\s,]+$/g, '');
+    // Each run is tried from its start only (the lookbehinds): from each of its characters, 80 000 line breaks took 11 s.
+    text = text.replace(/[ \t]{2,}/g, ' ').replace(/(?<!\s)\s+,/g, ',').replace(/,\s*,/g, ',').replace(/^[\s,]+|(?<![\s,])[\s,]+$/g, '');
     return { text, tags, odd };
   }
 
