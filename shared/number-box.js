@@ -110,7 +110,7 @@
   function check(el) {
     // Not while it is typed in: when it is left, and nor when only the window is (the box keeps the focus then).
     if (!is(el) || !el.closest('[data-bounds]') || el.ownerDocument.activeElement === el) return false;
-    if (!wrong(el.value, boundsOf(el))) {
+    if (el.disabled || !wrong(el.value, boundsOf(el))) { // one that cannot be written in is nothing to mend
       clear(el);
       return false;
     }

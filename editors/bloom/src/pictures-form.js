@@ -44,10 +44,23 @@
       }
       out[tab] = {
         choice: isObject(c) && typeof c.workflow === 'string' && typeof c.model === 'string' ? { workflow: c.workflow, model: c.model } : null,
-        prompt: textOf(t.prompt), negative: textOf(t.negative), size: /^[0-3]$/.test(t.size) ? t.size : 'create',
+        prompt: textOf(t.prompt), negative: textOf(t.negative), size: 'create', // the pictures are not kept, so neither is a size of one
         loras: t.loras !== false, hires: t.hires === true, detail: t.detail === true, own,
       };
     }
+    return out;
+  }
+
+  // The tab's settings `t` once PNG Info has put a picture's in Create (Info.picked's `got`, for `workflow` with `model`), so that its
+  // Generate makes the same: the prompts are emptied, as Create has the picture's now, with its styles, and so are the size and the LoRAs.
+  function fromInfo(t, workflow, model, got) {
+    const v = got.values || {}, out = { ...t, choice: { workflow, model } };
+    const own = Object.fromEntries(SAMPLING.filter((k) => v[k] !== undefined).map((k) => [k, String(v[k])]));
+    out.own = { ...t.own, [workflow]: { ...t.own[workflow], ...own } };
+    if ('prompt' in v) Object.assign(out, { prompt: '', negative: '', loras: true });
+    if ('width' in v) out.size = 'create';
+    if ('hr_on' in v) out.hires = v.hr_on === true;
+    if (got.detailer) out.detail = got.detailer.on === true;
     return out;
   }
 
@@ -138,7 +151,7 @@
     return on.length ? on.join(', ') : 'Create has none for ' + (kept.lorasOf || d.name);
   }
 
-  const api = { TABS, NAMES, MOST, SAMPLING, pictureName, placeFor, without, clean, blankTab, takers, groups, choice, sizeOf, sizes, sizeWithout, sizeChosen, formOf, along, howMany };
+  const api = { TABS, NAMES, MOST, SAMPLING, pictureName, placeFor, without, clean, blankTab, fromInfo, takers, groups, choice, sizeOf, sizes, sizeWithout, sizeChosen, formOf, along, howMany };
   root.BloomPicturesForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

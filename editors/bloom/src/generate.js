@@ -631,8 +631,8 @@
     if (got.detailer && window.BloomDetailer) window.BloomDetailer.take(got.detailer);
     // ControlNet's units are From pictures', with the model they were made with where it takes them.
     if (got.control) {
-      window.BloomPictures.takeControl(got.control, d.control && values.model ? { workflow: target, model: String(values.model) } : null);
-      note += ' ControlNet\'s are in From pictures, where its pictures are to be added.';
+      window.BloomPictures.takeControl(got, target, d.control ? String(values.model || '') : '');
+      note += ' ControlNet\'s are in From pictures: its pictures are not in the file.';
     }
     pngBox.close();
     choose(target);

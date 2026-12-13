@@ -1,8 +1,8 @@
 // From pictures (Kajiba's docs/bloom-pictures.md; John, 2026-12-13: "en enda modal, och Controlnet och Edit-modellerna delar på den",
 // "alltid kunna öppna modalen och välja modellen inuti den"): the box #gen-from, opened from Create's button of that name and from
 // Edit's Refine, for pictures made from pictures. A tab for References (an edit model's image 1 and on) and one for ControlNet (up to
-// three pictures that steer the shape, Forge's ControlNet units, each with settings of its own), each with a model, a prompt and settings of its own; Create's own Generate
-// uses no pictures. The rules are src/pictures-form.js, src/ref-form.js and src/control-form.js; the run is Create's (src/generate.js
+// three pictures that steer the shape, Forge's ControlNet units, each with settings of its own), each with a model, a prompt and
+// settings of its own; Create's own Generate uses no pictures. The rules are src/pictures-form.js, src/ref-form.js and src/control-form.js; the run is Create's (src/generate.js
 // `run`), so the results come in its row. Edit's Refine, Inpaint and Spots take the References tab's pictures (`sentWith`).
 // A picture is kept as a PNG in the page, at most two megapixels, until it is taken out or the page closes; the settings are kept in
 // localStorage.
@@ -28,6 +28,7 @@
   // { url (a PNG data URL), name, full, width, height }: image 1 first; ControlNet's each in its place, null where there is none.
   const pictures = { references: [], control: Array(C.UNITS).fill(null) };
   let lists = {}; // what ComfyUI offers for each workflow (Gen.allLists), read as the box opens
+  let wanted = []; // the places PNG Info gave settings, whose pictures are to be added
   const listeners = []; // Edit's Refine (src/refine.js), whose hover text says what goes with it
 
   const shown = () => state[state.tab];
@@ -51,21 +52,32 @@
   window.NumberBox.hear(box, say, () => $('gen-from-status').textContent);
   box.addEventListener('numberrefused', (ev) => ev.stopPropagation());
 
+  // The box an error is about, marked until it is changed, or another of the same card (Start is right again once End is larger).
   let invalid = null;
   function unmark() {
-    if (invalid) invalid.removeAttribute('aria-invalid');
+    const was = invalid;
     invalid = null;
+    if (!was) return;
+    was.removeAttribute('aria-invalid');
+    window.NumberBox.check(was); // its own mark, for a number out of bounds, stays
   }
   function mark(el) {
     unmark();
     if (!el) return;
     showMore($('gen-from-extra').contains(el));
+    el.focus(); // first: the box left can give its change now
+    if (el.select) el.select();
     invalid = el;
     el.setAttribute('aria-invalid', 'true');
-    el.addEventListener('input', () => { if (invalid === el) { unmark(); say(''); } }, { once: true });
-    el.focus();
-    if (el.select) el.select();
   }
+  const mended = (ev) => {
+    const card = invalid && invalid.closest('.from-card');
+    if (!invalid || (ev.target !== invalid && !(card && card.contains(ev.target)))) return;
+    unmark();
+    say('');
+  };
+  box.addEventListener('input', mended);
+  box.addEventListener('change', mended);
 
   // --- The pictures -----------------------------------------------------------------------------------------------------------
 
@@ -100,10 +112,15 @@
     const some = [];
     let wrong = false;
     const refuse = (text) => { wrong = true; say(text, true); };
+    const areIn = () => {
+      const names = some.map((p) => pictures[tab].indexOf(p)).filter((i) => i >= 0).map((i) => P.pictureName(tab, i));
+      return names.join(', ') + (names.length > 1 ? ' are in' : ' is in');
+    };
     const place = () => {
       const given = some.length ? -1 : tab === 'control' ? at : old ? pictures[tab].indexOf(old) : -1;
       const i = given >= 0 ? given : P.placeFor(tab, pictures[tab]);
-      if (i < 0) refuse(P.NAMES[tab] + ' takes ' + MOST[tab] + ' pictures: take one out first');
+      const full = P.NAMES[tab] + ' takes ' + MOST[tab] + ' pictures: ';
+      if (i < 0) refuse(some.length ? areIn() + '. ' + full + 'the rest were left out' : full + 'take one out first');
       return i;
     };
     say('');
@@ -123,9 +140,7 @@
     }
     keep();
     changed();
-    if (wrong || !some.length) return;
-    const names = some.map((p) => pictures[tab].indexOf(p)).filter((i) => i >= 0).map((i) => P.pictureName(tab, i));
-    say(names.join(', ') + (names.length > 1 ? ' are in' : ' is in'));
+    if (!wrong && some.length) say(areIn());
   }
   function takeOut(tab, i) {
     pictures[tab] = P.without(tab, pictures[tab], i);
@@ -183,7 +198,7 @@
     edit.disabled = !free || !editHasPicture();
     pick.addEventListener('click', () => fromFile(i));
     edit.addEventListener('click', () => fromEdit(i));
-    empty.append(pick, edit, el('span', '', next ? 'or drop or paste one' : ''));
+    empty.append(pick, edit, el('span', '', next ? 'or drop or paste one' : free ? 'or drop one here' : ''));
     return empty;
   }
   // A reference's card: its name in the prompt and Take out over the picture, the file under it. Only the next one can be filled.
@@ -192,7 +207,7 @@
     c.setAttribute('role', 'listitem');
     top.append(el('b', '', P.pictureName('references', i)));
     if (p) top.append(outButton('references', i));
-    c.append(top, pictureOf('references', i), el('p', 'from-name', p ? p.name + ', ' + sizeSaid(p) : '', p ? p.full : ''));
+    c.append(top, pictureOf('references', i), el('p', 'from-name', p ? p.name + ', ' + sizeSaid(p) : '', p ? p.full + ', ' + sizeSaid(p) : ''));
     return c;
   }
 
@@ -204,13 +219,17 @@
     for (const e of node.querySelectorAll('[id]')) e.id += '-' + (i + 1);
     node.setAttribute('aria-label', name);
     node.querySelector('label').lastChild.textContent = ' ' + name;
+    for (const key of NUMBERS) {
+      const input = node.querySelector('#gen-cn-' + key + '-' + (i + 1));
+      input.setAttribute('aria-label', name + '\'s ' + input.closest('label').firstChild.textContent.trim());
+    }
     $('gen-from-control').append(node);
     window.NumberBox.arrows(node);
     return node;
   });
   function drawUnit(i) {
     const p = pictures.control[i], file = units[i].querySelector('.from-file');
-    file.replaceChildren(...(p ? [el('span', 'from-name', p.name + ', ' + sizeSaid(p), p.full), outButton('control', i)] : []));
+    file.replaceChildren(...(p ? [el('span', 'from-name', F.shortName(p.full, 17) + ', ' + sizeSaid(p), p.full + ', ' + sizeSaid(p)), outButton('control', i)] : []));
     units[i].querySelector('.from-slot').replaceChildren(pictureOf('control', i));
   }
 
@@ -309,13 +328,15 @@
       cn('on', i).checked = has && unit.on;
       units[i].classList.toggle('off', has && !unit.on);
       fill(cn('model', i), o.models, Form.stem, unit.model);
+      cn('model', i).title = 'The ControlNet model, from ComfyUI\'s controlnet folder' + (unit.model ? ': ' + Form.stem(unit.model) : '');
       fill(cn('module', i), o.modules, (m) => C.MODULES[m] || m, unit.module);
       fill(cn('type', i), o.types.length ? o.types : ['auto'], (v) => (v === 'auto' ? 'Auto' : v), unit.type);
-      for (const key of NUMBERS) put(cn(key, i), unit[key]);
       for (const key of ['on', ...LISTS, ...NUMBERS]) cn(key, i).disabled = !has;
+      for (const key of NUMBERS) put(cn(key, i), unit[key]);
       for (const key of ['low', 'high']) cn(key, i).closest('label').hidden = unit.module !== 'canny';
     });
 
+    if (invalid && invalid.disabled) unmark(); // its picture was taken out
     renderCards();
     renderRun(c);
   }
@@ -381,6 +402,7 @@
       return say(made.error, true);
     }
     say('');
+    wanted = [];
     const inEdit = document.body.dataset.mode !== 'generate';
     box.close();
     Gen.run(made.request, made.detail, made.base);
@@ -398,16 +420,21 @@
     if (tab) state.tab = tab;
     if (box.open) return render();
     unmark();
-    say(fromEdit ? 'In Edit, Refine and Inpaint take these pictures when the box is closed, with a model that takes references. Generate makes a new one in Create' : '');
+    say(fromEdit ? 'In Edit, Refine and Inpaint take these pictures when the box is closed, with a model that takes references. Generate makes a new one in Create' : stillWanted());
     box.showModal();
     render();
     readLists();
     $('gen-from-prompt').focus();
   }
+  // Which of the pictures PNG Info gave settings for are not in yet, said as the box or the tab is opened.
+  function stillWanted() {
+    const names = state.tab === 'control' ? wanted.filter((i) => !pictures.control[i]).map((i) => P.pictureName('control', i)) : [];
+    return names.length ? 'PNG Info set ControlNet, but its pictures are not in the file: add ' + names.join(' and ') : '';
+  }
   function showTab(tab) {
     state.tab = tab;
     unmark();
-    say('');
+    say(stillWanted());
     keep();
     render();
   }
@@ -494,11 +521,13 @@
     open,
     isOpen: () => box.open,
     count,
-    // PNG Info's ControlNet (src/png-info.js): `given` is { <unit's place>: its boxes }, the others are unticked; `choice` the workflow and
-    // model it was made with, or null. The pictures are not in a file, so those in the box stay.
-    takeControl(given, choice) {
-      control.forEach((unit, i) => { Object.assign(unit, given[i] ? { ...given[i], on: true } : { on: false }); });
-      if (choice) state.control.choice = choice;
+    // PNG Info's ControlNet (src/png-info.js): `got` is what was picked, its `control` { <unit's place>: its boxes }; the other units are
+    // unticked. With a `model`, the one Create has now for `workflow`, which takes ControlNet, the tab's own settings are the picture's too.
+    // The pictures are not in a file: those in the box stay, and the box says which are missing when it is opened.
+    takeControl(got, workflow, model) {
+      control.forEach((unit, i) => { Object.assign(unit, got.control[i] ? { ...got.control[i], on: true } : { on: false }); });
+      if (model) state.control = P.fromInfo(state.control, workflow, model, got);
+      wanted = Object.keys(got.control).map(Number);
       state.tab = 'control';
       keep();
       render();

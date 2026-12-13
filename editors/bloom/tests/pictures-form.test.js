@@ -64,6 +64,15 @@ test('a new reference is the next in the row, and one taken out leaves no gap; a
   assert.deepEqual([P.without('references', [a, b, c], 1), P.without('control', [a, b, c], 1)], [[a, c], [a, null, c]]);
 });
 
+test('PNG Info\'s settings: the tab makes what the file was made with, and keeps what the file does not say', () => {
+  const t = tab({ choice: { workflow: 'Illustrious', model: 'old' }, prompt: 'a dog', negative: 'n', size: '1', loras: false, detail: true, own: { Illustrious: { steps: '3', cfg: '2' }, SDXL: { steps: '9' } } });
+  const got = P.fromInfo(t, 'Illustrious', 'm', { values: { prompt: 'a fox', seed: 4242, steps: 7, sampler: 'euler', width: 832, height: 1216, hr_on: true }, detailer: { on: false } });
+  assert.deepEqual(got, tab({ choice: { workflow: 'Illustrious', model: 'm' }, hires: true, own: { Illustrious: { steps: '7', cfg: '2', sampler: 'euler', seed: '4242' }, SDXL: { steps: '9' } } }));
+  assert.deepEqual([t.prompt, t.own.Illustrious.steps], ['a dog', '3'], 'the one given is not changed');
+  // Only ControlNet's rows ticked: the rest is the box's own still.
+  assert.deepEqual(P.fromInfo(t, 'Illustrious', 'm', { values: {} }), { ...t, choice: { workflow: 'Illustrious', model: 'm' } });
+});
+
 test('the box has room for as many pictures as the main process takes', () => {
   const Derive = require('../../../main/derive.js');
   assert.deepEqual(P.MOST, { references: Derive.MAX_REFERENCES, control: Derive.MAX_CONTROLS });
@@ -114,8 +123,8 @@ test('Use the same LoRAs: ticked, Create\'s rows go; not ticked, none, also none
 test('what is kept is read back, and anything else becomes the blank box', () => {
   const blank = { tab: 'references', references: P.blankTab(), control: P.blankTab() };
   for (const bad of [null, 'x', [], 3, { tab: 'other', references: [], control: 7 }]) assert.deepEqual(P.clean(bad), blank);
-  const state = { tab: 'control', references: tab({ choice: { workflow: 'Klein', model: 'm' }, prompt: 'p', size: '2', loras: false, own: { Klein: { steps: '4' } } }), control: tab({ hires: true, detail: true, negative: 'n' }) };
+  const state = { tab: 'control', references: tab({ choice: { workflow: 'Klein', model: 'm' }, prompt: 'p', loras: false, own: { Klein: { steps: '4' } } }), control: tab({ hires: true, detail: true, negative: 'n' }) };
   assert.deepEqual(P.clean(JSON.parse(JSON.stringify(state))), state);
-  const odd = P.clean({ references: { choice: { workflow: 1 }, prompt: {}, size: '9', hires: 'yes', own: { Klein: { steps: 4, cfg: '2', other: 'x' }, Bad: 1 } } }).references;
+  const odd = P.clean({ references: { choice: { workflow: 1 }, prompt: {}, size: '2', hires: 'yes', own: { Klein: { steps: 4, cfg: '2', other: 'x' }, Bad: 1 } } }).references;
   assert.deepEqual(odd, tab({ own: { Klein: { cfg: '2' } } }));
 });

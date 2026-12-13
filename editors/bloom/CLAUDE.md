@@ -96,7 +96,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   listan har Depth bara när ComfyUI har noderna och filen). Ett jobbs `control` är en **lista**; huvudprocessen lägger `Derive.control` före
   Hires fix som en kedja (`kajiba_cn_1_apply` och framåt, en modell laddas en gång), och en egen Hires-prompt får en kopia av hela kedjan.
   Bara Create (runnern nekar annat), inte Detailerns delar. Infotexten har Forges `ControlNet 0` till `2` efter bildens plats (är den första av finns ingen 0, som i Forge), och PNG
-  Info ställer in fliken efter dem (`BloomPictures.takeControl`); bilderna finns inte i filen. Hur många: `Derive.MAX_CONTROLS`.
+  Info ställer in fliken efter dem, och dess modell, seed och prompt (`BloomPictures.takeControl`, `P.fromInfo`), så att rutans Generate gör
+  om bilden; bilderna finns inte i filen, och rutan säger vilka som saknas. Hur många: `Derive.MAX_CONTROLS`.
   **Outpainting** (etapp 5d): Canvas-menyns val "Nothing, selected for Inpaint" gör duken större, markerar den nya delen
   (`Geom.outpaintRings`: 32 px in i bilden på sidorna som växte, mjuk kant 16) och ställer Refine på Fill, Whole image och Strength 1
   (`BloomRefine.outpaint`). `R.startFrom` gör det maskade ogenomskinligt, och en genomskinlig pixel ger ingen färg till Fill.

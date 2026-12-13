@@ -269,7 +269,8 @@ test('over Edit the box keeps the keys and the focus, says what comes and goes, 
     for (const n of ['1.png', '2.png', '3.png', '4.png']) dt.items.add(new File([png], n, { type: 'image/png' }));
     document.getElementById('gen-from').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
-  await page.waitForFunction(() => document.getElementById('gen-from-status').textContent === 'ControlNet takes 3 pictures: take one out first');
+  await page.waitForFunction(() => /left out$/.test(document.getElementById('gen-from-status').textContent));
+  assert.equal(await status(page), 'Picture 1, Picture 2, Picture 3 are in. ControlNet takes 3 pictures: the rest were left out');
   assert.equal(await page.evaluate(() => window.BloomPictures.count('control')), 3);
   assert.deepEqual(errors, []);
 });
@@ -370,6 +371,20 @@ test('ControlNet: three pictures each with settings of their own, left out witho
   await page.fill('#gen-cn-end-2', '0.6');
   await page.fill('#gen-cn-low-3', '0.3');
   await page.selectOption('#gen-from-size', '2');
+  // A number of one card that is wrong is said with its picture; mended in another box of the card, the mark and the line go.
+  const marks = () => page.evaluate(() => [...document.querySelectorAll('#gen-from [aria-invalid]')].map((x) => x.id));
+  await page.fill('#gen-cn-weight-3', '7');
+  await page.focus('#gen-from-prompt');
+  assert.deepEqual([await status(page), await marks()], ['Picture 3\'s Weight takes a number from 0 to 2', ['gen-cn-weight-3']]);
+  await page.fill('#gen-cn-weight-3', '1');
+  await page.focus('#gen-from-prompt');
+  await page.fill('#gen-cn-start-2', '0.8');
+  await page.click('#gen-from-run');
+  assert.deepEqual([await status(page), await marks()], ['Picture 2\'s Start must be before its End', ['gen-cn-start-2']]);
+  await page.fill('#gen-cn-end-2', '0.9');
+  assert.deepEqual([await status(page), await marks()], ['', []]);
+  await page.fill('#gen-cn-start-2', '0');
+  await page.fill('#gen-cn-end-2', '0.6');
   // What is wrong in the third is said and marked there; without its tick it is no hindrance.
   await page.fill('#gen-cn-weight-3', '');
   await page.click('#gen-from-run');
@@ -394,8 +409,18 @@ test('ControlNet: three pictures each with settings of their own, left out witho
   await made(page, 2);
   sent = graph();
   assert.deepEqual([sent.kajiba_cn_2_apply.inputs.strength, sent.kajiba_cn_2_canny.inputs.low_threshold, sent.kajiba_cn_3_apply], [0.7, 0.3, undefined], 'the two that go');
-  // None ticked: that is why nothing is made.
+  // A picture taken out takes the mark of a wrong number with it; the number is there, and marked, with the next picture.
   await page.click('#gen-from-open');
+  await page.fill('#gen-cn-weight-3', '7');
+  await page.focus('#gen-from-prompt');
+  assert.deepEqual(await marks(), ['gen-cn-weight-3']);
+  await page.click(card(3) + ' .from-out');
+  assert.deepEqual(await marks(), []);
+  await give(page, card(3), 30, 20, 'c.png');
+  await count(page, 'control', 2);
+  assert.deepEqual(await marks(), ['gen-cn-weight-3']);
+  await page.fill('#gen-cn-weight-3', '0.7');
+  // None ticked: that is why nothing is made.
   await page.uncheck('#gen-cn-on-1');
   await page.uncheck('#gen-cn-on-3');
   assert.equal(await page.getAttribute('#gen-from-run', 'title'), 'Tick a picture first: those without a tick are left out');
@@ -414,7 +439,7 @@ test('ControlNet: three pictures each with settings of their own, left out witho
     const rows = await page.$$eval('#gen-png-rows tr', (trs) => trs.map((tr) => [tr.querySelector('b').textContent, tr.children[2].textContent]));
     await page.click('#gen-png-use');
     await page.waitForFunction(() => !document.getElementById('gen-png').open);
-    assert.match(await page.textContent('#status'), /ControlNet's are in From pictures, where its pictures are to be added\.$/);
+    assert.match(await page.textContent('#status'), /ControlNet's are in From pictures: its pictures are not in the file\.$/);
     await page.click('#gen-from-open');
     return rows.filter(([part]) => /^ControlNet/.test(part));
   };
@@ -423,6 +448,13 @@ test('ControlNet: three pictures each with settings of their own, left out witho
   assert.deepEqual(await take(saved[1]), [['ControlNet 0', asPicture(1)], ['ControlNet 2', asPicture(3)]]);
   assert.deepEqual([await page.inputValue('#gen-cn-weight-2'), await page.inputValue('#gen-cn-weight-3'), await page.inputValue('#gen-cn-low-3'), await page.isChecked('#gen-cn-on-3')], ['0.5', '0.7', '0.3', true]);
   await page.fill('#gen-cn-weight-1', '1.9');
+  // The box has gone on to something else: what the file was made with comes back, so that Generate makes it again.
+  await page.fill('#gen-from-prompt', 'a dog');
+  await page.click('#gen-from-more');
+  const seed = await page.inputValue('#gen-from-seed');
+  assert.match(seed, /^\d+$/, 'the file\'s seed');
+  await page.fill('#gen-from-seed', '-1');
+  await page.fill('#gen-from-steps', '3');
   await page.click('#gen-from-close');
   await page.click('#mode-edit');
   // Made with 1 and 2.
@@ -432,6 +464,15 @@ test('ControlNet: three pictures each with settings of their own, left out witho
   assert.deepEqual([await page.inputValue('#gen-cn-weight-1'), await page.inputValue('#gen-cn-module-2'), await page.inputValue('#gen-cn-type-2'), await page.inputValue('#gen-cn-weight-2'), await page.inputValue('#gen-cn-end-2')], ['1', 'depth', 'depth', '0.5', '0.6']);
   assert.deepEqual([await page.isChecked('#gen-cn-on-1'), await page.isChecked('#gen-cn-on-3')], [true, false], 'the third was not in it');
   assert.deepEqual(await inPlace(), ['d.png', '', 'c.png'], 'the pictures stay');
+  assert.equal(await status(page), 'PNG Info set ControlNet, but its pictures are not in the file: add Picture 2');
+  await give(page, card(2), 30, 20, 'e.png');
+  await count(page, 'control', 3);
+  await page.click('#gen-from-run');
+  await made(page, 3);
+  const text = (file) => require(path.join(ROOT, 'main', 'png.js')).texts(fs.readFileSync(path.join(output, file))).parameters.replace(/, Template: .*/, '');
+  const now = fs.readdirSync(output, { recursive: true }).map(String).filter((f) => f.endsWith('.png') && !saved.includes(f));
+  assert.equal(now.length, 1);
+  assert.equal(text(now[0]), text(saved[0]), 'the same prompt, seed, steps and units');
   assert.deepEqual(errors, []);
 });
 
