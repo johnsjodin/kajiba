@@ -95,7 +95,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   kärnans: None, Canny och Depth (etapp 5e: Depth Anything 3 som Comfys mall kör den, `Derive.DEPTH_MODEL` i `geometry_estimation`;
   listan har Depth bara när ComfyUI har noderna och filen). Ett jobbs `control` är en **lista**; huvudprocessen lägger `Derive.control` före
   Hires fix som en kedja (`kajiba_cn_1_apply` och framåt, en modell laddas en gång), och en egen Hires-prompt får en kopia av hela kedjan.
-  Bara Create (runnern nekar annat), inte Detailerns delar. Infotexten har Forges `ControlNet 0` till `2` i den ordning de skickades, och PNG
+  Bara Create (runnern nekar annat), inte Detailerns delar. Infotexten har Forges `ControlNet 0` till `2` efter bildens plats (är den första av finns ingen 0, som i Forge), och PNG
   Info ställer in fliken efter dem (`BloomPictures.takeControl`); bilderna finns inte i filen. Hur många: `Derive.MAX_CONTROLS`.
   **Outpainting** (etapp 5d): Canvas-menyns val "Nothing, selected for Inpaint" gör duken större, markerar den nya delen
   (`Geom.outpaintRings`: 32 px in i bilden på sidorna som växte, mjuk kant 16) och ställer Refine på Fill, Whole image och Strength 1

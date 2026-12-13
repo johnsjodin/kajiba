@@ -186,6 +186,15 @@ test('ADetailer\'s keys give the Detailer its passes in one row; a picture witho
   assert.equal(Info.picked(plain.rows, true).detailer, null);
 });
 
+test('a picture with a lot of odd text is read at once, not in seconds', () => {
+  for (const text of ['a fox\nSteps: 8, Seed: 1,' + ' '.repeat(200000) + 'x', '<lora:'.repeat(50000) + '\nSteps: 8, Seed: 1, Size: 64x64']) {
+    const t0 = process.hrtime.bigint();
+    Info.plan({ parameters: text }, { current: 'Krea', workflows: WORKFLOWS, lists: LISTS });
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    assert.ok(ms < 1000, ms + ' ms');
+  }
+});
+
 test('a picture without Hires fix turns it off; a model not on this computer, or a workflow it cannot go in, is said', () => {
   const plain = Info.plan({ parameters: FORGE }, { current: 'Krea', workflows: WORKFLOWS, lists: HR_LISTS, hiresFits: FITS });
   assert.deepEqual(plain.rows.find((x) => x.part === 'Hires fix').set, { hr_on: false });

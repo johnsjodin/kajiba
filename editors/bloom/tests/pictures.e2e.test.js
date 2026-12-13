@@ -404,18 +404,29 @@ test('ControlNet: three pictures each with settings of their own, left out witho
   await page.waitForFunction(() => document.getElementById('gen-cn-on-1').checked);
   await page.click('#gen-from-close');
 
-  // PNG Info gives the first picture's two units back to the cards, and leaves the third out.
+  // PNG Info: a picture's settings come back to the cards they were on, and the cards it was made without are left out.
   const saved = fs.readdirSync(output, { recursive: true }).map(String).filter((f) => f.endsWith('.png')).sort();
-  await answerDialogs(app, { paths: [path.join(output, saved[0])] });
   await page.click('#mode-edit');
-  await page.click('#btn-png-info');
-  await page.waitForFunction(() => document.getElementById('gen-png').open);
-  const rows = await page.$$eval('#gen-png-rows tr', (trs) => trs.map((tr) => [tr.querySelector('b').textContent, tr.children[2].textContent]));
-  assert.deepEqual(rows.filter(([part]) => /^ControlNet/.test(part)), [['ControlNet 0', 'From pictures, ControlNet, Picture 1, without the picture'], ['ControlNet 1', 'From pictures, ControlNet, Picture 2, without the picture']]);
-  await page.click('#gen-png-use');
-  await page.waitForFunction(() => !document.getElementById('gen-png').open);
-  assert.match(await page.textContent('#status'), /ControlNet's are in From pictures, where its pictures are to be added\.$/);
-  await page.click('#gen-from-open');
+  const take = async (file) => {
+    await answerDialogs(app, { paths: [path.join(output, file)] });
+    await page.click('#btn-png-info');
+    await page.waitForFunction(() => document.getElementById('gen-png').open);
+    const rows = await page.$$eval('#gen-png-rows tr', (trs) => trs.map((tr) => [tr.querySelector('b').textContent, tr.children[2].textContent]));
+    await page.click('#gen-png-use');
+    await page.waitForFunction(() => !document.getElementById('gen-png').open);
+    assert.match(await page.textContent('#status'), /ControlNet's are in From pictures, where its pictures are to be added\.$/);
+    await page.click('#gen-from-open');
+    return rows.filter(([part]) => /^ControlNet/.test(part));
+  };
+  const asPicture = (n) => 'From pictures, ControlNet, Picture ' + n + ', without the picture';
+  // Made with 1 and 3, the second place being empty: 3 comes back to 3.
+  assert.deepEqual(await take(saved[1]), [['ControlNet 0', asPicture(1)], ['ControlNet 2', asPicture(3)]]);
+  assert.deepEqual([await page.inputValue('#gen-cn-weight-2'), await page.inputValue('#gen-cn-weight-3'), await page.inputValue('#gen-cn-low-3'), await page.isChecked('#gen-cn-on-3')], ['0.5', '0.7', '0.3', true]);
+  await page.fill('#gen-cn-weight-1', '1.9');
+  await page.click('#gen-from-close');
+  await page.click('#mode-edit');
+  // Made with 1 and 2.
+  assert.deepEqual(await take(saved[0]), [['ControlNet 0', asPicture(1)], ['ControlNet 1', asPicture(2)]]);
   assert.equal(await page.getAttribute('#gen-from-tab-control', 'aria-selected'), 'true');
   assert.equal(await page.textContent('#gen-from-workflow'), 'Illustrious: text to image');
   assert.deepEqual([await page.inputValue('#gen-cn-weight-1'), await page.inputValue('#gen-cn-module-2'), await page.inputValue('#gen-cn-type-2'), await page.inputValue('#gen-cn-weight-2'), await page.inputValue('#gen-cn-end-2')], ['1', 'depth', 'depth', '0.5', '0.6']);

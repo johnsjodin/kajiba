@@ -10,7 +10,7 @@ const one = (more) => C.request([{ ...FORM, ...more }], ['data:p']);
 
 test('the form is a job\'s control: numbers, Canny\'s thresholds only with Canny', () => {
   assert.deepEqual(one(), {
-    control: [{ image: 'data:p', model: 'union.safetensors', module: 'canny', type: 'auto', strength: 0.8, start: 0, end: 0.6, low: 0.4, high: 0.8 }],
+    control: [{ place: 0, image: 'data:p', model: 'union.safetensors', module: 'canny', type: 'auto', strength: 0.8, start: 0, end: 0.6, low: 0.4, high: 0.8 }],
   });
   const [none] = one({ module: 'none', type: 'depth', low: 'x' }).control;
   assert.deepEqual([none.module, none.type, 'low' in none], ['none', 'depth', false]);
@@ -22,7 +22,7 @@ test('the form is a job\'s control: numbers, Canny\'s thresholds only with Canny
 test('the pictures that are ticked go, in order; a place without one, and one not ticked, says nothing even when it is wrong', () => {
   const wrong = { ...FORM, weight: 'x' };
   assert.deepEqual(C.going([FORM, FORM, FORM], ['a', null, 'c']), [0, 2]);
-  assert.deepEqual(C.request([{ ...wrong, on: false }, wrong, { ...FORM, weight: '0.5' }], ['a', null, 'c']).control.map((c) => [c.image, c.strength]), [['c', 0.5]]);
+  assert.deepEqual(C.request([{ ...wrong, on: false }, wrong, { ...FORM, weight: '0.5' }], ['a', null, 'c']).control.map((c) => [c.place, c.image, c.strength]), [[2, 'c', 0.5]]);
   assert.deepEqual(C.request([FORM, FORM, FORM], ['a', 'b', 'c']).control.map((c) => c.image), ['a', 'b', 'c']);
 });
 
@@ -53,11 +53,11 @@ test('a unit is read back from a picture\'s infotext as it was written, and Forg
     { model: offered.models[1], module: 'depth', type: 'depth', strength: 0.35, start: 0.1, end: 1 },
     { model: offered.models[1], module: 'none', type: 'auto', strength: 2, start: 0, end: 1 },
   ]) {
-    const text = /ControlNet 0: "([^"]*)"/.exec(Output.infotext({ workflow: 'x', values: {}, control: [unit] }, 1))[1];
+    const text = /ControlNet 0: "([^"]*)"/.exec(Output.infotext({ workflow: 'x', values: {}, control: [{ place: 0, ...unit }] }, 1))[1];
     const got = C.fromInfo(text, offered);
     assert.deepEqual(got.notes, []);
-    const { image, ...back } = C.request([{ ...got.form, on: true }], ['p']).control[0];
-    assert.equal(image, 'p');
+    const { image, place, ...back } = C.request([{ ...got.form, on: true }], ['p']).control[0];
+    assert.deepEqual([image, place], ['p', 0]);
     assert.deepEqual(back, unit);
   }
   const forge = C.fromInfo('Module: depth_anything_v2, Model: canny [2b69fca4], Weight: 1.1, Resize Mode: Crop and Resize, Processor Res: 512, Threshold A: 0.5, Guidance Start: 0.0, Guidance End: 5', offered);

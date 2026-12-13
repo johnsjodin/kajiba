@@ -26,8 +26,9 @@
   // Forge's parse_generation_parameters: the prompt's lines, "Negative prompt:" and the lines after it, and the last line as
   // "Name: value, ..." when it has three of them or more (a value with a comma is in JSON quotes).
   // The name is at most 64 characters (Forge's are under 30): without a bound, each start in a long line without a colon scanned to
-  // its end, and a picture with a few hundred KB of text froze the page (codecheck 2026-12-09, security 2).
-  const PARAM = /\s*(\w[\w \-/]{1,63}):\s*("(?:\\.|[^\\"])+"|[^,]*)(?:,|$)/g;
+  // its end, and a picture with a few hundred KB of text froze the page (codecheck 2026-12-09, security 2). For the same reason it does
+  // not begin with the spaces before a name, and a LoRA tag (below) ends at the next "<" (2026-12-13).
+  const PARAM = /(\w[\w \-/]{1,63}):\s*("(?:\\.|[^\\"])+"|[^,]*)(?:,|$)/g;
   function parse(text) {
     const lines = String(text || '').replace(/\r\n?/g, '\n').trim().split('\n');
     const last = lines[lines.length - 1] || '';
@@ -99,7 +100,7 @@
     const template = own && own.template ? own.template : null;
     const prompt = template ? template.prompt : get('Template') !== undefined ? get('Template') : p.prompt;
     const negative = template ? template.negative : get('Negative Template') !== undefined ? get('Negative Template') : p.negative;
-    const tags = /<lora:[^>]+>/i.test(prompt);
+    const tags = /<lora:[^<>]+>/i.test(prompt);
     row('Prompt', prompt, 'Prompt' + (tags ? ', its LoRA tags as rows' : ''), { prompt });
     if (negative) (has('negative') ? row('Negative prompt', negative, 'Negative', { negative }) : notHere('Negative prompt', negative));
     // A row's chosen trigger words as a row may keep them (a picture's text can bring any number; security review 2026-12-11, S1).

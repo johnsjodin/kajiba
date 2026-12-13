@@ -25,13 +25,14 @@
   const going = (units, pictures) => units.map((_, i) => i).filter((i) => units[i].on && pictures[i]);
 
   // The job's `control` from the units ({ on, model, module, type, weight, start, end, low, high }, the boxes as text) and the pictures
-  // (PNG data URLs or null): { control: [...] } or { error, unit, field }, the box to mark.
+  // (PNG data URLs or null): { control: [...] }, each with its `place` (Forge numbers its units so in the infotext), or { error, unit,
+  // field }, the box to mark.
   function request(units, pictures) {
     const control = [];
     for (const i of going(units, pictures)) {
       const one = unit(units[i], pictures[i], 'Picture ' + (i + 1) + '\'s ');
       if (one.error) return { ...one, unit: i };
-      control.push(one.control);
+      control.push({ place: i, ...one.control });
     }
     return { control };
   }

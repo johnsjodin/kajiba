@@ -60,14 +60,18 @@ function seedsFor(seed, count, batch, random) {
   return Array.from({ length: count }, (_, i) => first + i * batch);
 }
 
-// ControlNet's units from the page (main/derive.js control), a list, each checked: { image (a PNG data URL, read by the caller), model, type,
+// ControlNet's units from the page (main/derive.js control), a list, each checked: { place (which of Forge's units it is,
+// 0 to 2; its own turn in the list when not said), image (a PNG data URL, read by the caller), model, type,
 // module (none or canny), strength 0 to 2, start and end 0 to 1 with start before end, low and high (Canny's, 0.01 to 0.99) }.
 // What ComfyUI has (the model, the type) it says itself, as for any value (missing in main/workflow.js).
 function controlsOf(units, workflow) {
   if (!Array.isArray(units) || !units.length) throw new Error('ControlNet must be a list of its pictures');
   if (!Derive.takesControl(workflow)) throw new Error(workflow.name + ' takes no ControlNet');
   if (units.length > Derive.MAX_CONTROLS) throw new Error('ControlNet takes at most ' + Derive.MAX_CONTROLS + ' pictures');
-  return units.map(controlOf);
+  const out = Array.from(units, (c, i) => ({ place: c && c.place !== undefined ? c.place : i, ...controlOf(c) }));
+  const places = out.map((c) => c.place);
+  if (places.some((n) => !Number.isInteger(n) || n < 0 || n >= Derive.MAX_CONTROLS) || new Set(places).size < places.length) throw new Error('Each ControlNet picture needs a place of its own, 0 to ' + (Derive.MAX_CONTROLS - 1));
+  return out;
 }
 function controlOf(c) {
   if (!c || typeof c !== 'object') throw new Error('ControlNet must say its model and picture');

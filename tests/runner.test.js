@@ -698,7 +698,7 @@ test('ControlNet: its pictures go up and onto the sampler, their settings into t
   assert.equal(Workflow.describe(SDXL).control, true);
   assert.equal(Workflow.describe(KREA).control, false);
   const control = { image: pngUrl(40, 30), model: lists.control.models[0], module: 'canny', type: 'canny/lineart/anime_lineart/mlsd', strength: 0.8, end: 0.6 };
-  const second = { ...control, image: pngUrl(50, 20), module: 'none', type: 'depth', strength: 0.5 };
+  const second = { ...control, place: 2, image: pngUrl(50, 20), module: 'none', type: 'depth', strength: 0.5 };
   runner.run({ workflow: SDXL.name, control: [control, second], values: { prompt: 'a fox', seed: 3, steps: 2, width: 64, height: 48, model: lists.model[0] } });
   await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
   assert.equal(events.find((e) => e.type === 'error'), undefined);
@@ -709,7 +709,7 @@ test('ControlNet: its pictures go up and onto the sampler, their settings into t
   assert.deepEqual(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.positive, ['kajiba_cn_2_apply', 0]);
   assert.deepEqual([graph.kajiba_cn_1_canny.inputs.low_threshold, graph.kajiba_cn_1_canny.inputs.high_threshold, graph.kajiba_cn_1_apply.inputs.start_percent], [0.4, 0.8, 0], 'the defaults');
   const file = events.find((e) => e.type === 'result').file, texts = Png.texts(fs.readFileSync(file));
-  assert.match(texts.parameters, /ControlNet 0: "Module: canny, Model: xinsir-controlnet-union-sdxl-1\.0-promax, Weight: 0\.8, Threshold A: 102, Threshold B: 204, Guidance Start: 0, Guidance End: 0\.6, Union type: canny[^"]*", ControlNet 1: "Module: None, [^"]*Weight: 0\.5/);
+  assert.match(texts.parameters, /ControlNet 0: "Module: canny, Model: xinsir-controlnet-union-sdxl-1\.0-promax, Weight: 0\.8, Threshold A: 102, Threshold B: 204, Guidance Start: 0, Guidance End: 0\.6, Union type: canny[^"]*", ControlNet 2: "Module: None, [^"]*Weight: 0\.5/, 'under the number of its place');
   assert.equal(/data:image|base64/.test(texts.kajiba), false, 'the pictures themselves are not kept');
 
   const before = asked();
@@ -722,9 +722,10 @@ test('ControlNet: its pictures go up and onto the sampler, their settings into t
   bad({ start: 0.6, end: 0.6 }, /Start must be before its End/);
   bad({ low: 0.9, high: 0.5 }, /low threshold must be under its high/);
   bad({ image: 'data:image/jpeg;base64,AA' }, /Control picture 2 must be a PNG/);
-  bad({}, /must say its model and picture/, { control: [control, 'x'] });
+  for (const hole of [[control, 'x'], [, control], [control, null]]) bad({}, /must say its model and picture/, { control: hole });
   bad({}, /at most 3 pictures/, { control: [control, control, control, control] });
   for (const c of ['x', control, []]) bad({}, /must be a list of its pictures/, { control: c });
+  for (const place of [-1, 3, 0.5, '1', null, 0]) bad({ place }, /needs a place of its own/);
   assert.equal(asked(), before, 'nothing is sent');
 });
 
