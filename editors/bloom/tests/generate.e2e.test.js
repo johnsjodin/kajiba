@@ -259,6 +259,20 @@ test('a Size button with a half-typed Width reckons with the last width the box 
   await page.click('#gen-r-16-9');
   assert.deepEqual([await text(page, 'status'), await page.getAttribute('#gen-w', 'aria-invalid')], ['', null], 'right again: neither marked nor said');
   assert.deepEqual(await size(), ['1344', '768'], 'from 832 × 1216, not 1024 × 1216 (1472 × 832)');
+  // An emptied box is marked as it is left, not first by Generate; one where empty means something (Hires fix's Width to) is not.
+  const mark = (id) => page.getAttribute('#' + id, 'aria-invalid');
+  await page.fill('#gen-steps', '');
+  assert.equal(await mark('gen-steps'), null, 'not while it is typed in');
+  await page.focus('#gen-prompt');
+  assert.deepEqual([await text(page, 'status'), await mark('gen-steps')], ['Steps takes a whole number from 1 to 1000', 'true']);
+  await page.fill('#gen-steps', '8');
+  assert.deepEqual([await text(page, 'status'), await mark('gen-steps')], ['', null]);
+  await page.click('#gen-second > summary');
+  await page.check('#gen-hr-on');
+  await page.fill('#gen-hr-steps', '');
+  await page.focus('#gen-prompt');
+  assert.deepEqual([await text(page, 'status'), await mark('gen-hr-steps')], ['', null]);
+  await page.uncheck('#gen-hr-on');
   await page.fill('#gen-w', '');
   await page.click('#gen-r-16-9');
   assert.deepEqual(await size(), ['1344', '768'], 'empty is the same as "10": the last width, 1344');
@@ -1630,6 +1644,27 @@ test('the Detailer finds the parts with SAM 3, makes each again cut by its mask,
   assert.notDeepEqual(second, outside);
   assert.notDeepEqual(first, second, 'two parts, two pictures');
   assert.match(await text(page, 'gen-file-name'), /^\d+-7\.png, 512 × 384, seed 7$/);
+  assert.deepEqual(errors, []);
+});
+
+test('a long Create and the Detailer take turns, and every picture is saved once with the Detailer\'s keys', { skip }, async (t) => {
+  process.env.KAJIBA_MOST_HELD = '1'; // each run is as many as Create may hold
+  t.after(() => { delete process.env.KAJIBA_MOST_HELD; });
+  const log = path.join(os.tmpdir(), 'kajiba-turns-' + process.pid + '.log');
+  t.after(() => fs.rmSync(log, { force: true }));
+  const { page, errors, projects } = await open(t, '--log ' + log);
+  await page.click('#gen-second > summary');
+  await page.click('#gen-tab-detail');
+  await page.check('#gen-ad-on');
+  await page.fill('#gen-prompt', 'a fox');
+  for (const [id, v] of [['gen-w', '256'], ['gen-h', '256'], ['gen-seed', '5'], ['gen-count', '3']]) await page.fill('#' + id, v);
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 3 && document.getElementById('gen-run').textContent === 'Generate', null, { timeout: 30000 });
+  const kinds = fs.readFileSync(log, 'utf8').split('\n').filter((l) => l.startsWith('GRAPH ')).map((l) => (l.includes('SAM3_Detect') ? 'find' : l.includes('kajiba_noise_mask') ? 'part' : 'make'));
+  assert.deepEqual(kinds, [1, 2, 3].flatMap(() => ['make', 'find', 'part', 'part']));
+  const day = path.join(projects, 'output', fs.readdirSync(path.join(projects, 'output'))[0]), Png = require('../../../main/png.js');
+  const said = fs.readdirSync(day).filter((f) => f.endsWith('.png')).sort().map((f) => Png.texts(fs.readFileSync(path.join(day, f))).parameters);
+  assert.deepEqual(said.map((s) => [/, Seed: (\d+)/.exec(s)[1], /ADetailer model:/.test(s)]), [['5', true], ['6', true], ['7', true]]);
   assert.deepEqual(errors, []);
 });
 

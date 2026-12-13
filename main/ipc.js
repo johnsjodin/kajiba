@@ -127,7 +127,7 @@ function register() {
     version: () => engine.state().version || '', workflow: workflowNamed, workflows: () => [...workflows.all.values()], library,
     send: (event, owner) => { if (owner && !owner.isDestroyed()) owner.send('comfy:job', event); },
     log: (text) => logTo('comfyui', text),
-    lookup,
+    lookup, mostHeld: Number(process.env.KAJIBA_MOST_HELD) || undefined, // a test's: a few bytes stand for a long Create
   });
   // The gallery's downloads from Civitai (main/civitai-download.js): through Motrix when it runs, else by Kajiba. KAJIBA_MOTRIX is
   // for the tests: "off" (a test app never reaches John's Motrix) or a stand-in's address (tests/helpers/fake-motrix.js).

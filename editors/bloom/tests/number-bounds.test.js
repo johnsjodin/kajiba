@@ -19,12 +19,12 @@ const BOXES = [
   ['ref-strength', Refine.strength], ['ref-pad', Refine.padding], ['ref-soft', Refine.soft], ['ref-scale', Refine.scale], ['ref-count', Refine.count], ['upscale-overlap', Refine.overlap],
 ];
 
-test('every number box of Create, From pictures and Refine has the bounds of its rule, and takes a whole number where the rule does', () => {
+test('every number box of Create, From pictures and Refine has the bounds of its rule, takes a whole number where the rule does, and may be empty only where the rule takes that', () => {
   assert.equal(BOXES.length > 25, true);
   for (const [id, rule] of BOXES) {
     const tag = new RegExp('<input id="' + id + '"[^>]*>').exec(html);
     assert.ok(tag, id + ' is on the page');
     const at = (name) => Number(new RegExp(' ' + name + '="([^"]*)"').exec(tag[0])[1]);
-    assert.deepEqual([at('min'), at('max'), / data-whole /.test(tag[0])], [rule.min, rule.max, rule.whole], id);
+    assert.deepEqual([at('min'), at('max'), / data-whole /.test(tag[0]), / data-empty /.test(tag[0])], [rule.min, rule.max, rule.whole, !!rule.optional || rule.empty !== undefined], id);
   }
 });

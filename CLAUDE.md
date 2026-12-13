@@ -25,7 +25,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   `tests/helpers/fake-comfy.js`; en testapp startar ingen ComfyUI (`KAJIBA_COMFY=off`). `library.js`: Blooms egna styles och
   wildcards i inställningsmappens `bloom/`, kopierade en gång ur Forge (`forgeRoot`, förval `C:\AI\ForgeNeo`) när Bloom först startar
   ComfyUI; en LoRA:s info (triggerord, föredragen vikt, familj) läses ur Forges `.json` bredvid LoRA:n, i de mappar ComfyUI säger
-  (`/internal/folder_paths`), och en modells familj likadant (`modelFamilies`; Model listar workflowens familj, `Form.modelGroups`), annars ur GGUF-filens eget huvud (`general.architecture`; "flux" säger inget, det är Flux.1 och Flux.2). `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer, och Wan (video), som Bloom inte har någon workflow för: en modell av en familj vi inte kan köra ska ha en egen familj, annars står den som okänd i allas listor.
+  (`/internal/folder_paths`), om en checkpoint är SAM 3 ur filens huvud (`isFinder`, samma tensor som ComfyUI känner igen den på; namnet bara när filen inte går att läsa), och en modells familj som LoRA:ns (`modelFamilies`; Model listar workflowens familj, `Form.modelGroups`), annars ur GGUF-filens eget huvud (`general.architecture`; "flux" säger inget, det är Flux.1 och Flux.2). `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer, och Wan (video), som Bloom inte har någon workflow för: en modell av en familj vi inte kan köra ska ha en egen familj, annars står den som okänd i allas listor.
   **Find on Civitai** (etapp 8a, LoRA Info:s uppslag porterat): `civitai.js` (rent: fälten och posten `civitai_lookup` som LoRA Info
   skriver dem, bara tomma fält fylls), `civitai-client.js` (API:t; `KAJIBA_CIVITAI` är adressen, en testapp har `off` om inte
   `launch({ civitai })` ger `tests/helpers/fake-civitai.js`; med en annan adress än Civitais hämtas bilder bara därifrån, så att ett
@@ -160,7 +160,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   håller regeln i alla lägen, och mäter att varje pil sitter i rutans kant.
   Ett tecken rutan inte tar (ett minus, ett e) får den att blinka och ger händelsen `numberrefused` med en mening som nämner rutan;
   varje editor visar den i statusraden med `NumberBox.hear`, som tömmer raden när rutan är rätt igen. En ruta som en körning nekar (Creates och Refines) står i något med `data-bounds`: då märks ett tal utanför
-  min och max, eller med decimaler där rutan har `data-whole`, när rutan lämnas. Gränserna i HTML är reglernas
+  min och max, eller med decimaler där rutan har `data-whole`, och en tömd ruta, när rutan lämnas; en ruta där tomt betyder något (Hires fix CFG: första passets) har `data-empty`. Gränserna i HTML är reglernas
   (`editors/bloom/tests/number-bounds.test.js`), och kod som skriver i en sådan ruta anropar `NumberBox.check`. Rutor som rättar
   sitt tal själva har inget `data-bounds`.
 - **Statusraden är en rad** i alla tre, med hela texten i hovertexten.

@@ -15,8 +15,9 @@
 // What a box refuses is said: it blinks, and the page gets the event
 // 'numberrefused' with the sentence for its status line ("-1" became 1 without
 // a word, UX review 2026-12-09-2, L7). Inside an element with data-bounds a box
-// left with a number its min, max or data-whole does not allow is marked, and
-// the same event says what it takes; once it is right the event is empty. A
+// left empty (unless it has data-empty: empty means something there), or with a
+// number its min, max or data-whole does not allow, is marked, and the same
+// event says what it takes; once it is right the event is empty. A
 // page hears them with hear(), which takes away only what it said itself.
 (function (root) {
   'use strict';
@@ -74,11 +75,12 @@
     }
     return 'This box';
   }
-  const boundsOf = (el) => ({ name: nameOf(el), min: el.getAttribute('min'), max: el.getAttribute('max'), whole: el.hasAttribute('data-whole') });
+  const boundsOf = (el) => ({ name: nameOf(el), min: el.getAttribute('min'), max: el.getAttribute('max'), whole: el.hasAttribute('data-whole'), needed: !el.hasAttribute('data-empty') });
 
-  // Whether a box's text is a number it may not hold: outside min and max, or (whole) not a whole one. Empty is not wrong here.
-  function wrong(text, { min, max, whole } = {}) {
-    if (num(text) === null) return false;
+  // Whether a box's text is a number it may not hold: outside min and max, or (whole) not a whole one. Empty is wrong
+  // only where a number is needed.
+  function wrong(text, { min, max, whole, needed } = {}) {
+    if (num(text) === null) return !!needed;
     const v = Number(text), lo = num(min), hi = num(max);
     return !Number.isFinite(v) || (lo !== null && v < lo) || (hi !== null && v > hi) || (!!whole && !Number.isInteger(v));
   }

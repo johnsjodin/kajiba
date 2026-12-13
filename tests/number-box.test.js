@@ -45,6 +45,8 @@ test('what a box refuses is said with the numbers it takes; a wrong number is on
   const bounds = { min: '0', max: '1' };
   for (const ok of ['', '0', '1', '.5', '1.']) assert.equal(N.wrong(ok, bounds), false, ok);
   for (const bad of ['2', '1.01', '-1', '-', '.']) assert.equal(N.wrong(bad, bounds), true, bad);
+  assert.equal(N.wrong('', { ...bounds, needed: true }), true, 'empty where a number is needed');
+  assert.equal(N.wrong('0', { ...bounds, needed: true }), false);
   assert.equal(N.wrong('12.5', { min: '0', max: '1024' }), false);
   assert.equal(N.wrong('12.5', { min: '0', max: '1024', whole: true }), true);
 });

@@ -7,6 +7,7 @@ const path = require('path');
 const Prompt = require('../editors/bloom/src/prompt.js');
 const Families = require('./families.js');
 const Civitai = require('./civitai.js');
+const Safetensors = require('./safetensors.js');
 
 const DEFAULT_FORGE = 'C:\\AI\\ForgeNeo';
 const STYLES = 'styles.csv';
@@ -212,16 +213,21 @@ const fileOf = (dirs, name) => beside(dirs, name, [path.extname(String(name))]);
 // The family a GGUF file's own header says, for one its .json says none for (Civitai does not know every file), or null. The first
 // keys are read, general.architecture among them, from the file's first bytes.
 const GGUF_HEAD = 4096;
-const readHeads = new Map(); // a file's path: { mtime, size, family }. The lists are asked for each workflow at once, and the header is read once
-function ggufFamily(file) {
-  if (!file || path.extname(file).toLowerCase() !== '.gguf') return null;
-  const stat = fs.statSync(file, { throwIfNoEntry: false }), had = readHeads.get(file);
-  if (!stat) return null;
-  if (had && had.mtime === stat.mtimeMs && had.size === stat.size) return had.family;
-  const family = familyInHead(file);
-  readHeads.set(file, { mtime: stat.mtimeMs, size: stat.size, family });
-  return family;
+// What read(file) says of each file, kept until the file changes: the lists are asked for each workflow at once, and a header is read
+// once. null for a file that is not there.
+function once(read) {
+  const kept = new Map(); // a file's path: { mtime, size, said }
+  return (file) => {
+    const stat = fs.statSync(file, { throwIfNoEntry: false }), had = kept.get(file);
+    if (!stat) return null;
+    if (had && had.mtime === stat.mtimeMs && had.size === stat.size) return had.said;
+    const said = read(file);
+    kept.set(file, { mtime: stat.mtimeMs, size: stat.size, said });
+    return said;
+  };
 }
+const headFamily = once(familyInHead);
+const ggufFamily = (file) => (file && path.extname(file).toLowerCase() === '.gguf' ? headFamily(file) : null);
 function familyInHead(file) {
   const b = Buffer.alloc(GGUF_HEAD);
   try {
@@ -245,6 +251,20 @@ function familyInHead(file) {
       else return null;
     }
   } catch { return null; } // not there any more, or a header that is not one
+}
+
+// Whether a checkpoint finds things rather than makes pictures (SAM 3): in the Detailer's list, never in a Model list. A .safetensors
+// file says it itself, by the tensor ComfyUI knows SAM 3 by (comfy/model_detection.py); ComfyUI has no answer of its own about what
+// a file is. One that is not found in `dirs`, or of another kind, goes by its name.
+const SAM3 = '"detector.backbone.vision_backbone.trunk.blocks.0.attn.qkv.weight"';
+const headFinds = once((file) => {
+  const head = Safetensors.header(file);
+  return head && head.includes(SAM3);
+});
+const namedFinder = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
+function isFinder(dirs, name) {
+  const file = fileOf(dirs, name), said = file ? headFinds(file) : null;
+  return said === null ? namedFinder(name) : said;
 }
 
 // A file's entry in Bloom's lists: its info, when it came (its time on disk in ms, for Newest first; 0 when it cannot be read), and
@@ -287,4 +307,4 @@ function loraPicture(dirs, name) {
   return 'data:image/' + (ext === 'jpg' ? 'jpeg' : ext) + ';base64,' + fs.readFileSync(file).toString('base64');
 }
 
-module.exports = { DEFAULT_FORGE, create, loraInfo, loraList, modelList, modelFamilies, loraPicture, fileOf, isWildcardName, STYLES, WILDCARDS, FORGE_WILDCARDS };
+module.exports = { DEFAULT_FORGE, create, loraInfo, loraList, modelList, modelFamilies, loraPicture, fileOf, isFinder, namedFinder, isWildcardName, STYLES, WILDCARDS, FORGE_WILDCARDS };

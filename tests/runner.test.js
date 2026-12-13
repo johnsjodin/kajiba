@@ -33,7 +33,7 @@ async function setUp(t, ...more) {
   const events = [], logged = [];
   const runner = Runner.create({
     port, root: () => path.join(root, 'output'), version: () => '0.44.0-fake', send: (e, owner) => events.push({ ...e, owner }), random: () => 0.5, log: (text) => logged.push(text),
-    workflow: own.workflow || ((name) => { if (name !== KREA.name) throw new Error('No workflow called ' + name); return KREA; }), library: own.library,
+    workflow: own.workflow || ((name) => { if (name !== KREA.name) throw new Error('No workflow called ' + name); return KREA; }), library: own.library, mostHeld: own.mostHeld,
   });
   t.after(() => { runner.close(); fake.kill(); fs.rmSync(root, { recursive: true, force: true }); });
   const until = async (fn, ms = 5000) => {
@@ -539,6 +539,59 @@ test('with the Detailer Create\'s picture is held, its parts are not saved, and 
   const again = events.find((e) => e.type === 'result').held;
   runner.cancelAll(owner);
   assert.throws(() => runner.keep(again, null, [], owner), /Bloom holds no such picture/);
+});
+
+test('the Detailer and the Model list have the checkpoints by what the files are, not by their names', async (t) => {
+  const SDXL = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'sdxl-t2i.json'), 'utf8'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-ckpt-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [name, tensor] of [['sam1_dreamy.safetensors', 'model.diffusion_model.x'], ['finder.safetensors', 'detector.backbone.vision_backbone.trunk.blocks.0.attn.qkv.weight']]) {
+    const head = Buffer.from(JSON.stringify({ [tensor]: {} })), len = Buffer.alloc(8);
+    len.writeBigUInt64LE(BigInt(head.length));
+    fs.writeFileSync(path.join(dir, name), Buffer.concat([len, head]));
+  }
+  const { events, runner, until } = await setUp(t, { workflow: () => SDXL }, '--checkpoints', dir);
+  const lists = await runner.lists(SDXL.name);
+  assert.deepEqual([lists.model, lists.detect], [['sam1_dreamy.safetensors'], ['finder.safetensors']]);
+  runner.run({ kind: 'detect', images: { image: pngUrl(64, 48) }, values: { detect_model: 'finder.safetensors', detect_words: 'face:4', detect_threshold: 0.3 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined, 'a job takes it too');
+});
+
+// Count 100 with Batch 16 was 1 600 pictures in memory before the Detailer began (John's list, 2026-12-11).
+test('a long Create stands back while many of its pictures are held, lets the Detailer\'s jobs by, and goes on when they are saved', async (t) => {
+  const { events, runner, until } = await setUp(t, { mostHeld: 1 });
+  const owner = { name: 'page' }, of = (id, type) => events.filter((e) => e.id === id && e.type === type);
+  const values = { prompt: 'a fox', seed: 3, steps: 2, width: 64, height: 48, batch: 2 };
+  const part = { workflow: KREA.name, kind: 'detailer', images: { image: pngUrl(64, 64), mask: pngUrl(64, 64) }, values: { prompt: 'a face', seed: 3, steps: 2, denoise: 0.4, width: 64, height: 64 } };
+  const id = runner.run({ workflow: KREA.name, hold: true, values, count: 3 }, owner);
+  const other = runner.run(part, owner);
+  await until(() => of(other, 'done').length);
+  assert.deepEqual([of(id, 'result').length, of(id, 'done').length], [2, 0], 'one run of two, and the part made before the next');
+  runner.keep(of(id, 'result')[0].held, null, [], owner);
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(of(id, 'result').length, 2, 'one of them is still held');
+  // A save that fails is not waited for: nobody may come to try it again.
+  assert.throws(() => runner.keep(of(id, 'result')[1].held, pngUrl(32, 32), [], owner), /must be the size/);
+  await until(() => of(id, 'result').length === 4);
+  for (const r of of(id, 'result').slice(1)) runner.keep(r.held, null, [], owner);
+  await until(() => of(id, 'done').length);
+  assert.deepEqual(of(id, 'result').map((r) => r.seed), [3, 4, 5, 6, 7, 8], 'the seeds go on');
+  assert.equal(of(id, 'start').length, 1);
+  // Cancel while it stands back ends it at once, and a page that goes away ends it and lets go of what is held.
+  const two = runner.run({ workflow: KREA.name, hold: true, values, count: 3 }, owner);
+  await until(() => of(two, 'result').length === 2);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(await runner.cancel(two, owner), true);
+  assert.equal(of(two, 'cancelled').length, 1);
+  for (const r of of(two, 'result')) runner.keep(r.held, null, [], owner);
+  const three = runner.run({ workflow: KREA.name, hold: true, values, count: 3 }, owner);
+  await until(() => of(three, 'result').length === 2);
+  await new Promise((r) => setTimeout(r, 50));
+  runner.cancelAll(owner);
+  assert.equal(of(three, 'cancelled').length, 1);
+  assert.throws(() => runner.keep(of(three, 'result')[0].held, null, [], owner), /holds no such picture/);
+  assert.deepEqual([of(two, 'result').length, events.filter((e) => e.type === 'error').length], [2, 0]);
 });
 
 test('Generate with Hires fix sends a second pass whose upscale model ComfyUI has, and refuses one it has not got before anything is sent', async (t) => {

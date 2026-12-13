@@ -474,11 +474,8 @@ function references(workflow, names) {
   return { ...workflow, graph };
 }
 
-// A checkpoint that finds things rather than makes pictures (SAM 3): in the Detailer's list, never in a Model list.
-const isDetector = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
-
 // The kinds of Bloom's own graphs (upscale, background, detect, a part the Detailer makes again, a spot's mask and a spot made
 // again): never in a workflow file (main/workflow.js KINDS), and their pictures are parts of a picture, not saved in output.
 const EDIT_KINDS = ['layer', 'mask', 'detect', 'detailer', 'spot', 'spotpart'];
 
-module.exports = { derive, hires, upscale, background, detect, spot, references, takesReferences, needsReferences, MAX_REFERENCES, control, MAX_CONTROLS, takesControl, CONTROL_MODULES, DEPTH_MODEL, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };
+module.exports = { derive, hires, upscale, background, detect, spot, references, takesReferences, needsReferences, MAX_REFERENCES, control, MAX_CONTROLS, takesControl, CONTROL_MODULES, DEPTH_MODEL, why, find, temp, SAMPLERS, EDIT_KINDS };

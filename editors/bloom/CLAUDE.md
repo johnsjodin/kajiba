@@ -114,7 +114,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   Create om `hold`: bilden sparas inte utan hålls i huvudprocessen, och sidan lämnar sedan den färdiga (`comfy.keep`), som sparas med
   ADetailers nycklar. För varje pass hittar SAM 3 delarna (`kind: 'detect'`), och varje del görs om som Inpaints maskerade del
   (`kind: 'detailer'`, sparas inte) och läggs tillbaka skuren av den mjuka masken. Cancel sparar bilden efter senaste hela pass, eller
-  som den kom; en hållen bild släpps bara osparad när sidan går (`cancelAll`). `tests/generate.e2e.test.js`.
+  som den kom; en hållen bild släpps bara osparad när sidan går (`cancelAll`). En lång Create kliver åt sidan när 256 MiB väntar
+  (`MOST_HELD` i `main/runner.js`, `resting`) och går vidare när de är sparade; inte efter varje bild, eftersom ComfyUI laddar om modellen vid varje byte. `tests/generate.e2e.test.js`.
   **Spots** (etapp 4e, Kajibas `docs/bloom-spots.md`; John, 2026-12-11): verktyget `spot` (K) i Select-gruppen. `src/spot-form.js`
   (rena regler: klicken, brickan, vad ett klick gör, knappens namn, vad som stoppar en körning) och `src/spots.js` (klicken, raden
   vid pekaren `#spot-box`, brickorna ritade med `ImageEditor.spots.draw`). Ett klick ber SAM 3 om en mask med punkter (`kind: 'spot'`,

@@ -20,7 +20,7 @@ const opt = (name, fallback) => {
   return i < 0 ? fallback : args[i + 1] === undefined || args[i + 1].startsWith('--') ? true : args[i + 1];
 };
 const port = Number(opt('port', 8189)), delay = Number(opt('delay', 0)), log = opt('log', null), step = Number(opt('step', 20));
-const failing = !!opt('error', false), loraDir = opt('loras', null), modelDir = opt('models', null),refuse = !!opt('refuse', false), noPicture = !!opt('nopicture', false);
+const failing = !!opt('error', false), loraDir = opt('loras', null), modelDir = opt('models', null), checkpointDir = opt('checkpoints', null), refuse = !!opt('refuse', false), noPicture = !!opt('nopicture', false);
 // --late: an interrupt comes too late, and the run ends as if none came (Cancel at the last step). --early: the prompt runs before
 // the answer to POST /prompt goes out, as a prompt ComfyUI has all of cached can (codecheck 2026-12-09).
 const late = !!opt('late', false), early = !!opt('early', false);
@@ -29,6 +29,8 @@ const combo = (names) => [names];
 // The LoRA lists with any other .safetensors that is in --loras now (one downloaded from the gallery, stage 8b), as ComfyUI reads
 // its folders again.
 function withLoras() {
+  // With --checkpoints the checkpoints are the files in that folder, whatever they are called.
+  if (checkpointDir) INFO.CheckpointLoaderSimple = { input: { required: { ckpt_name: combo(fs.readdirSync(checkpointDir)) } } };
   if (!loraDir) return INFO;
   const names = [...new Set(INFO.LoraLoader.input.required.lora_name[0].concat(fs.readdirSync(loraDir).filter((n) => /\.safetensors$/i.test(n))))];
   return { ...INFO, LoraLoaderModelOnly: { input: { required: { lora_name: combo(names) } } }, LoraLoader: { input: { required: { lora_name: combo(names) } } } };
@@ -203,7 +205,7 @@ if (diesNow) {
       const url = new URL(req.url, 'http://x');
       if (req.method === 'GET' && url.pathname === '/system_stats') send(200, { system: { comfyui_version: '0.44.0-fake', os: 'nt' }, devices: [] });
       else if (req.method === 'GET' && url.pathname === '/object_info') send(200, withLoras());
-      else if (req.method === 'GET' && url.pathname === '/internal/folder_paths') send(200, { loras: loraDir ? [loraDir] : [], checkpoints: [], diffusion_models: modelDir ? [modelDir] : [] });
+      else if (req.method === 'GET' && url.pathname === '/internal/folder_paths') send(200, { loras: loraDir ? [loraDir] : [], checkpoints: checkpointDir ? [checkpointDir] : [], diffusion_models: modelDir ? [modelDir] : [] });
       else if (req.method === 'GET' && url.pathname === '/embeddings') send(200, ['lazyneg', 'lazypos']);
       else if (req.method === 'POST' && url.pathname === '/prompt') {
         const asked = JSON.parse(body);

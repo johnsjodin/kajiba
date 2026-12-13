@@ -148,6 +148,26 @@ test('each model file ComfyUI lists has the family its info file says, or null',
 });
 
 // John 2026-12-13: the two Wan 2.2 models, which Civitai does not know, stood under Flux.2 Klein.
+test('a checkpoint is a finder by what its file holds, as ComfyUI knows SAM 3; one that cannot be read goes by its name', (t) => {
+  const dir = tmp(t);
+  const model = (name, tensor, cut = 0) => {
+    const head = Buffer.from(JSON.stringify({ __metadata__: {}, [tensor]: { dtype: 'F16', shape: [1], data_offsets: [0, 2] } })), len = Buffer.alloc(8);
+    len.writeBigUInt64LE(BigInt(head.length));
+    put(path.join(dir, name), Buffer.concat([len, head, Buffer.alloc(2)]).subarray(0, 8 + head.length + 2 - cut));
+  };
+  const SAM = 'detector.backbone.vision_backbone.trunk.blocks.0.attn.qkv.weight', UNET = 'model.diffusion_model.input_blocks.0.0.weight';
+  model('sam1_dreamy.safetensors', UNET);
+  model('finder.safetensors', SAM);
+  model('sam3_cut.safetensors', SAM, 40);
+  put(path.join(dir, 'sam3.pt'), 'x');
+  const is = (name) => Library.isFinder([dir], name);
+  assert.deepEqual(['sam1_dreamy.safetensors', 'finder.safetensors'].map(is), [false, true], 'the file, not the name');
+  assert.deepEqual(['sam3_cut.safetensors', 'sam3.pt', 'sam3.1_gone.safetensors', 'sdxl_gone.safetensors'].map(is), [true, true, true, false], 'the name');
+  // Another file put under the name is read anew.
+  model('finder.safetensors', UNET + '.longer');
+  assert.equal(is('finder.safetensors'), false);
+});
+
 test('a GGUF file says its family itself when its info file does not; "flux" is more than one, and a broken header says none', (t) => {
   const a = tmp(t);
   const text = (s) => { const n = Buffer.alloc(8); n.writeBigUInt64LE(BigInt(s.length)); return Buffer.concat([n, Buffer.from(s)]); };

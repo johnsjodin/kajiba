@@ -158,7 +158,7 @@
   <button id="gen-engine-start" class="ic-text ic-arrow-clockwise" title="Start ComfyUI again; the boxes stay as they are" hidden>Start again</button>
   <div id="mode-switch" role="group" aria-label="Mode">
     <button id="mode-edit" class="ic-text ic-paint-brush" aria-pressed="true" title="Edit: paint, select, work in layers and filters">Edit</button>
-    <button id="mode-gen" class="ic-text ic-images" aria-pressed="false" title="Create: make pictures from a prompt with ComfyUI">Create</button>
+    <button id="mode-gen" class="ic-text ic-plus-circle" aria-pressed="false" title="Create: make pictures from a prompt with ComfyUI">Create</button>
   </div>
 </header>
 
@@ -265,13 +265,13 @@
         <div class="row stack" id="gen-hr-basic">
           <label title="How much larger: 2 doubles the width and the height, 1 to 4">Upscale by <input id="gen-hr-scale" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="4" step="0.05" value="2" title="How much larger: 2 doubles the width and the height, 1 to 4"></label>
           <label title="How much of the larger picture is made again: 0 keeps it, 1 makes it anew (Forge's Denoising strength)">Denoise <input id="gen-hr-denoise" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.6" title="How much of the larger picture is made again: 0 keeps it, 1 makes it anew"></label>
-          <label title="Steps for the second pass. 0 takes the first pass's">Steps <input id="gen-hr-steps" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1000" step="1" value="0" title="Steps for the second pass, 0 to 1000. 0 takes the first pass's"></label>
+          <label title="Steps for the second pass. 0 takes the first pass's">Steps <input id="gen-hr-steps" data-empty data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1000" step="1" value="0" title="Steps for the second pass, 0 to 1000. 0 takes the first pass's"></label>
         </div>
         <div id="gen-hr-extra" class="gen-ad-view" hidden>
             <div class="row stack">
-              <label title="Make it this wide instead of Upscale by. 0 uses Upscale by; with Height to 0, the shape is kept">Width to <input id="gen-hr-width" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this wide instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
-              <label title="Make it this tall instead of Upscale by. 0 uses Upscale by; with Width to 0, the shape is kept">Height to <input id="gen-hr-height" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this tall instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
-              <label data-key="cfg" title="CFG for the second pass. Empty takes the first pass's">CFG <input id="gen-hr-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for the second pass, 0 to 100. Empty takes the first pass's"></label>
+              <label title="Make it this wide instead of Upscale by. 0 uses Upscale by; with Height to 0, the shape is kept">Width to <input id="gen-hr-width" data-empty data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this wide instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
+              <label title="Make it this tall instead of Upscale by. 0 uses Upscale by; with Width to 0, the shape is kept">Height to <input id="gen-hr-height" data-empty data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this tall instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
+              <label data-key="cfg" title="CFG for the second pass. Empty takes the first pass's">CFG <input id="gen-hr-cfg" data-empty type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for the second pass, 0 to 100. Empty takes the first pass's"></label>
             </div>
             <div class="row">
               <label data-key="sampler" title="The sampler for the second pass. Same is the first pass's">Sampler <select id="gen-hr-sampler" title="The sampler for the second pass. Same is the first pass's"></select></label>
@@ -313,9 +313,9 @@
               <label title="The order the parts are made in. As found is the model's order, the surest first for each word">Order <select id="gen-ad-order" title="The order the parts are made in"><option value="found">As found</option><option value="left">Left to right</option><option value="largest">Largest first</option></select></label>
             </div>
             <div class="row stack">
-              <label title="Each part is made at about this many pixels square, in the part's shape, then put back. Empty: as many pixels as Create's size, never smaller than the part">Make at <input id="gen-ad-size" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="2048" step="64" value="" title="Each part is made at about this size square, 64 to 2048. Empty: Create's size"></label>
-              <label title="Steps for each part. Empty takes Create's">Steps <input id="gen-ad-steps" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="" title="Steps for each part, 1 to 1000. Empty takes Create's"></label>
-              <label data-key="cfg" title="CFG for each part. Empty takes Create's">CFG <input id="gen-ad-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for each part, 0 to 100. Empty takes Create's"></label>
+              <label title="Each part is made at about this many pixels square, in the part's shape, then put back. Empty: as many pixels as Create's size, never smaller than the part">Make at <input id="gen-ad-size" data-empty data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="2048" step="64" value="" title="Each part is made at about this size square, 64 to 2048. Empty: Create's size"></label>
+              <label title="Steps for each part. Empty takes Create's">Steps <input id="gen-ad-steps" data-empty data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="" title="Steps for each part, 1 to 1000. Empty takes Create's"></label>
+              <label data-key="cfg" title="CFG for each part. Empty takes Create's">CFG <input id="gen-ad-cfg" data-empty type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for each part, 0 to 100. Empty takes Create's"></label>
             </div>
             <div class="row">
               <label data-key="sampler" title="The sampler for each part. Same is Create's">Sampler <select id="gen-ad-sampler" title="The sampler for each part. Same is Create's"></select></label>
@@ -682,7 +682,7 @@
     <div class="gen-top">
       <div class="gen-workflow-row">
         <label class="wide" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it">Workflow <select id="gen-workflow" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it"></select></label>
-        <button id="gen-gallery" class="ic-only ic-images" aria-haspopup="dialog" title="Gallery: the checkpoints, LoRAs and workflows as cards with their pictures, to search, filter and choose by a click">Gallery</button>
+        <button id="gen-gallery" class="ic-only ic-grid-four" aria-haspopup="dialog" title="Gallery: the checkpoints, LoRAs and workflows as cards with their pictures, to search, filter and choose by a click">Gallery</button>
         <button id="gen-workflow-load" class="ic-only ic-folder-open" title="Load workflow: make a workflow of your own from a ComfyUI workflow file (.json, or a .png from ComfyUI), and choose which of its fields Bloom shows">Load workflow</button>
       </div>
       <div id="gen-files" class="gen-files"></div>
@@ -732,7 +732,7 @@
   <div id="gen-lora-list" class="gen-lora-list" role="listbox" aria-label="LoRAs"></div>
   <div class="gen-pop-foot">
     <label class="check" title="List every LoRA, not only those for the workflow's family. Those of another family come last, dimmed: they do little or nothing here. A LoRA whose family is not known is always listed"><input type="checkbox" id="gen-lora-all">Show all</label>
-    <button id="gen-lora-pictures" class="ic-text ic-image" title="The LoRAs as pictures in the gallery, with their trigger words, base and Civitai page: a click puts one in this row">Pictures</button>
+    <button id="gen-lora-pictures" class="ic-text ic-grid-four" title="The LoRAs as pictures in the gallery, with their trigger words, base and Civitai page: a click puts one in this row">Pictures</button>
     <span id="gen-lora-count" class="note"></span>
   </div>
 </div>

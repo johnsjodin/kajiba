@@ -9,8 +9,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const Civitai = require('./civitai.js');
+const Safetensors = require('./safetensors.js');
 
-const MAX_HEADER = 100 * 1024 * 1024;
 // Forge looks for <stem>.<ext> and <stem>.preview.<ext> with these (ui_extra_networks.py): one there is never replaced.
 const PREVIEW_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'jxl', 'avif', 'heif', 'gif', 'mp4', 'webm'];
 
@@ -37,22 +37,13 @@ function autov1(file) {
 
 // The AutoV3 a safetensors file carries in its header (sshs_model_hash, written by the trainer), or null.
 function headerHash(file) {
-  if (path.extname(file).toLowerCase() !== '.safetensors') return null;
-  const fd = fs.openSync(file, 'r');
+  const head = Safetensors.header(file);
+  if (!head) return null;
   try {
-    const len = Buffer.alloc(8);
-    if (fs.readSync(fd, len, 0, 8, 0) < 8) return null;
-    const n = Number(len.readBigUInt64LE());
-    if (!n || n > MAX_HEADER) return null;
-    const head = Buffer.alloc(n);
-    if (fs.readSync(fd, head, 0, n, 8) < n) return null;
-    const meta = JSON.parse(head.toString('utf8')).__metadata__ || {};
-    const h = meta.sshs_model_hash;
+    const h = (JSON.parse(head.toString('utf8')).__metadata__ || {}).sshs_model_hash;
     return typeof h === 'string' && /^[0-9a-f]{64}$/i.test(h) ? h.toLowerCase() : null;
   } catch {
     return null;
-  } finally {
-    fs.closeSync(fd);
   }
 }
 

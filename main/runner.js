@@ -21,17 +21,21 @@ const MAX_COUNT = 100;
 // A LoRA row from the page as the job keeps it: its chosen trigger words bounded here too, not only by the page's form, since they
 // go into every saved picture's text (security review 2026-12-11, S3).
 const rowOf = Prompt.cleanRow;
+// Create's pictures wait in memory for the Detailer, which works once Create's job is out of the way: a long Create stands back when
+// this many bytes of them wait, until they are saved. Not after each picture: ComfyUI loads a model anew at each turn.
+const MOST_HELD = 256 * 1024 * 1024;
 const PREVIEW = 1; // ComfyUI's binary event for a preview picture: 4 bytes event, 4 bytes kind (1 JPEG, 2 PNG), the picture
 
 // The names ComfyUI offers for each choice the workflow has, from /object_info: { model: [...], vae: [...], loras: [...] ... }.
-function listsFor(info, workflow) {
+// isFinder(name): whether a checkpoint is the Detailer's (SAM 3), by its file (main/library.js isFinder), else by its name.
+function listsFor(info, workflow, isFinder = Library.namedFinder) {
   const options = (cls, input) => Workflow.optionsOf(info, cls, input);
   const at = (f) => options(workflow.graph[f.node].class_type, f.input);
   const lists = {};
   for (const [key, f] of Object.entries(workflow.controls)) {
     const kind = Workflow.kindOf(key);
     // A finder (SAM 3) is a checkpoint too: the Detailer's, never a model to make pictures with.
-    if (kind === 'choice') lists[key] = key === 'detect_model' ? (at(f) || []).filter(Derive.isDetector) : key === 'model' && at(f) ? at(f).filter((n) => !Derive.isDetector(n)) : at(f);
+    if (kind === 'choice') lists[key] = key === 'detect_model' ? (at(f) || []).filter(isFinder) : key === 'model' && at(f) ? at(f).filter((n) => !isFinder(n)) : at(f);
     if (kind === 'choices') lists.text_encoders = f.length ? at(f[0]) : [];
   }
   if (workflow.loras) lists.loras = options(workflow.loras.clip ? 'LoraLoader' : 'LoraLoaderModelOnly', 'lora_name');
@@ -138,8 +142,22 @@ function create(options) {
   // The pictures saved since Kajiba started: only these may be shown in File Explorer (comfy:reveal), so a page cannot open
   // another path there.
   const savedFiles = new Set();
-  // Create's pictures that go through the Detailer before they are saved: { png, record, seed, version, owner } by number (keep).
+  // Create's pictures that go through the Detailer before they are saved: { png, record, seed, version, owner, folder, job (its id),
+  // tried (the page has tried to save it) } by number (keep).
   const holding = new Map();
+  const mostHeld = options.mostHeld || MOST_HELD;
+  // The jobs that stand back while the Detailer works on what they made (MOST_HELD), until resume.
+  const resting = new Set();
+  // The bytes a job's pictures take that the page has yet to save. One whose save failed (a full disk) is not waited for.
+  const heldBytes = (job) => [...holding.values()].reduce((sum, h) => sum + (h.job === job.id && !h.tried ? h.png.length : 0), 0);
+  function resume() {
+    for (const job of resting) {
+      if (heldBytes(job)) continue;
+      resting.delete(job);
+      queue.unshift(job);
+    }
+    work();
+  }
   let nextHeld = 1;
   const saved = (file) => typeof file === 'string' && savedFiles.has(path.resolve(file));
   const queue = [];
@@ -172,7 +190,13 @@ function create(options) {
       const dirs = (key) => (Array.isArray(paths[key]) ? paths[key].map(String) : []);
       // A workflow's model is a checkpoint or a diffusion model (unet, and the GGUF loader's own folder names).
       const models = Object.keys(paths).filter((key) => /^(checkpoints|diffusion_models|unet)/.test(key)).flatMap(dirs);
-      folders = { loras: dirs('loras'), models, embeddings: Array.isArray(embeddings) ? embeddings.map(String) : [] };
+      // Asked of each name once for these folders: every workflow's list goes through the same names.
+      const finders = new Map();
+      const isFinder = (name) => {
+        if (!finders.has(name)) finders.set(name, Library.isFinder(models, name));
+        return finders.get(name);
+      };
+      folders = { loras: dirs('loras'), models, isFinder, embeddings: Array.isArray(embeddings) ? embeddings.map(String) : [] };
     }
     return folders;
   }
@@ -287,7 +311,7 @@ function create(options) {
       // A part of Edit's image (Upscale's layers, Refine in tiles' tiles), not a picture of its own: not saved in output (no file).
       // With the Detailer it is held, under a number of its own, until the page gives the detailed picture back (keep).
       const held = job.hold ? nextHeld++ : null;
-      if (held !== null) holding.set(held, { png, record, seed: own, version, owner: job.owner, folder: job.folder });
+      if (held !== null) holding.set(held, { png, record, seed: own, version, owner: job.owner, folder: job.folder, job: job.id, tried: false });
       const file = job.layer || job.hold ? null : Output.save(job.folder, png, record, own, version);
       if (file) savedFiles.add(path.resolve(file));
       // The picture's own size, from its IHDR (the first chunk of every PNG): a workflow without Width has none in its form.
@@ -302,36 +326,44 @@ function create(options) {
     await Comfy.request(port, 'POST', '/interrupt', { prompt_id: job.promptId }).catch(() => {});
   }
 
+  // What a job needs before its first run: ComfyUI's lists, its prompts' words, and that nothing in its graph is missing.
+  async function prepare(job) {
+    const all = await objectInfo();
+    const missing = missingNodes(all, job.workflow);
+    if (missing.length) throw new Error('ComfyUI has no ' + missing.join(', ') + ': a node pack this workflow needs is not installed');
+    job.lists = { ...listsFor(all, job.workflow, (await comfyFolders()).isFinder), allLoras: lorasOf(all) };
+    job.context = await promptContext(job);
+    const first = Prompt.compose(job, job.seeds[0], job.context);
+    const graph = Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras, own: job.own, pictures: job.ownPictures }, job.lists); // refused before anything starts
+    // ComfyUI refuses a whole branch for one file it has not got, even one a switch leaves out, and runs the rest without a word.
+    const lacking = Workflow.missing(all, graph, job.uploads.map((up) => Derive.temp(up.name))).values;
+    if (lacking.length) throw new Error('ComfyUI has not got ' + lacking.join(', '));
+    await connect();
+    for (const up of job.uploads) {
+      if (uploaded.has(up.name)) continue;
+      const as = await Comfy.upload(port, up.name, up.png);
+      if (as !== up.name) throw new Error('ComfyUI kept the picture as ' + as + ', not ' + up.name);
+      uploaded.add(up.name);
+    }
+    job.uploads = []; // the bytes are not kept while the runs go on
+    emit(job, 'start', { runs: job.seeds.length, seed: job.seeds[0] });
+  }
+
   async function work() {
     if (current) return;
     while (queue.length) {
       const job = (current = queue.shift());
       try {
-        const all = await objectInfo();
-        const missing = missingNodes(all, job.workflow);
-        if (missing.length) throw new Error('ComfyUI has no ' + missing.join(', ') + ': a node pack this workflow needs is not installed');
-        job.lists = { ...listsFor(all, job.workflow), allLoras: lorasOf(all) };
-        job.context = await promptContext(job);
-        const first = Prompt.compose(job, job.seeds[0], job.context);
-        const graph = Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras, own: job.own, pictures: job.ownPictures }, job.lists); // refused before anything starts
-        // ComfyUI refuses a whole branch for one file it has not got, even one a switch leaves out, and runs the rest without a word.
-        const lacking = Workflow.missing(all, graph, job.uploads.map((up) => Derive.temp(up.name))).values;
-        if (lacking.length) throw new Error('ComfyUI has not got ' + lacking.join(', '));
-        await connect();
-        for (const up of job.uploads) {
-          if (uploaded.has(up.name)) continue;
-          const as = await Comfy.upload(port, up.name, up.png);
-          if (as !== up.name) throw new Error('ComfyUI kept the picture as ' + as + ', not ' + up.name);
-          uploaded.add(up.name);
+        if (job.run) await connect(); // it stood back; its first runs are made
+        else await prepare(job);
+        let rests = false;
+        while (job.run < job.seeds.length && !job.cancelled && !rests) {
+          job.run++;
+          if (!(await runOnce(job, job.seeds[job.run - 1]))) break;
+          rests = job.run < job.seeds.length && !job.cancelled && heldBytes(job) >= mostHeld;
         }
-        job.uploads = []; // the bytes are not kept while the runs go on
-        emit(job, 'start', { runs: job.seeds.length, seed: job.seeds[0] });
-        for (const [run, seed] of job.seeds.entries()) {
-          if (job.cancelled) break;
-          job.run = run + 1;
-          if (!(await runOnce(job, seed))) break;
-        }
-        emit(job, job.cancelled ? 'cancelled' : 'done');
+        if (rests) resting.add(job);
+        else emit(job, job.cancelled ? 'cancelled' : 'done');
       } catch (err) {
         const message = String(err && err.message);
         emit(job, 'error', { message });
@@ -443,7 +475,7 @@ function create(options) {
       hold: request.hold === true && workflow.kind === 'generate', loras: Array.isArray(request.loras) ? request.loras.map(rowOf) : [],
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
       noLoras: request.noLoras === true, // From pictures without Use the same LoRAs: none, also none a style names
-      seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
+      seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), run: 0, cancelled: false,
       own: ownValues(workflow, request.own), ownPictures: ownPictures || {},
       ...(control ? { control } : {}), // ControlNet's settings for the infotext (its pictures are not kept)
       folder,
@@ -465,6 +497,13 @@ function create(options) {
       emit(job, 'cancelled');
       return true;
     }
+    const rested = [...resting].find(mine);
+    if (rested) {
+      resting.delete(rested);
+      rested.cancelled = true;
+      emit(rested, 'cancelled');
+      return true;
+    }
     if (current && mine(current) && !current.cancelled) {
       current.cancelled = true;
       await interrupt(current);
@@ -475,7 +514,7 @@ function create(options) {
 
   // Stops every job of an owner (a page that went away), and lets go of the pictures it held for the Detailer.
   function cancelAll(owner) {
-    for (const job of queue.concat(current ? [current] : [])) if (job.owner === owner) cancel(job.id, owner);
+    for (const job of queue.concat(current ? [current] : [], ...resting)) if (job.owner === owner) cancel(job.id, owner);
     for (const [n, h] of holding) if (h.owner === owner) holding.delete(n);
   }
 
@@ -485,14 +524,19 @@ function create(options) {
   function keep(held, picture, passes, owner = null) {
     const h = holding.get(Number(held));
     if (!h || h.owner !== owner) throw new Error('Bloom holds no such picture');
-    const png = picture === null ? h.png : pngIn(picture, 'The detailed picture');
-    if (png.readUInt32BE(16) !== h.png.readUInt32BE(16) || png.readUInt32BE(20) !== h.png.readUInt32BE(20)) throw new Error('The detailed picture must be the size it was made at');
-    const record = Array.isArray(passes) && passes.length ? { ...h.record, detail: Output.detailPasses(passes) } : h.record;
-    const file = Output.save(h.folder, png, record, h.seed, h.version);
-    // Let go only once it is saved: a write that fails (a full disk) leaves the picture held, to be kept again (code review 2026-12-11).
-    holding.delete(Number(held));
-    savedFiles.add(path.resolve(file));
-    return file;
+    try {
+      const png = picture === null ? h.png : pngIn(picture, 'The detailed picture');
+      if (png.readUInt32BE(16) !== h.png.readUInt32BE(16) || png.readUInt32BE(20) !== h.png.readUInt32BE(20)) throw new Error('The detailed picture must be the size it was made at');
+      const record = Array.isArray(passes) && passes.length ? { ...h.record, detail: Output.detailPasses(passes) } : h.record;
+      const file = Output.save(h.folder, png, record, h.seed, h.version);
+      // Let go only once it is saved: a write that fails (a full disk) leaves the picture held, to be kept again (code review 2026-12-11).
+      holding.delete(Number(held));
+      savedFiles.add(path.resolve(file));
+      return file;
+    } finally {
+      h.tried = true;
+      resume();
+    }
   }
 
   // Forgets what ComfyUI offers (a new start, a new model in a folder), so that the next job asks again.
@@ -527,9 +571,9 @@ function create(options) {
 
   // The model files some workflow takes, from ComfyUI's lists: { <name>: [the workflows that take it] }.
   async function modelTakers() {
-    const info = await objectInfo(), takers = {};
+    const info = await objectInfo(), { isFinder } = await comfyFolders(), takers = {};
     for (const workflow of options.workflows ? options.workflows() : []) {
-      for (const name of listsFor(info, workflow).model || []) (takers[name] = takers[name] || []).push(workflow.name);
+      for (const name of listsFor(info, workflow, isFinder).model || []) (takers[name] = takers[name] || []).push(workflow.name);
     }
     return takers;
   }
@@ -574,15 +618,16 @@ function create(options) {
     // fresh false the last answer is read: PNG Info asks for every workflow's lists at once.
     if (fresh) forget();
     const info = await objectInfo(), workflow = options.workflow(name);
-    const got = listsFor(info, workflow);
+    const { models, isFinder } = await comfyFolders();
+    const got = listsFor(info, workflow, isFinder);
     // Each model's family, so that the page lists the workflow's family's models (John, 2026-12-10).
-    const modelFamilies = got.model ? Library.modelFamilies((await comfyFolders()).models, got.model) : {};
+    const modelFamilies = got.model ? Library.modelFamilies(models, got.model) : {};
     // Hires fix's upscalers (main/derive.js hires): LatentUpscale's methods and the models in ComfyUI's upscale_models.
     const hires = { latent: Workflow.optionsOf(info, 'LatentUpscale', 'upscale_method'), models: Workflow.optionsOf(info, 'UpscaleModelLoader', 'model_name') };
     // Background with a model (main/derive.js background): the models in ComfyUI's background_removal.
     const background = Workflow.optionsOf(info, 'LoadBackgroundRemovalModel', 'bg_removal_name');
     // The Detailer's finders (main/derive.js detect): the SAM 3 checkpoints, when ComfyUI has SAM3_Detect.
-    const detect = info.SAM3_Detect ? (Workflow.optionsOf(info, 'CheckpointLoaderSimple', 'ckpt_name') || []).filter(Derive.isDetector) : [];
+    const detect = info.SAM3_Detect ? (Workflow.optionsOf(info, 'CheckpointLoaderSimple', 'ckpt_name') || []).filter(isFinder) : [];
     // ControlNet (main/derive.js control): the models, the Union types, and the preprocessors ComfyUI can run: Canny when it has
     // the node, Depth when it has Depth Anything 3's nodes and model.
     const da3 = !!info.DA3Inference && !!info.DA3Render && (Workflow.optionsOf(info, 'LoadDA3Model', 'model_name') || []).includes(Derive.DEPTH_MODEL);
