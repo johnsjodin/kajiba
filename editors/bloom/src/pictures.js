@@ -1,7 +1,7 @@
 // From pictures (Kajiba's docs/bloom-pictures.md; John, 2026-12-13: "en enda modal, och Controlnet och Edit-modellerna delar på den",
 // "alltid kunna öppna modalen och välja modellen inuti den"): the box #gen-from, opened from Create's button of that name and from
-// Edit's Refine, for pictures made from pictures. A tab for References (an edit model's image 1 and on) and one for ControlNet (one
-// picture that steers the shape, Forge's ControlNet unit), each with a model, a prompt and settings of its own; Create's own Generate
+// Edit's Refine, for pictures made from pictures. A tab for References (an edit model's image 1 and on) and one for ControlNet (up to
+// three pictures that steer the shape, Forge's ControlNet units, each with settings of its own), each with a model, a prompt and settings of its own; Create's own Generate
 // uses no pictures. The rules are src/pictures-form.js, src/ref-form.js and src/control-form.js; the run is Create's (src/generate.js
 // `run`), so the results come in its row. Edit's Refine, Inpaint and Spots take the References tab's pictures (`sentWith`).
 // A picture is kept as a PNG in the page, at most two megapixels, until it is taken out or the page closes; the settings are kept in
@@ -13,7 +13,7 @@
   const Gen = window.BloomGenerate, Values = window.Values;
   const box = $('gen-from');
   const STORE = 'bloom-pictures', CONTROL_STORE = 'bloom-control';
-  const MOST = { references: 4, control: 1 }; // main/derive.js MAX_REFERENCES; one ControlNet
+  const MOST = P.MOST;
   const NUMBERS = ['weight', 'start', 'end', 'low', 'high'], LISTS = ['model', 'module', 'type'];
 
   const readStore = (name) => { try { return JSON.parse(localStorage.getItem(name)); } catch { return null; } };
@@ -25,11 +25,13 @@
       localStorage.setItem(CONTROL_STORE, JSON.stringify(control));
     } catch { /* full: kept for this time */ }
   }
-  const pictures = { references: [], control: [] }; // { url (a PNG data URL), name, full, width, height }, image 1 first
+  // { url (a PNG data URL), name, full, width, height }: image 1 first; ControlNet's each in its place, null where there is none.
+  const pictures = { references: [], control: Array(C.UNITS).fill(null) };
   let lists = {}; // what ComfyUI offers for each workflow (Gen.allLists), read as the box opens
   const listeners = []; // Edit's Refine (src/refine.js), whose hover text says what goes with it
 
   const shown = () => state[state.tab];
+  const count = (tab) => pictures[tab].filter(Boolean).length;
   const editHasPicture = () => !!(window.ImageEditor && window.ImageEditor.state && window.ImageEditor.state.doc);
   // The tab's model and its workflow, { workflow, model, d }, or null when no workflow can work from its pictures.
   function chosen(tab = state.tab) {
@@ -91,107 +93,132 @@
     return { url: c.toDataURL('image/png'), width: size.width, height: size.height };
   }
 
-  // What a picture is called in the box's own line.
-  const calledIn = (tab, i) => (MOST[tab] > 1 ? P.pictureName(tab, i) : 'The picture');
-
-  // Pictures from these sources ({ source, name }) into the tab, in order, while there is room; `at` replaces that one. ControlNet
-  // has one, so a new one takes its place.
+  // Pictures from these sources ({ source, name }) into the tab, in order, while there is room; `at` is the place of the first one, where
+  // it takes the place of the one there.
   async function add(sources, at = -1) {
-    const tab = state.tab, most = MOST[tab], old = at >= 0 ? pictures[tab][at] : null;
-    const full = () => {
-      if (most === 1 || pictures[tab].length < most) return false;
-      refuse(P.NAMES[tab] + ' takes ' + most + ' pictures: take one out first');
-      return true;
-    };
+    const tab = state.tab, old = pictures[tab][at];
     const some = [];
     let wrong = false;
     const refuse = (text) => { wrong = true; say(text, true); };
+    const place = () => {
+      const given = some.length ? -1 : tab === 'control' ? at : old ? pictures[tab].indexOf(old) : -1;
+      const i = given >= 0 ? given : P.placeFor(tab, pictures[tab]);
+      if (i < 0) refuse(P.NAMES[tab] + ' takes ' + MOST[tab] + ' pictures: take one out first');
+      return i;
+    };
     say('');
     for (const { source, name } of sources) {
-      if (!old && full()) break;
+      if (place() < 0) break;
       const png = await toPng(source);
       if (!png) {
         refuse(F.shortName(name) + ' is not a picture Bloom can read');
         continue;
       }
-      // Others can have been added or taken out while this one was read.
-      const picture = { ...png, name: F.shortName(name), full: String(name) }, i = most === 1 ? 0 : pictures[tab].indexOf(old);
-      if (pictures[tab][i]) pictures[tab] = pictures[tab].map((p, k) => (k === i ? picture : p));
-      else if (full()) break;
-      else pictures[tab] = pictures[tab].concat(picture);
+      const i = place(); // others can have been added or taken out while this one was read
+      if (i < 0) break;
+      const picture = { ...png, name: F.shortName(name), full: String(name) };
+      pictures[tab] = Object.assign(pictures[tab].slice(), { [i]: picture });
+      if (tab === 'control') control[i].on = true;
       some.push(picture);
-      if (old || most === 1) break;
     }
+    keep();
     changed();
     if (wrong || !some.length) return;
-    const names = some.map((p) => pictures[tab].indexOf(p)).filter((i) => i >= 0).map((i) => calledIn(tab, i));
-    if (most === 1 && sources.length > 1) say('ControlNet takes one picture: ' + some[0].name + ' is used');
-    else say(names.join(', ') + (names.length > 1 ? ' are in' : ' is in'));
+    const names = some.map((p) => pictures[tab].indexOf(p)).filter((i) => i >= 0).map((i) => P.pictureName(tab, i));
+    say(names.join(', ') + (names.length > 1 ? ' are in' : ' is in'));
+  }
+  function takeOut(tab, i) {
+    pictures[tab] = P.without(tab, pictures[tab], i);
+    state[tab].size = P.sizeWithout(tab, state[tab].size, i);
+    keep();
+    changed();
+    say(P.pictureName(tab, i) + ' is taken out');
   }
   function changed() {
     render();
     for (const fn of listeners) fn();
   }
 
-  async function fromFile(at = -1) {
+  // A file for the place `at`, or several at once where there is none yet, in the places that are free.
+  async function fromFile(at) {
+    const there = !!pictures[state.tab][at];
     let picked;
     try {
       picked = await window.kajiba.files.open({
-        title: at >= 0 ? P.pictureName(state.tab, at) + ': another picture' : 'Add pictures',
-        filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }], multiple: at < 0 && MOST[state.tab] > 1,
+        title: there ? P.pictureName(state.tab, at) + ': another picture' : 'Add pictures',
+        filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }], multiple: !there,
       });
     } catch (err) {
       return say(String(err.message), true);
     }
-    if (picked && picked.length) await add(picked.map((f) => ({ source: new Blob([f.data], { type: Values.imageType(f.name) }), name: f.name })), at);
+    if (picked && picked.length) await add(picked.map((f) => ({ source: new Blob([f.data], { type: Values.imageType(f.name) }), name: f.name })), picked.length > 1 ? -1 : at);
   }
-  function fromEdit() {
+  function fromEdit(at) {
     const c = editHasPicture() && window.ImageEditor.refine.picture('shown');
     if (!c) return say('There is no picture open in Edit', true);
-    return add([{ source: c, name: window.ImageEditor.state.name || 'The picture in Edit' }]);
+    return add([{ source: c, name: window.ImageEditor.state.name || 'The picture in Edit' }], at);
   }
 
   const el = (tag, cls, text, title) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '', title: title || '' });
 
-  // A picture's card: its name in the prompt and Take out over the picture, which picks another file at a click; without a picture,
-  // the two ways to get one. Only the next one can be filled.
-  function card(tab, i) {
-    const p = pictures[tab][i], name = P.pictureName(tab, i), c = el('div', 'from-card'), top = el('div', 'from-top');
-    c.setAttribute('role', 'listitem');
-    top.append(el('b', '', MOST[tab] > 1 ? name : 'Picture'));
-    c.append(top);
+  const sizeSaid = (p) => p.width + ' × ' + p.height;
+  function outButton(tab, i) {
+    const out = el('button', 'ic-only ic-x from-out', 'Take out', 'Take ' + P.pictureName(tab, i) + ' out' + (tab === 'references' ? '; the ones after it move up' : '; its settings stay for the next one'));
+    out.addEventListener('click', () => takeOut(tab, i));
+    return out;
+  }
+  // The picture in a place, which picks another file at a click; without one, the two ways to get one.
+  function pictureOf(tab, i) {
+    const p = pictures[tab][i], name = P.pictureName(tab, i);
     if (p) {
-      const out = el('button', 'ic-only ic-x from-out', 'Take out', MOST[tab] > 1 ? 'Take ' + name + ' out; the ones after it move up' : 'Take the picture out');
-      out.addEventListener('click', () => {
-        pictures[tab] = pictures[tab].filter((x) => x !== p);
-        if (tab === 'references') state[tab].size = P.sizeWithout(state[tab].size, i);
-        keep();
-        changed();
-        say(calledIn(tab, i) + ' is taken out');
-      });
-      top.append(out);
-      const pick = el('button', 'from-pic', '', name + ': ' + p.full + ', ' + p.width + ' × ' + p.height + '. Click to pick another file');
+      const pick = el('button', 'from-pic', '', name + ': ' + p.full + ', ' + sizeSaid(p) + '. Click to pick another file');
       pick.append(Object.assign(new Image(), { alt: name + ', ' + p.name, src: p.url }));
       pick.addEventListener('click', () => fromFile(i));
-      c.append(pick, el('p', 'from-name', p.name + ', ' + p.width + ' × ' + p.height, p.full));
-      return c;
+      return pick;
     }
-    const empty = el('div', 'from-pic empty'), next = i === pictures[tab].length;
-    const pick = el('button', 'ic-text ic-plus', 'Pick a picture', 'Pick a picture from a file' + (MOST[tab] > 1 ? ', or several at once' : ''));
+    const empty = el('div', 'from-pic empty'), next = i === P.placeFor(tab, pictures[tab]), free = next || tab === 'control';
+    const pick = el('button', 'ic-text ic-plus', 'Pick a picture', 'Pick a picture from a file, or several at once');
     const edit = el('button', 'ic-text ic-image', 'From Edit', editHasPicture() ? 'Take the picture in Edit, as it shows there (its visible layers)' : 'There is no picture open in Edit');
-    pick.disabled = !next;
-    edit.disabled = !next || !editHasPicture();
-    pick.addEventListener('click', () => fromFile());
-    edit.addEventListener('click', fromEdit);
+    pick.disabled = !free;
+    edit.disabled = !free || !editHasPicture();
+    pick.addEventListener('click', () => fromFile(i));
+    edit.addEventListener('click', () => fromEdit(i));
     empty.append(pick, edit, el('span', '', next ? 'or drop or paste one' : ''));
-    c.append(empty, el('p', 'from-name'));
+    return empty;
+  }
+  // A reference's card: its name in the prompt and Take out over the picture, the file under it. Only the next one can be filled.
+  function referenceCard(i) {
+    const p = pictures.references[i], c = el('div', 'from-card'), top = el('div', 'from-top');
+    c.setAttribute('role', 'listitem');
+    top.append(el('b', '', P.pictureName('references', i)));
+    if (p) top.append(outButton('references', i));
+    c.append(top, pictureOf('references', i), el('p', 'from-name', p ? p.name + ', ' + sizeSaid(p) : '', p ? p.full : ''));
     return c;
   }
+
+  // ControlNet's cards: one of index.html's #gen-cn-unit for each unit, with the unit's number after each id. What is made anew as the
+  // pictures change is the file's name and Take out (.from-file) and the picture (.from-slot).
+  const cn = (field, i) => $('gen-cn-' + field + '-' + (i + 1));
+  const units = control.map((_, i) => {
+    const node = $('gen-cn-unit').content.firstElementChild.cloneNode(true), name = P.pictureName('control', i);
+    for (const e of node.querySelectorAll('[id]')) e.id += '-' + (i + 1);
+    node.setAttribute('aria-label', name);
+    node.querySelector('label').lastChild.textContent = ' ' + name;
+    $('gen-from-control').append(node);
+    window.NumberBox.arrows(node);
+    return node;
+  });
+  function drawUnit(i) {
+    const p = pictures.control[i], file = units[i].querySelector('.from-file');
+    file.replaceChildren(...(p ? [el('span', 'from-name', p.name + ', ' + sizeSaid(p), p.full), outButton('control', i)] : []));
+    units[i].querySelector('.from-slot').replaceChildren(pictureOf('control', i));
+  }
+
+  const cardsOf = (tab) => (tab === 'references' ? [...$('gen-from-references').children] : units);
   // The cards are made anew, so the one that had the focus gets it again: on its picture, or the button that gives it one.
   function focusCard(tab, i) {
-    (cardsOf(tab).children[i].querySelector('button.from-pic, .empty button:not(:disabled)') || box).focus();
+    (cardsOf(tab)[i].querySelector('button.from-pic, .empty button:not(:disabled)') || box).focus();
   }
-  const cardsOf = (tab) => $(tab === 'references' ? 'gen-from-references' : 'gen-from-control-picture');
 
   // Drawn again only when the pictures, or whether Edit has one, have changed: each is an <img> of a data URL of megabytes.
   const drawn = {};
@@ -200,9 +227,10 @@
       const key = drawn[tab], edit = editHasPicture();
       if (key && key.list === pictures[tab] && key.edit === edit) continue;
       drawn[tab] = { list: pictures[tab], edit };
-      const had = [...cardsOf(tab).children].findIndex((x) => x.contains(document.activeElement));
-      cardsOf(tab).replaceChildren(...Array.from({ length: MOST[tab] }, (_, i) => card(tab, i)));
-      if (had >= 0) focusCard(tab, had);
+      const had = cardsOf(tab).findIndex((x) => x.contains(document.activeElement)), focused = document.activeElement;
+      if (tab === 'references') $('gen-from-references').replaceChildren(...Array.from({ length: MOST.references }, (_, i) => referenceCard(i)));
+      else units.forEach((_, i) => drawUnit(i));
+      if (had >= 0 && !focused.isConnected) focusCard(tab, had);
     }
   }
 
@@ -275,12 +303,18 @@
     renderAlong(c);
 
     const o = got.control || { models: [], types: [], modules: ['none'] };
-    control.model = C.model(o.models, control.model) || control.model;
-    fill($('gen-cn-model'), o.models, Form.stem, control.model);
-    fill($('gen-cn-module'), o.modules, (m) => C.MODULES[m] || m, control.module);
-    fill($('gen-cn-type'), o.types.length ? o.types : ['auto'], (v) => (v === 'auto' ? 'Auto' : v), control.type);
-    for (const key of NUMBERS) put($('gen-cn-' + key), control[key]);
-    $('gen-cn-canny').hidden = control.module !== 'canny';
+    control.forEach((unit, i) => {
+      const has = !!pictures.control[i];
+      unit.model = C.model(o.models, unit.model) || unit.model;
+      cn('on', i).checked = has && unit.on;
+      units[i].classList.toggle('off', has && !unit.on);
+      fill(cn('model', i), o.models, Form.stem, unit.model);
+      fill(cn('module', i), o.modules, (m) => C.MODULES[m] || m, unit.module);
+      fill(cn('type', i), o.types.length ? o.types : ['auto'], (v) => (v === 'auto' ? 'Auto' : v), unit.type);
+      for (const key of NUMBERS) put(cn(key, i), unit[key]);
+      for (const key of ['on', ...LISTS, ...NUMBERS]) cn(key, i).disabled = !has;
+      for (const key of ['low', 'high']) cn(key, i).closest('label').hidden = unit.module !== 'canny';
+    });
 
     renderCards();
     renderRun(c);
@@ -294,7 +328,8 @@
   // Why nothing can be made now, or ''.
   function why(c) {
     if (!c) return 'No workflow in Bloom works from pictures of this kind';
-    if (!pictures[state.tab].length) return 'Add a picture first';
+    if (!count(state.tab)) return 'Add a picture first';
+    if (state.tab === 'control' && !C.going(control, pictures.control).length) return 'Tick a picture first: those without a tick are left out';
     if (Gen.busy()) return 'Create is making a picture: wait for it, or cancel it there';
     return Gen.blockedWith(c.workflow) || (Gen.ready() ? '' : $('gen-engine').textContent || 'ComfyUI is not ready');
   }
@@ -321,8 +356,8 @@
     if (!t.loras) out.noLoras = true;
     if (tab === 'references') out.references = F.sent(pictures[tab], c.d.references);
     else {
-      const got = C.request(control, pictures[tab][0].url);
-      if (got.error) return { error: got.error, box: $('gen-cn-' + got.field) };
+      const got = C.request(control, pictures.control.map((p) => p && p.url));
+      if (got.error) return { error: got.error, box: cn(got.field, got.unit) };
       out.control = got.control;
     }
     // The Detailer's parts are made as in Create: without the pictures and without a second pass.
@@ -391,8 +426,11 @@
   }
   for (const key of ['loras', 'hires', 'detail']) $('gen-from-' + key).addEventListener('change', () => { shown()[key] = $('gen-from-' + key).checked; keep(); render(); });
   for (const key of ['prompt', 'negative']) $('gen-from-' + key).addEventListener('input', () => { shown()[key] = $('gen-from-' + key).value; keep(); renderAlong(); });
-  for (const key of LISTS) $('gen-cn-' + key).addEventListener('change', () => { control[key] = $('gen-cn-' + key).value; keep(); render(); });
-  for (const key of NUMBERS) $('gen-cn-' + key).addEventListener('input', () => { control[key] = $('gen-cn-' + key).value; keep(); });
+  units.forEach((_, i) => {
+    cn('on', i).addEventListener('change', () => { control[i].on = cn('on', i).checked; keep(); render(); });
+    for (const key of LISTS) cn(key, i).addEventListener('change', () => { control[i][key] = cn(key, i).value; keep(); render(); });
+    for (const key of NUMBERS) cn(key, i).addEventListener('input', () => { control[i][key] = cn(key, i).value; keep(); });
+  });
   $('gen-from-run').addEventListener('click', generate);
   $('gen-from-close').addEventListener('click', () => box.close());
   $('gen-from-open').addEventListener('click', () => open());
@@ -423,9 +461,8 @@
       if (!sources.length && !(dt && dt.files.length)) return; // a text, say
       open();
       if (!sources.length) return say('That is not a picture: drop a png, jpg, webp, bmp or gif', true);
-      // One dropped on a picture takes its place, as one picked by a click on it does.
-      const c = ev.target.closest('.from-card'), i = c ? [...c.parentElement.children].indexOf(c) : -1;
-      add(sources, sources.length === 1 && i < pictures[state.tab].length ? i : -1);
+      // One dropped on a card goes there, in the place of the one it has, as one picked by a click on it does.
+      add(sources, sources.length === 1 ? cardsOf(state.tab).indexOf(ev.target.closest('.from-card')) : -1);
     });
   }
   takesDrops(box);
@@ -456,7 +493,16 @@
   window.BloomPictures = {
     open,
     isOpen: () => box.open,
-    count: (tab) => pictures[tab].length,
+    count,
+    // PNG Info's ControlNet (src/png-info.js): `given` is { <unit's place>: its boxes }, the others are unticked; `choice` the workflow and
+    // model it was made with, or null. The pictures are not in a file, so those in the box stay.
+    takeControl(given, choice) {
+      control.forEach((unit, i) => { Object.assign(unit, given[i] ? { ...given[i], on: true } : { on: false }); });
+      if (choice) state.control.choice = choice;
+      state.tab = 'control';
+      keep();
+      render();
+    },
     toPng, // a loaded workflow's own pictures are read the same way (src/own.js)
     // The PNG data URLs of the References tab that go with a run of the workflow called `name` (Edit's Refine and its spots).
     sentWith(name) {

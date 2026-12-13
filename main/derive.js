@@ -221,15 +221,20 @@ function hires(workflow, { upscaler, prompt = false, negative = false } = {}) {
       copy(id, as);
       let taken = 0;
       for (const h of holders) for (const [input, v] of Object.entries(h.inputs)) if (isLink(v) && String(v[0]) === id) { h.inputs[input] = [as, v[1]]; taken++; }
-      // ControlNet between the text and the sampler (control above): the second pass gets a copy of it, which takes the copy.
-      const cn = graph.kajiba_cn_apply;
-      if (cn && Object.values(cn.inputs).some((v) => isLink(v) && String(v[0]) === id)) {
-        if (!graph.kajiba_hr_cn_apply) {
-          copy('kajiba_cn_apply', 'kajiba_hr_cn_apply');
-          for (const h of holders) for (const [input, v] of Object.entries(h.inputs)) if (isLink(v) && v[0] === 'kajiba_cn_apply') h.inputs[input] = ['kajiba_hr_cn_apply', v[1]];
+      // ControlNet between the text and the sampler (control below): the second pass gets a copy of its chain, whose first takes the copy.
+      if (graph[controlApply(1)] && Object.values(graph[controlApply(1)].inputs).some((v) => isLink(v) && String(v[0]) === id)) {
+        const mine = (n) => 'kajiba_hr_cn_' + n + '_apply';
+        if (!graph[mine(1)]) {
+          let n = 1;
+          for (; graph[controlApply(n)]; n++) {
+            const c = copy(controlApply(n), mine(n)).inputs;
+            if (n > 1) Object.assign(c, { positive: [mine(n - 1), 0], negative: [mine(n - 1), 1] });
+          }
+          const last = controlApply(n - 1);
+          for (const h of holders) for (const [input, v] of Object.entries(h.inputs)) if (isLink(v) && v[0] === last) h.inputs[input] = [mine(n - 1), v[1]];
         }
-        const mine = graph.kajiba_hr_cn_apply.inputs;
-        for (const [input, v] of Object.entries(mine)) if (isLink(v) && String(v[0]) === id) { mine[input] = [as, v[1]]; taken++; }
+        const first = graph[mine(1)].inputs;
+        for (const [input, v] of Object.entries(first)) if (isLink(v) && String(v[0]) === id) { first[input] = [as, v[1]]; taken++; }
       }
       // A node between the text and the sampler: the copy would be read by nothing, and the second pass take the first's prompt
       // without a word (code review 2026-12-10-code-hires, 3).
@@ -380,6 +385,8 @@ function conditioning(graph, sampler, name, what) {
 // the control already, a line drawing or a depth map; Canny: its edges), and a ControlNet model on the sampler's positive and
 // negative (ControlNetApplyAdvanced), as Comfy's ControlNet templates do. ComfyUI fits the picture to the latent itself, cropped
 // round the middle (Forge's Crop and Resize). With a Union model, `type` says what the picture is; auto lets the model tell.
+// Up to MAX_CONTROLS of them (docs/bloom-pictures.md, stage 2; Forge's units), each put on what the one before gives, so that they all
+// steer the same picture. Units with the same model share its loader (and the depth maps theirs).
 // The families of the ControlNet models John has (Union promax, SDXL); another family's workflow takes none.
 const CONTROL_FAMILIES = ['sdxl', 'illustrious', 'pony'];
 // Depth (etapp 5e, Forge's depth_anything): Depth Anything 3 as Comfy's utility_depth_anything3_image_depth_estimation template
@@ -387,36 +394,38 @@ const CONTROL_FAMILIES = ['sdxl', 'illustrious', 'pony'];
 const CONTROL_MODULES = ['none', 'canny', 'depth'];
 const DEPTH_MODEL = 'depth_anything_3_mono_large.safetensors';
 const takesControl = (workflow) => CONTROL_FAMILIES.includes(workflow && workflow.family) && !why(workflow);
-function control(workflow, c) {
+const MAX_CONTROLS = 3;
+const controlApply = (n) => 'kajiba_cn_' + n + '_apply';
+function control(workflow, units) {
   if (!takesControl(workflow)) throw new Error(workflow.name + ' takes no ControlNet');
+  if (units.length > MAX_CONTROLS) throw new Error('ControlNet takes at most ' + MAX_CONTROLS + ' pictures');
   const { sampler } = find(workflow);
   const graph = JSON.parse(JSON.stringify(workflow.graph));
   const { holder, sides } = conditioning(graph, sampler, workflow.name, 'ControlNet');
   if (!sides.includes('positive') || !sides.includes('negative')) throw new Error(workflow.name + ' has no positive and negative for ControlNet');
-  graph.kajiba_cn_image = { class_type: 'LoadImage', inputs: { image: temp(c.image) }, _meta: { title: 'control picture (Bloom)' } };
-  let picture = ['kajiba_cn_image', 0];
-  if (c.module === 'canny') {
-    graph.kajiba_cn_canny = { class_type: 'Canny', inputs: { image: picture, low_threshold: c.low, high_threshold: c.high } };
-    picture = ['kajiba_cn_canny', 0];
-  }
-  if (c.module === 'depth') {
-    graph.kajiba_cn_da3 = { class_type: 'LoadDA3Model', inputs: { model_name: DEPTH_MODEL, weight_dtype: 'default' } };
-    graph.kajiba_cn_depth = { class_type: 'DA3Inference', inputs: { da3_model: ['kajiba_cn_da3', 0], image: picture, resolution: 504, resize_method: 'upper_bound_resize', mode: 'mono' } };
-    graph.kajiba_cn_render = { class_type: 'DA3Render', inputs: { da3_geometry: ['kajiba_cn_depth', 0], output: 'depth', 'output.normalization': 'v2_style', 'output.apply_sky_clip': false } };
-    picture = ['kajiba_cn_render', 0];
-  }
-  graph.kajiba_cn_model = { class_type: 'ControlNetLoader', inputs: { control_net_name: c.model } };
-  let net = ['kajiba_cn_model', 0];
-  if (c.type && c.type !== 'auto') {
-    graph.kajiba_cn_type = { class_type: 'SetUnionControlNetType', inputs: { control_net: net, type: c.type } };
-    net = ['kajiba_cn_type', 0];
-  }
-  graph.kajiba_cn_apply = {
-    class_type: 'ControlNetApplyAdvanced',
-    inputs: { positive: holder.inputs.positive, negative: holder.inputs.negative, control_net: net, image: picture, strength: c.strength, start_percent: c.start, end_percent: c.end },
+  const loaders = new Map(); // a ControlNet model's file: its loader
+  const add = (id, class_type, inputs, title) => {
+    graph[id] = { class_type, inputs, ...(title ? { _meta: { title } } : {}) };
+    return [id, 0];
   };
-  holder.inputs.positive = ['kajiba_cn_apply', 0];
-  holder.inputs.negative = ['kajiba_cn_apply', 1];
+  units.forEach((c, i) => {
+    const n = i + 1, id = (what) => 'kajiba_cn_' + n + '_' + what;
+    let picture = add(id('image'), 'LoadImage', { image: temp(c.image) }, 'control picture ' + n + ' (Bloom)');
+    if (c.module === 'canny') picture = add(id('canny'), 'Canny', { image: picture, low_threshold: c.low, high_threshold: c.high });
+    if (c.module === 'depth') {
+      if (!graph.kajiba_cn_da3) add('kajiba_cn_da3', 'LoadDA3Model', { model_name: DEPTH_MODEL, weight_dtype: 'default' });
+      const depth = add(id('depth'), 'DA3Inference', { da3_model: ['kajiba_cn_da3', 0], image: picture, resolution: 504, resize_method: 'upper_bound_resize', mode: 'mono' });
+      picture = add(id('render'), 'DA3Render', { da3_geometry: depth, output: 'depth', 'output.normalization': 'v2_style', 'output.apply_sky_clip': false });
+    }
+    if (!loaders.has(c.model)) loaders.set(c.model, add(id('model'), 'ControlNetLoader', { control_net_name: c.model }));
+    let net = loaders.get(c.model).slice();
+    if (c.type && c.type !== 'auto') net = add(id('type'), 'SetUnionControlNetType', { control_net: net, type: c.type });
+    add(controlApply(n), 'ControlNetApplyAdvanced', {
+      positive: holder.inputs.positive, negative: holder.inputs.negative, control_net: net, image: picture, strength: c.strength, start_percent: c.start, end_percent: c.end,
+    });
+    holder.inputs.positive = [controlApply(n), 0];
+    holder.inputs.negative = [controlApply(n), 1];
+  });
   return { ...workflow, graph };
 }
 
@@ -472,4 +481,4 @@ const isDetector = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
 // again): never in a workflow file (main/workflow.js KINDS), and their pictures are parts of a picture, not saved in output.
 const EDIT_KINDS = ['layer', 'mask', 'detect', 'detailer', 'spot', 'spotpart'];
 
-module.exports = { derive, hires, upscale, background, detect, spot, references, takesReferences, needsReferences, MAX_REFERENCES, control, takesControl, CONTROL_MODULES, DEPTH_MODEL, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };
+module.exports = { derive, hires, upscale, background, detect, spot, references, takesReferences, needsReferences, MAX_REFERENCES, control, MAX_CONTROLS, takesControl, CONTROL_MODULES, DEPTH_MODEL, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };

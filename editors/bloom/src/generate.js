@@ -616,23 +616,29 @@
     const base = valuesOf(d);
     const values = { ...base.values, ...got.values };
     let loras = got.loras || base.loras;
-    let note = '';
+    let note = '', missing = false;
     const known = png.lists[target] && png.lists[target].loras;
     if ('prompt' in got.values && known && !got.loras) {
       const entries = await comfy.loras(target).catch(() => []);
       const taken = Prompt.takeFromPrompt(String(values.prompt), loras, (stem) => Prompt.fileFor(stem, known), (file) => (entries.find((e) => e.name === file) || {}).activation);
       values.prompt = taken.prompt;
       loras = taken.rows;
-      if (taken.missing.length) note = ' Not on this computer, left in the prompt: ' + taken.missing.join(', ') + '.';
+      missing = taken.missing.length > 0;
+      if (missing) note = ' Not on this computer, left in the prompt: ' + taken.missing.join(', ') + '.';
     }
     stored.byWorkflow[target] = { values, loras, styles: got.styles || base.styles, own: { ...base.own, ...got.own } };
     // The Detailer's passes (ADetailer's keys): its settings are the same for every workflow (src/detailer.js).
     if (got.detailer && window.BloomDetailer) window.BloomDetailer.take(got.detailer);
+    // ControlNet's units are From pictures', with the model they were made with where it takes them.
+    if (got.control) {
+      window.BloomPictures.takeControl(got.control, d.control && values.model ? { workflow: target, model: String(values.model) } : null);
+      note += ' ControlNet\'s are in From pictures, where its pictures are to be added.';
+    }
     pngBox.close();
     choose(target);
     // Taken from Edit's tool row: Create shows what was taken.
     if (document.body.dataset.mode !== 'generate') setMode('generate');
-    say('Took the settings of ' + png.name + '.' + note, !!note);
+    say('Took the settings of ' + png.name + '.' + note, missing);
   }
   $('gen-png-use').addEventListener('click', () => usePng(false));
   $('gen-png-prompt').addEventListener('click', () => usePng(true));

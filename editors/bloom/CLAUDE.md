@@ -79,7 +79,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   Use the same LoRAs laddas ingen LoRA, inte heller en som en tagg eller en style nämner (`noLoras`, `Prompt.compose`). En workflow som inget kan
   utan en bild (`needsPicture`, MOSS edit) står bara i rutan (`createWorkflows`). Rutan är lika stor i varje läge.
   Edits tangenter, släpp och inklistringar på fönstret frågar `behindBox()` (`app.js`): en öppen `<dialog>` ligger över bilden, och utan
-  frågan tömde Delete lagret bakom. Korten görs om vid varje ändring, så `renderCards` ger fokus tillbaka till samma kort.
+  frågan tömde Delete lagret bakom. Kortens bilder görs om vid varje ändring, så `renderCards` ger fokus tillbaka till samma kort.
   `tests/pictures.e2e.test.js`, med en klein-attrapp (Kreas graf, familjen klein) i användarens workflows.
   **References** (etapp 5a): bilder en redigerande modell tar med prompten, "image 1" och framåt, högst fyra (`src/ref-form.js`).
   Huvudprocessen säger hur många en workflow tar (`references` i workflowens beskrivning, `Workflow.describe`, ur `Derive.takesReferences`: 4) och
@@ -87,11 +87,16 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   MOSS edit (etapp 5e) i sina textnoder (`TextEncodeQwenImage21`, `TextEncodeMOSSImageEdit`), som avgör sättet (`referenceWay`).
   `MOSS Image: edit` (`main/workflows/moss-edit.json`, med edit-LoRA:n) ändrar en bild den får, så runnern nekar den utan referens
   (`Derive.needsReferences`). Detailerns delar görs utan. Edits Refine, Inpaint och Spots tar flikens bilder (5b, `sentWith`).
-  **ControlNet** (etapp 5c, Forges ControlNet-enhet): rutans andra flik, en bild, för de workflows som tar den
-  (`control` i beskrivningen, `Derive.takesControl`: sdxl, illustrious, pony). `src/control-form.js` (rena regler). Förbehandlarna är
+  **ControlNet** (etapp 5c och `bloom-pictures.md` etapp 2, Forges ControlNet-enheter): rutans andra flik, upp till tre bilder, för de
+  workflows som tar dem (`control` i beskrivningen, `Derive.takesControl`: sdxl, illustrious, pony). Varje bild har egna inställningar och ett
+  kryss, och **behåller sin plats**: `pictures.control` är alltid tre lång med `null` där ingen är (referenserna står tätt; `P.placeFor`,
+  `P.without`). Korten är tre kopior av mallen `#gen-cn-unit`, med numret efter varje id (`gen-cn-weight-2`), och inställningarna finns kvar i
+  sidan när bilden görs om. `src/control-form.js` (rena regler, också `fromInfo` som läser en enhet ur en infotext). Förbehandlarna är
   kärnans: None, Canny och Depth (etapp 5e: Depth Anything 3 som Comfys mall kör den, `Derive.DEPTH_MODEL` i `geometry_estimation`;
-  listan har Depth bara när ComfyUI har noderna och filen). Huvudprocessen lägger `Derive.control` före Hires fix; en egen Hires-prompt får
-  en kopia av ControlNet-noden. Bara Create (runnern nekar annat), inte Detailerns delar. Infotexten har Forges `ControlNet 0`.
+  listan har Depth bara när ComfyUI har noderna och filen). Ett jobbs `control` är en **lista**; huvudprocessen lägger `Derive.control` före
+  Hires fix som en kedja (`kajiba_cn_1_apply` och framåt, en modell laddas en gång), och en egen Hires-prompt får en kopia av hela kedjan.
+  Bara Create (runnern nekar annat), inte Detailerns delar. Infotexten har Forges `ControlNet 0` till `2` i den ordning de skickades, och PNG
+  Info ställer in fliken efter dem (`BloomPictures.takeControl`); bilderna finns inte i filen. Hur många: `Derive.MAX_CONTROLS`.
   **Outpainting** (etapp 5d): Canvas-menyns val "Nothing, selected for Inpaint" gör duken större, markerar den nya delen
   (`Geom.outpaintRings`: 32 px in i bilden på sidorna som växte, mjuk kant 16) och ställer Refine på Fill, Whole image och Strength 1
   (`BloomRefine.outpaint`). `R.startFrom` gör det maskade ogenomskinligt, och en genomskinlig pixel ger ingen färg till Fill.
@@ -165,7 +170,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   värdena, vad som är fel) och `src/own.js` (kolumnen `#gen-own` bredvid inställningarna, bara när workflowen har några). Load workflows
   More controls kryssar dem; kolumnen får aldrig rulla, så ett kryss som inte får plats tas inte (`MOST`, `PICTURES`, `ROW`, `TEXT` är
   höjderna i `styles.css`: ändras en, ändra den andra; `tests/own.e2e.test.js` mäter en full kolumn). Värdena sparas per workflow,
-  bilderna inte. Med kolumnen framme visar raden under bilden sju resultat, alltid med det som visas (`Form.resultsShown`). `own-form.js` laddas före
+  bilderna inte. Med kolumnen framme visar raden under bilden sju resultat, alltid med det som visas (`Form.resultsShown`). `own-form.js` (och `control-form.js`) laddas före
   `png-info.js`. Samma fil laddad igen öppnas med valen den sparades med (`main/saved-workflows.js` `before`: samma noder), och
   Replace lägger den i den gamlas ställe (den gamla filen i papperskorgen); bara användarens egna går att ersätta. Ett ställe som tar ett
   bildsläpp själv har `data-drop`, så att ramen runt scenen inte tänds där och blir kvar.
@@ -189,8 +194,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
-  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `own-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `generate.js`,
-  `ref-form.js`, `control-form.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `pictures-form.js`, `pictures.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js`, `smith.js`, `tags.js`, `enhance.js`,
+  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `own-form.js`, `control-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `generate.js`,
+  `ref-form.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `pictures-form.js`, `pictures.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js`, `smith.js`, `tags.js`, `enhance.js`,
   `tag-complete.js`, `gallery-form.js`, `gallery.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 

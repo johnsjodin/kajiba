@@ -36,7 +36,7 @@ async function open(t) {
   await page.click('#mode-gen');
   await ready(page);
   const asked = () => fs.readFileSync(log, 'utf8');
-  return { app, page, errors, asked, graph: () => JSON.parse(asked().split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]) };
+  return { app, page, errors, asked, output: path.join(projects, 'output'), graph: () => JSON.parse(asked().split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]) };
 }
 async function ready(page) {
   await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
@@ -260,16 +260,17 @@ test('over Edit the box keeps the keys and the focus, says what comes and goes, 
   assert.match(await page.textContent('#gen-from-count'), /^2 pictures: Create's Count 2/);
   assert.match(await page.getAttribute('#gen-from-prompt', 'placeholder'), /Empty: Create's prompt, "a red fox"$/);
   assert.ok((await page.textContent('#gen-from-workflow')).length > 0);
-  // Two pictures for ControlNet: the first is used, and that is said.
+  // Four pictures for ControlNet: three have a place, and that is said.
   await page.click('#gen-from-tab-control');
   await page.evaluate(async () => {
     const dt = new DataTransfer(), c = Object.assign(document.createElement('canvas'), { width: 20, height: 20 });
     c.getContext('2d').fillRect(0, 0, 20, 20);
     const png = await new Promise((r) => c.toBlob(r));
-    for (const n of ['first.png', 'second.png']) dt.items.add(new File([png], n, { type: 'image/png' }));
+    for (const n of ['1.png', '2.png', '3.png', '4.png']) dt.items.add(new File([png], n, { type: 'image/png' }));
     document.getElementById('gen-from').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
-  await page.waitForFunction(() => document.getElementById('gen-from-status').textContent === 'ControlNet takes one picture: first.png is used');
+  await page.waitForFunction(() => document.getElementById('gen-from-status').textContent === 'ControlNet takes 3 pictures: take one out first');
+  assert.equal(await page.evaluate(() => window.BloomPictures.count('control')), 3);
   assert.deepEqual(errors, []);
 });
 
@@ -305,41 +306,121 @@ test('ControlNet: a model and a picture of its own go onto the sampler with Cann
   await inEdit(page, 90, 60, 'sketch.png');
   await page.click('#gen-from-open');
   await page.click('#gen-from-tab-control');
-  await page.waitForFunction(() => document.getElementById('gen-cn-model').value.startsWith('xinsir'));
-  assert.deepEqual(await page.$$eval('#gen-cn-module option', (os) => os.map((o) => o.textContent)), ['None', 'Canny', 'Depth']);
+  await page.waitForFunction(() => document.getElementById('gen-cn-model-1').value.startsWith('xinsir'));
+  assert.equal(await page.isDisabled('#gen-cn-weight-1'), true, 'no picture, nothing to set');
+  assert.deepEqual(await page.$$eval('#gen-cn-module-1 option', (os) => os.map((o) => o.textContent)), ['None', 'Canny', 'Depth']);
   assert.equal(await page.getAttribute('#gen-from-run', 'title'), 'Add a picture first');
   await pick(page, 'Illustrious: text to image');
-  await page.click('#gen-from-control-picture .ic-image');
+  await page.click('#gen-from-control .ic-image');
   await count(page, 'control', 1);
-  assert.deepEqual(await page.$$eval('#gen-from-size option', (os) => os.map((o) => o.text)), ['As Create: 1024 × 1024', 'As the picture: 1248 × 832']);
+  assert.deepEqual(await page.$$eval('#gen-from-size option', (os) => os.map((o) => o.text)), ['As Create: 1024 × 1024', 'As picture 1: 1248 × 832']);
   await page.fill('#gen-from-prompt', 'a fox');
-  await page.fill('#gen-cn-weight', '3');
+  await page.fill('#gen-cn-weight-1', '3');
   await page.click('#gen-from-run');
-  assert.equal(await status(page), 'ControlNet\'s Weight must be from 0 to 2');
-  assert.equal(await page.evaluate(() => [document.activeElement.id, document.activeElement.getAttribute('aria-invalid')].join()), 'gen-cn-weight,true');
+  assert.equal(await status(page), 'Picture 1\'s Weight must be from 0 to 2');
+  assert.equal(await page.evaluate(() => [document.activeElement.id, document.activeElement.getAttribute('aria-invalid')].join()), 'gen-cn-weight-1,true');
   assert.equal(/GRAPH /.test(asked()), false, 'nothing sent');
-  await page.fill('#gen-cn-weight', '0.8');
+  await page.fill('#gen-cn-weight-1', '0.8');
   await page.click('#gen-from-run');
   await made(page, 1);
-  assert.match(asked(), /UPLOAD \S+_control\.png temp 90x60/);
+  assert.match(asked(), /UPLOAD \S+_control1\.png temp 90x60/);
   let sent = graph();
-  assert.deepEqual(node(sent, 'KSampler').inputs.positive, ['kajiba_cn_apply', 0]);
-  assert.deepEqual([sent.kajiba_cn_apply.inputs.strength, sent.kajiba_cn_apply.inputs.image], [0.8, ['kajiba_cn_canny', 0]]);
+  assert.deepEqual(node(sent, 'KSampler').inputs.positive, ['kajiba_cn_1_apply', 0]);
+  assert.deepEqual([sent.kajiba_cn_1_apply.inputs.strength, sent.kajiba_cn_1_apply.inputs.image], [0.8, ['kajiba_cn_1_canny', 0]]);
   // Depth (etapp 5e): no thresholds, and Depth Anything 3's depth map is the control.
   await page.click('#gen-from-open');
   assert.equal(await page.getAttribute('#gen-from-tab-control', 'aria-selected'), 'true', 'the tab last shown');
-  await page.selectOption('#gen-cn-module', 'depth');
-  assert.equal(await page.isVisible('#gen-cn-low'), false);
+  await page.selectOption('#gen-cn-module-1', 'depth');
+  assert.equal(await page.isVisible('#gen-cn-low-1'), false);
   await page.click('#gen-from-run');
   await made(page, 2);
   sent = graph();
-  assert.deepEqual([sent.kajiba_cn_apply.inputs.image, sent.kajiba_cn_depth.inputs.image, sent.kajiba_cn_canny], [['kajiba_cn_render', 0], ['kajiba_cn_image', 0], undefined]);
-  // A picture dropped takes the place of the one there is.
+  assert.deepEqual([sent.kajiba_cn_1_apply.inputs.image, sent.kajiba_cn_1_depth.inputs.image, sent.kajiba_cn_1_canny], [['kajiba_cn_1_render', 0], ['kajiba_cn_1_image', 0], undefined]);
+  // A picture dropped on a card goes there, in the place of the one it has.
   await page.click('#gen-from-open');
-  await give(page, '#gen-from', 40, 40, 'other.png');
-  await page.waitForFunction(() => /other\.png, 40 × 40/.test(document.querySelector('#gen-from-control-picture .from-name').textContent));
+  await give(page, '#gen-from-control .from-card:nth-child(1)', 40, 40, 'other.png');
+  await page.waitForFunction(() => /other\.png, 40 × 40/.test(document.querySelector('#gen-from-control .from-name').textContent));
   assert.equal(await page.evaluate(() => window.BloomPictures.count('control')), 1);
   await page.click('#gen-from-close');
+  assert.deepEqual(errors, []);
+});
+
+test('ControlNet: three pictures each with settings of their own, left out without the tick, and read back by PNG Info', { skip }, async (t) => {
+  const { app, page, errors, graph, output } = await open(t);
+  const { answerDialogs } = require(path.join(ROOT, 'tests', 'helpers', 'app.js'));
+  const card = (i) => '#gen-from-control .from-card:nth-child(' + i + ')';
+  const inPlace = () => page.evaluate(() => [...document.querySelectorAll('#gen-from-control .from-card')].map((c) => (c.querySelector('.from-name') ? c.querySelector('.from-name').textContent.split(',')[0] : '')));
+  await page.click('#gen-from-open');
+  await page.click('#gen-from-tab-control');
+  await page.waitForFunction(() => document.getElementById('gen-cn-model-3').value.startsWith('xinsir'));
+  await pick(page, 'Illustrious: text to image');
+  await page.fill('#gen-from-prompt', 'a fox');
+  // Dropped on the third card, then anywhere: each keeps its place.
+  await give(page, card(3), 30, 20, 'c.png');
+  await count(page, 'control', 1);
+  assert.equal(await status(page), 'Picture 3 is in');
+  await give(page, '#gen-from', 40, 20, 'a.png');
+  await count(page, 'control', 2);
+  await give(page, 'paste', 50, 20, 'b.png');
+  await count(page, 'control', 3);
+  assert.deepEqual(await inPlace(), ['a.png', 'b.png', 'c.png']);
+  await page.selectOption('#gen-cn-module-2', 'depth');
+  await page.selectOption('#gen-cn-type-2', 'depth');
+  await page.fill('#gen-cn-weight-2', '0.5');
+  await page.fill('#gen-cn-end-2', '0.6');
+  await page.fill('#gen-cn-low-3', '0.3');
+  await page.selectOption('#gen-from-size', '2');
+  // What is wrong in the third is said and marked there; without its tick it is no hindrance.
+  await page.fill('#gen-cn-weight-3', '');
+  await page.click('#gen-from-run');
+  assert.equal(await status(page), 'Picture 3\'s Weight must be a number');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-cn-weight-3');
+  await page.uncheck('#gen-cn-on-3');
+  await page.click('#gen-from-run');
+  await made(page, 1);
+  let sent = graph();
+  assert.deepEqual([sent.kajiba_cn_1_apply.inputs.strength, sent.kajiba_cn_2_apply.inputs.strength, sent.kajiba_cn_2_apply.inputs.end_percent, sent.kajiba_cn_3_apply], [1, 0.5, 0.6, undefined]);
+  assert.deepEqual([node(sent, 'KSampler').inputs.positive, sent.kajiba_cn_2_apply.inputs.positive], [['kajiba_cn_2_apply', 0], ['kajiba_cn_1_apply', 0]]);
+  // One taken out leaves its place and its settings; the others stay where they are, and so does the size of the third.
+  await page.click('#gen-from-open');
+  await page.click(card(2) + ' .from-out');
+  assert.equal(await status(page), 'Picture 2 is taken out');
+  assert.deepEqual(await inPlace(), ['a.png', '', 'c.png']);
+  assert.equal(await page.evaluate(() => !!document.activeElement.closest('.from-card') && document.activeElement.textContent), 'Pick a picture', 'the focus stays on the card');
+  assert.deepEqual([await page.inputValue('#gen-cn-weight-2'), await page.isDisabled('#gen-cn-weight-2'), await page.inputValue('#gen-from-size')], ['0.5', true, '2']);
+  await page.check('#gen-cn-on-3');
+  await page.fill('#gen-cn-weight-3', '0.7');
+  await page.click('#gen-from-run');
+  await made(page, 2);
+  sent = graph();
+  assert.deepEqual([sent.kajiba_cn_2_apply.inputs.strength, sent.kajiba_cn_2_canny.inputs.low_threshold, sent.kajiba_cn_3_apply], [0.7, 0.3, undefined], 'the two that go');
+  // None ticked: that is why nothing is made.
+  await page.click('#gen-from-open');
+  await page.uncheck('#gen-cn-on-1');
+  await page.uncheck('#gen-cn-on-3');
+  assert.equal(await page.getAttribute('#gen-from-run', 'title'), 'Tick a picture first: those without a tick are left out');
+  // A new picture on a card without a tick is ticked.
+  await give(page, card(1), 60, 20, 'd.png');
+  await page.waitForFunction(() => document.getElementById('gen-cn-on-1').checked);
+  await page.click('#gen-from-close');
+
+  // PNG Info gives the first picture's two units back to the cards, and leaves the third out.
+  const saved = fs.readdirSync(output, { recursive: true }).map(String).filter((f) => f.endsWith('.png')).sort();
+  await answerDialogs(app, { paths: [path.join(output, saved[0])] });
+  await page.click('#mode-edit');
+  await page.click('#btn-png-info');
+  await page.waitForFunction(() => document.getElementById('gen-png').open);
+  const rows = await page.$$eval('#gen-png-rows tr', (trs) => trs.map((tr) => [tr.querySelector('b').textContent, tr.children[2].textContent]));
+  assert.deepEqual(rows.filter(([part]) => /^ControlNet/.test(part)), [['ControlNet 0', 'From pictures, ControlNet, Picture 1, without the picture'], ['ControlNet 1', 'From pictures, ControlNet, Picture 2, without the picture']]);
+  await page.click('#gen-png-use');
+  await page.waitForFunction(() => !document.getElementById('gen-png').open);
+  assert.match(await page.textContent('#status'), /ControlNet's are in From pictures, where its pictures are to be added\.$/);
+  await page.click('#gen-from-open');
+  assert.equal(await page.getAttribute('#gen-from-tab-control', 'aria-selected'), 'true');
+  assert.equal(await page.textContent('#gen-from-workflow'), 'Illustrious: text to image');
+  assert.deepEqual([await page.inputValue('#gen-cn-weight-1'), await page.inputValue('#gen-cn-module-2'), await page.inputValue('#gen-cn-type-2'), await page.inputValue('#gen-cn-weight-2'), await page.inputValue('#gen-cn-end-2')], ['1', 'depth', 'depth', '0.5', '0.6']);
+  assert.deepEqual([await page.isChecked('#gen-cn-on-1'), await page.isChecked('#gen-cn-on-3')], [true, false], 'the third was not in it');
+  assert.deepEqual(await inPlace(), ['d.png', '', 'c.png'], 'the pictures stay');
   assert.deepEqual(errors, []);
 });
 
@@ -368,11 +449,16 @@ test('the box is as large in every state, with nothing that scrolls or runs out 
   await same('References, full');
   await page.click('#gen-from-tab-control');
   await same('ControlNet');
-  await give(page, '#gen-from', 2000, 300, 'x'.repeat(80) + '.png');
-  await count(page, 'control', 1);
-  await same('ControlNet with a picture');
+  for (let i = 1; i <= 3; i++) {
+    await give(page, '#gen-from', 2000, 300 * i, 'x'.repeat(80) + i + '.png');
+    await count(page, 'control', i);
+    await same('ControlNet with ' + i);
+  }
+  await page.selectOption('#gen-cn-module-2', 'depth');
+  await page.uncheck('#gen-cn-on-3');
+  await same('ControlNet, one without Canny and one without its tick');
   await page.click('#gen-from-more');
-  await same('ControlNet with a picture, More');
+  await same('ControlNet with pictures, More');
   await page.evaluate(() => { document.getElementById('gen-from-status').textContent = 'A long line of what is wrong '.repeat(20); });
   await same('with something said');
   assert.deepEqual(errors, []);

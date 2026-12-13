@@ -60,12 +60,17 @@ function seedsFor(seed, count, batch, random) {
   return Array.from({ length: count }, (_, i) => first + i * batch);
 }
 
-// ControlNet's settings from the page (main/derive.js control), checked: { image (a PNG data URL, read by the caller), model, type,
+// ControlNet's units from the page (main/derive.js control), a list, each checked: { image (a PNG data URL, read by the caller), model, type,
 // module (none or canny), strength 0 to 2, start and end 0 to 1 with start before end, low and high (Canny's, 0.01 to 0.99) }.
 // What ComfyUI has (the model, the type) it says itself, as for any value (missing in main/workflow.js).
-function controlOf(c, workflow) {
-  if (!c || typeof c !== 'object') throw new Error('ControlNet must say its model and picture');
+function controlsOf(units, workflow) {
+  if (!Array.isArray(units) || !units.length) throw new Error('ControlNet must be a list of its pictures');
   if (!Derive.takesControl(workflow)) throw new Error(workflow.name + ' takes no ControlNet');
+  if (units.length > Derive.MAX_CONTROLS) throw new Error('ControlNet takes at most ' + Derive.MAX_CONTROLS + ' pictures');
+  return units.map(controlOf);
+}
+function controlOf(c) {
+  if (!c || typeof c !== 'object') throw new Error('ControlNet must say its model and picture');
   if (typeof c.model !== 'string' || !c.model) throw new Error('ControlNet needs a model');
   const module = c.module === undefined ? 'none' : c.module;
   if (!Derive.CONTROL_MODULES.includes(module)) throw new Error('ControlNet\'s preprocessor is none, canny or depth, not ' + String(module));
@@ -89,8 +94,8 @@ function controlOf(c, workflow) {
 // A picture from the page for Refine and Inpaint: a PNG as a data URL (a file goes to and from the page as text), checked to be a
 // PNG of a size ComfyUI takes, as its bytes. `what` names it in the error.
 const MAX_PICTURE = 256 * 1024 * 1024;
-// A reference or a control picture: the page sends them at most 2 MP (src/ref-form.js), well under this. Four of them and the
-// control picture go with one job, so that a job cannot make this process hold gigabytes (security review of stage 5).
+// A reference or a control picture: the page sends them at most 2 MP (src/ref-form.js), well under this. Four of them or three
+// control pictures go with one job, so that a job cannot make this process hold gigabytes (security review of stage 5).
 const MAX_HELD = 32 * 1024 * 1024;
 function pngIn(url, what, most = MAX_PICTURE) {
   const head = 'data:image/png;base64,';
@@ -395,11 +400,11 @@ function create(options) {
         return upload('own' + (i + 1), there ? pngIn(given[id], o.label, MAX_HELD) : Png.blank());
       });
       const ownPictures = Object.fromEntries(boxes.map((o, i) => [Own.idOf(o), Derive.temp(ownUploads[i].name)]));
-      // ControlNet (main/derive.js control): its picture uploaded like the references, put on before Hires fix, so both passes take it.
-      const c = request.control === undefined ? null : controlOf(request.control, workflow);
-      const cnUpload = c && upload('control', pngIn(request.control.image, 'The control picture', MAX_HELD));
-      const made = c ? Derive.control(withRefs(workflow), { ...c, image: cnUpload.name }) : withRefs(workflow);
-      return { workflow: request.hires ? Derive.hires(made, hiresOf(request.hires)) : made, uploads: refUploads.concat(cnUpload ? [cnUpload] : [], ownUploads), control: c, ownPictures };
+      // ControlNet (main/derive.js control): its pictures uploaded like the references, put on before Hires fix, so both passes take it.
+      const units = request.control === undefined ? null : controlsOf(request.control, workflow);
+      const cnUploads = (units || []).map((_, i) => upload('control' + (i + 1), pngIn(request.control[i].image, 'Control picture ' + (i + 1), MAX_HELD)));
+      const made = units ? Derive.control(withRefs(workflow), units.map((c, i) => ({ ...c, image: cnUploads[i].name }))) : withRefs(workflow);
+      return { workflow: request.hires ? Derive.hires(made, hiresOf(request.hires)) : made, uploads: refUploads.concat(cnUploads, ownUploads), control: units, ownPictures };
     }
     if (workflow.kind !== 'generate') throw new Error('Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind);
     const images = request.images || {};
@@ -436,7 +441,7 @@ function create(options) {
       noLoras: request.noLoras === true, // From pictures without Use the same LoRAs: none, also none a style names
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
       own: ownValues(workflow, request.own), ownPictures: ownPictures || {},
-      ...(control ? { control } : {}), // ControlNet's settings for the infotext (its picture is not kept)
+      ...(control ? { control } : {}), // ControlNet's settings for the infotext (its pictures are not kept)
       folder,
     };
     delete job.values.seed;

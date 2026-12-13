@@ -116,7 +116,7 @@ function infotext(job, seed, version) {
     ['Hires sampler', v.hr_sampler !== v.sampler ? v.hr_sampler && (SAMPLERS[v.hr_sampler] || v.hr_sampler) : null],
     ['Hires schedule type', v.hr_scheduler !== v.scheduler ? v.hr_scheduler && (SCHEDULERS[v.hr_scheduler] || v.hr_scheduler) : null],
     ...(Array.isArray(job.detail) ? detailSettings(job.detail) : []),
-    ['ControlNet 0', job.control ? controlSettings(job.control) : null],
+    ...(Array.isArray(job.control) ? job.control.map((c, i) => ['ControlNet ' + i, controlSettings(c)]) : []),
     ['VAE', v.vae && stem(v.vae)], ['Workflow', job.workflow],
     // What the prompt was made from, when it is not the prompt itself (styles, tags, wildcards), as Dynamic Prompts writes it.
     ['Template', t.prompt !== undefined && t.prompt !== v.prompt ? t.prompt : null],

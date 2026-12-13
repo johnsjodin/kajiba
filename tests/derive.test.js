@@ -337,40 +337,63 @@ test('ControlNet for the SDXL families: the picture, Canny or not, the model wit
   const takers = all.filter((w) => Derive.takesControl(w)).map((w) => w.family).sort();
   assert.deepEqual(takers, ['illustrious', 'sdxl']);
   const c = { image: 'c.png', model: 'union.safetensors', type: 'canny/lineart/anime_lineart/mlsd', module: 'canny', strength: 0.8, start: 0, end: 0.6, low: 0.3, high: 0.7 };
-  const d = Derive.control(sdxl, c);
+  const d = Derive.control(sdxl, [c]);
   assert.equal(JSON.stringify(sdxl), before, 'the workflow given is as it was');
   const g = d.graph, s = g[samplerOf(sdxl)], was = sdxl.graph[samplerOf(sdxl)];
-  assert.equal(g.kajiba_cn_image.inputs.image, 'c.png [temp]');
-  assert.deepEqual(g.kajiba_cn_canny.inputs, { image: ['kajiba_cn_image', 0], low_threshold: 0.3, high_threshold: 0.7 });
-  assert.deepEqual(g.kajiba_cn_type.inputs, { control_net: ['kajiba_cn_model', 0], type: 'canny/lineart/anime_lineart/mlsd' });
-  assert.deepEqual(g.kajiba_cn_apply.inputs, {
-    positive: was.inputs.positive, negative: was.inputs.negative, control_net: ['kajiba_cn_type', 0], image: ['kajiba_cn_canny', 0], strength: 0.8, start_percent: 0, end_percent: 0.6,
+  assert.equal(g.kajiba_cn_1_image.inputs.image, 'c.png [temp]');
+  assert.deepEqual(g.kajiba_cn_1_canny.inputs, { image: ['kajiba_cn_1_image', 0], low_threshold: 0.3, high_threshold: 0.7 });
+  assert.deepEqual(g.kajiba_cn_1_type.inputs, { control_net: ['kajiba_cn_1_model', 0], type: 'canny/lineart/anime_lineart/mlsd' });
+  assert.deepEqual(g.kajiba_cn_1_apply.inputs, {
+    positive: was.inputs.positive, negative: was.inputs.negative, control_net: ['kajiba_cn_1_type', 0], image: ['kajiba_cn_1_canny', 0], strength: 0.8, start_percent: 0, end_percent: 0.6,
   });
-  assert.deepEqual([s.inputs.positive, s.inputs.negative], [['kajiba_cn_apply', 0], ['kajiba_cn_apply', 1]]);
+  assert.deepEqual([s.inputs.positive, s.inputs.negative], [['kajiba_cn_1_apply', 0], ['kajiba_cn_1_apply', 1]]);
   // No preprocessor and Union's auto: the picture and the model go in as they are.
-  const plain = Derive.control(sdxl, { ...c, module: 'none', type: 'auto' }).graph;
-  assert.equal(plain.kajiba_cn_canny, undefined);
-  assert.equal(plain.kajiba_cn_type, undefined);
-  assert.deepEqual([plain.kajiba_cn_apply.inputs.image, plain.kajiba_cn_apply.inputs.control_net], [['kajiba_cn_image', 0], ['kajiba_cn_model', 0]]);
+  const plain = Derive.control(sdxl, [{ ...c, module: 'none', type: 'auto' }]).graph;
+  assert.equal(plain.kajiba_cn_1_canny, undefined);
+  assert.equal(plain.kajiba_cn_1_type, undefined);
+  assert.deepEqual([plain.kajiba_cn_1_apply.inputs.image, plain.kajiba_cn_1_apply.inputs.control_net], [['kajiba_cn_1_image', 0], ['kajiba_cn_1_model', 0]]);
   // Depth (etapp 5e): Depth Anything 3 as Comfy's template runs it, its grey depth map the control.
-  const deep = Derive.control(sdxl, { ...c, module: 'depth' }).graph;
+  const deep = Derive.control(sdxl, [{ ...c, module: 'depth' }]).graph;
   assert.deepEqual(deep.kajiba_cn_da3.inputs, { model_name: Derive.DEPTH_MODEL, weight_dtype: 'default' });
-  assert.deepEqual(deep.kajiba_cn_depth.inputs, { da3_model: ['kajiba_cn_da3', 0], image: ['kajiba_cn_image', 0], resolution: 504, resize_method: 'upper_bound_resize', mode: 'mono' });
-  assert.deepEqual(deep.kajiba_cn_render.inputs, { da3_geometry: ['kajiba_cn_depth', 0], output: 'depth', 'output.normalization': 'v2_style', 'output.apply_sky_clip': false });
-  assert.deepEqual(deep.kajiba_cn_apply.inputs.image, ['kajiba_cn_render', 0]);
-  assert.equal(deep.kajiba_cn_canny, undefined);
+  assert.deepEqual(deep.kajiba_cn_1_depth.inputs, { da3_model: ['kajiba_cn_da3', 0], image: ['kajiba_cn_1_image', 0], resolution: 504, resize_method: 'upper_bound_resize', mode: 'mono' });
+  assert.deepEqual(deep.kajiba_cn_1_render.inputs, { da3_geometry: ['kajiba_cn_1_depth', 0], output: 'depth', 'output.normalization': 'v2_style', 'output.apply_sky_clip': false });
+  assert.deepEqual(deep.kajiba_cn_1_apply.inputs.image, ['kajiba_cn_1_render', 0]);
+  assert.equal(deep.kajiba_cn_1_canny, undefined);
   // Hires fix's second pass takes the same conditioning; built, every link points at a node.
   const hi = Derive.hires(d, { upscaler: 'latent' });
-  for (const k of Object.values(hi.graph).filter((n) => n.class_type === 'KSampler')) assert.deepEqual(k.inputs.positive, ['kajiba_cn_apply', 0]);
+  for (const k of Object.values(hi.graph).filter((n) => n.class_type === 'KSampler')) assert.deepEqual(k.inputs.positive, ['kajiba_cn_1_apply', 0]);
   const built = Workflow.build(hi, { values: { prompt: 'x' } });
   for (const node of Object.values(built)) for (const v of Object.values(node.inputs)) if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string') assert.ok(built[v[0]], 'a link to ' + v[0]);
   // A Hires prompt and negative of their own: the second pass takes a copy of ControlNet with them, the first the one it had.
   const own = Derive.hires(d, { upscaler: 'latent', prompt: true, negative: true }).graph;
-  assert.deepEqual([own.kajiba_hr_sampler.inputs.positive, own.kajiba_hr_sampler.inputs.negative], [['kajiba_hr_cn_apply', 0], ['kajiba_hr_cn_apply', 1]]);
-  assert.deepEqual([own.kajiba_hr_cn_apply.inputs.positive[0], own.kajiba_hr_cn_apply.inputs.negative[0]], ['kajiba_hr_prompt', 'kajiba_hr_negative']);
-  assert.deepEqual(own.kajiba_cn_apply.inputs, g.kajiba_cn_apply.inputs, 'the first pass\'s is as it was');
-  assert.deepEqual(own[samplerOf(sdxl)].inputs.positive, ['kajiba_cn_apply', 0]);
-  assert.throws(() => Derive.control(all.find((w) => w.family === 'klein'), c), /takes no ControlNet/);
+  assert.deepEqual([own.kajiba_hr_sampler.inputs.positive, own.kajiba_hr_sampler.inputs.negative], [['kajiba_hr_cn_1_apply', 0], ['kajiba_hr_cn_1_apply', 1]]);
+  assert.deepEqual([own.kajiba_hr_cn_1_apply.inputs.positive[0], own.kajiba_hr_cn_1_apply.inputs.negative[0]], ['kajiba_hr_prompt', 'kajiba_hr_negative']);
+  assert.deepEqual(own.kajiba_cn_1_apply.inputs, g.kajiba_cn_1_apply.inputs, 'the first pass\'s is as it was');
+  assert.deepEqual(own[samplerOf(sdxl)].inputs.positive, ['kajiba_cn_1_apply', 0]);
+  assert.throws(() => Derive.control(all.find((w) => w.family === 'klein'), [c]), /takes no ControlNet/);
+});
+
+test('several ControlNet pictures are a chain, each with its own settings; one model and the depth model are loaded once', () => {
+  const sdxl = byName('SDXL'), was = sdxl.graph[samplerOf(sdxl)].inputs;
+  const c = { image: 'a.png', model: 'union.safetensors', type: 'depth', module: 'depth', strength: 0.8, start: 0, end: 0.8 };
+  const units = [c, { ...c, image: 'b.png', strength: 0.3 }, { ...c, image: 'c.png', model: 'canny.safetensors', type: 'auto', module: 'canny', low: 0.4, high: 0.8, strength: 0.5 }];
+  const d = Derive.control(sdxl, units), g = d.graph, apply = (n, graph = g) => graph['kajiba_cn_' + n + '_apply'].inputs;
+  assert.deepEqual([apply(1).positive, apply(1).negative], [was.positive, was.negative], 'the first takes the text');
+  for (const n of [2, 3]) assert.deepEqual([apply(n).positive, apply(n).negative], [['kajiba_cn_' + (n - 1) + '_apply', 0], ['kajiba_cn_' + (n - 1) + '_apply', 1]]);
+  assert.deepEqual([g[samplerOf(sdxl)].inputs.positive, g[samplerOf(sdxl)].inputs.negative], [['kajiba_cn_3_apply', 0], ['kajiba_cn_3_apply', 1]], 'the sampler takes the last');
+  assert.deepEqual([1, 2, 3].map((n) => [apply(n).strength, g['kajiba_cn_' + n + '_image'].inputs.image]), [[0.8, 'a.png [temp]'], [0.3, 'b.png [temp]'], [0.5, 'c.png [temp]']]);
+  const of = (type, graph = g) => Object.values(graph).filter((k) => k.class_type === type).length;
+  assert.deepEqual([of('ControlNetLoader'), of('LoadDA3Model'), of('DA3Inference'), of('Canny')], [2, 1, 2, 1]);
+  assert.deepEqual([g.kajiba_cn_2_type.inputs.control_net, apply(3).control_net], [['kajiba_cn_1_model', 0], ['kajiba_cn_3_model', 0]]);
+  // Hires fix with a prompt of its own: its pass has the whole chain again, from its prompt and the first pass's negative.
+  const hi = Derive.hires(d, { upscaler: 'latent', prompt: true }), h = hi.graph;
+  assert.deepEqual([h.kajiba_hr_sampler.inputs.positive, h.kajiba_hr_cn_3_apply.inputs.positive, h.kajiba_hr_cn_2_apply.inputs.negative, h.kajiba_hr_cn_1_apply.inputs.positive[0], h.kajiba_hr_cn_1_apply.inputs.negative],
+    [['kajiba_hr_cn_3_apply', 0], ['kajiba_hr_cn_2_apply', 0], ['kajiba_hr_cn_1_apply', 1], 'kajiba_hr_prompt', was.negative]);
+  assert.deepEqual([1, 2, 3].map((n) => apply(n, h)), [1, 2, 3].map((n) => apply(n)), 'the first pass\'s chain is as it was');
+  assert.deepEqual([of('ControlNetLoader', h), of('LoadDA3Model', h)], [2, 1]);
+  const built = Workflow.build(hi, { values: { prompt: 'x' } });
+  for (const node of Object.values(built)) for (const v of Object.values(node.inputs)) if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string') assert.ok(built[v[0]], 'a link to ' + v[0]);
+  assert.throws(() => Derive.control(sdxl, [c, c, c, c]), /at most 3 pictures/);
 });
 
 test('references go with Refine and with Hires fix: Hires fix\'s second guider takes the same conditioning', () => {

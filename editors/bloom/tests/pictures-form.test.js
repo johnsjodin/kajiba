@@ -47,13 +47,27 @@ test('a picture\'s size: its own when it is about the model\'s, else its shape a
 test('Size says what each choice makes; a choice of a picture that is gone is Create\'s', () => {
   const list = P.sizes('references', { width: 1344, height: 768 }, [{ width: 832, height: 1216 }, { width: 64, height: 64 }], { width: 1024, height: 1024 });
   assert.deepEqual(list.map((s) => s.label), ['As Create: 1344 × 768', 'As image 1: 832 × 1216', 'As image 2: 1024 × 1024']);
-  assert.equal(P.sizes('control', { width: 1, height: 1 }, [{ width: 832, height: 1216 }], null)[1].label, 'As the picture: 832 × 1216', 'ControlNet has one');
+  assert.deepEqual(P.sizes('control', { width: 1, height: 1 }, [null, { width: 832, height: 1216 }, null], null).slice(1).map((s) => [s.value, s.label]), [['1', 'As picture 2: 832 × 1216']], 'a place without a picture has none');
   assert.equal(P.sizeChosen(list, '1').height, 1024);
   assert.equal(P.sizeChosen(list, '3').width, 1344);
 });
 
 test('the size chosen goes with its picture when another is taken out, and is Create\'s when its own is', () => {
-  assert.deepEqual(['create', '0', '1', '2'].map((v) => P.sizeWithout(v, 1)), ['create', '0', 'create', '1']);
+  assert.deepEqual(['create', '0', '1', '2'].map((v) => P.sizeWithout('references', v, 1)), ['create', '0', 'create', '1']);
+  assert.deepEqual(['create', '0', '1', '2'].map((v) => P.sizeWithout('control', v, 1)), ['create', '0', 'create', '2'], 'ControlNet\'s keep their places');
+});
+
+test('a new reference is the next in the row, and one taken out leaves no gap; a ControlNet picture keeps its place and its settings', () => {
+  const [a, b, c] = ['a', 'b', 'c'];
+  assert.deepEqual([[], [a], [a, b, c], [a, b, c, a]].map((l) => P.placeFor('references', l)), [0, 1, 3, -1]);
+  assert.deepEqual([[null, null, null], [a, null, c], [null, b, null], [a, b, c]].map((l) => P.placeFor('control', l)), [0, 1, 0, -1]);
+  assert.deepEqual([P.without('references', [a, b, c], 1), P.without('control', [a, b, c], 1)], [[a, c], [a, null, c]]);
+});
+
+test('the box has room for as many pictures as the main process takes', () => {
+  const Derive = require('../../../main/derive.js');
+  assert.deepEqual(P.MOST, { references: Derive.MAX_REFERENCES, control: Derive.MAX_CONTROLS });
+  assert.equal(require('../src/control-form.js').UNITS, Derive.MAX_CONTROLS);
 });
 
 test('how many pictures Create\'s Count and Batch make is said when it is more than one', () => {

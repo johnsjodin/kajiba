@@ -6,6 +6,7 @@
   'use strict';
   const Prompt = root.BloomPrompt || require('./prompt.js');
   const OwnForm = root.BloomOwnForm || require('./own-form.js');
+  const Control = root.BloomControlForm || require('./control-form.js');
 
   // ComfyUI's names for samplers and schedulers as Forge writes them.
   const SAMPLERS = {
@@ -193,6 +194,14 @@
       row('ADetailer', found.map((q) => q['model classes'] || q.model).join(', '), 'Detailer on: ' + said.join(', '), { detailer: { on: true, passes: out } });
     }
 
+    // A ControlNet unit: the settings of that picture in From pictures. The picture itself is in no file.
+    function controlNet(part, v) {
+      const i = Number(part.slice('ControlNet '.length)), got = Control.fromInfo(v, (lists[target] || {}).control);
+      if (i >= Control.UNITS) return row(part, v, 'From pictures has room for ' + Control.UNITS);
+      if (got.error) return row(part, v, got.error);
+      row(part, v, 'From pictures, ControlNet, Picture ' + (i + 1) + ', without the picture' + got.notes.map((n) => '. ' + n).join(''), { control: { [i]: got.form } });
+    }
+
     function rest(part, v) {
       if (part === 'Steps') number('steps', 'Steps', v);
       else if (part === 'CFG scale') number('cfg', 'CFG', v);
@@ -218,15 +227,15 @@
         else row(part, v, list(key) ? 'Not on this computer' : 'Not known until ComfyUI is ready');
       } else if (part === 'Workflow') row(part, v, why === 'the workflow it was made with' ? 'Workflow ' + target : (ctx.elsewhere || []).includes(v) ? 'Made in From pictures, where this workflow is' : 'Bloom has no workflow called ' + v);
       else if (part === 'Template' || part === 'Negative Template') row(part, v, 'The ' + (part === 'Template' ? 'prompt' : 'negative') + ' above');
-      else if (/^ControlNet \d+$/.test(part)) row(part, v, 'Set in From pictures, under ControlNet');
+      else if (/^ControlNet \d+$/.test(part)) controlNet(part, v);
       else row(part, v, 'Not in Bloom');
     }
   }
 
-  // The values the ticked rows give: { values, loras, styles }; `only` takes only the prompt's rows (Prompt only).
+  // The values the ticked rows give: { values, loras, styles, detailer, own, control }; `only` takes only the prompt's rows (Prompt only).
   function picked(rows, only) {
     const values = {};
-    let loras = null, styles = null, detailer = null, own = null;
+    let loras = null, styles = null, detailer = null, own = null, control = null;
     for (const r of rows) {
       if (!r.set || !r.on) continue;
       if (only && !('prompt' in r.set || 'negative' in r.set || 'loras' in r.set || 'styles' in r.set)) continue;
@@ -235,10 +244,11 @@
         else if (k === 'styles') styles = v;
         else if (k === 'detailer') detailer = v;
         else if (k === 'own') own = { ...own, ...v };
+        else if (k === 'control') control = { ...control, ...v };
         else values[k] = v;
       }
     }
-    return { values, loras, styles, detailer, own };
+    return { values, loras, styles, detailer, own, control };
   }
 
   const api = { SAMPLERS, SCHEDULERS, LATENT_UPSCALERS, comfyName, parse, plan, picked };

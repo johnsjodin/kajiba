@@ -12,6 +12,16 @@
   const NAMES = { references: 'References', control: 'ControlNet' };
   // What a picture is called in each: the prompt names an edit model's pictures so, and ControlNet's are never named in it.
   const pictureName = (tab, i) => (tab === 'references' ? 'image ' : 'Picture ') + (i + 1);
+  // How many each takes (main/derive.js MAX_REFERENCES and MAX_CONTROLS; tests/pictures-form.test.js holds them together).
+  const MOST = { references: 4, control: 3 };
+  // The place a new picture gets, or -1 when there is none. References stand in a row, without gaps: the next one. ControlNet's each
+  // have settings of their own, so a picture keeps its place and leaves it empty (null): the first that is empty.
+  function placeFor(tab, list) {
+    if (tab === 'control') return list.findIndex((p) => !p);
+    return list.length < MOST.references ? list.length : -1;
+  }
+  // The pictures without the one at `i`.
+  const without = (tab, list, i) => (tab === 'control' ? list.map((p, k) => (k === i ? null : p)) : list.filter((_, k) => k !== i));
   // How each is made, kept for each workflow once it is changed in the box.
   const SAMPLING = ['steps', 'cfg', 'sampler', 'scheduler', 'seed'];
 
@@ -74,17 +84,21 @@
     return { width: side(picture.width), height: side(picture.height) };
   }
 
-  // The choices in Size: Create's, then each picture's. A choice of a picture taken out is Create's (`size`).
+  // The choices in Size: Create's, then each picture's (a place without one has none). A choice of a picture taken out is Create's (`size`).
   function sizes(tab, create, pictures, model) {
     const out = [{ value: 'create', label: 'As Create: ' + create.width + ' × ' + create.height, width: create.width, height: create.height }];
     pictures.forEach((p, i) => {
+      if (!p) return;
       const s = sizeOf(p, model);
-      out.push({ value: String(i), label: 'As ' + (tab === 'control' ? 'the picture' : pictureName(tab, i)) + ': ' + s.width + ' × ' + s.height, ...s });
+      out.push({ value: String(i), label: 'As ' + pictureName(tab, i).toLowerCase() + ': ' + s.width + ' × ' + s.height, ...s });
     });
     return out;
   }
-  // The choice once picture `i` is taken out: a later one moves up with its picture, and the one taken out leaves Create's.
-  const sizeWithout = (value, i) => (value === 'create' || Number(value) < i ? value : Number(value) === i ? 'create' : String(Number(value) - 1));
+  // The choice once picture `i` is taken out: the one taken out leaves Create's, and a later reference moves up with its picture.
+  function sizeWithout(tab, value, i) {
+    if (value === 'create' || Number(value) < i) return value;
+    return Number(value) === i ? 'create' : tab === 'control' ? value : String(Number(value) - 1);
+  }
   const sizeChosen = (list, value) => list.find((s) => s.value === value) || list[0];
 
   // --- The run ---
@@ -124,7 +138,7 @@
     return on.length ? on.join(', ') : 'Create has none for ' + (kept.lorasOf || d.name);
   }
 
-  const api = { TABS, NAMES, SAMPLING, pictureName, clean, blankTab, takers, groups, choice, sizeOf, sizes, sizeWithout, sizeChosen, formOf, along, howMany };
+  const api = { TABS, NAMES, MOST, SAMPLING, pictureName, placeFor, without, clean, blankTab, takers, groups, choice, sizeOf, sizes, sizeWithout, sizeChosen, formOf, along, howMany };
   root.BloomPicturesForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
