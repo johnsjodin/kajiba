@@ -1,7 +1,7 @@
 'use strict';
 // Edit's Refine and inpaint in the real app (src/refine.js), with a stand-in ComfyUI (tests/helpers/fake-comfy.js) on a port of its
-// own: Refine of the whole picture with Create's workflow, a box out of bounds, the result shown and Apply as one undo step; and
-// Inpaint from a Mask layer, the masked part made at the workflow's size and put back cut to the mask, under the Mask layer.
+// own: Refine of the whole picture with Create's workflow, a box out of bounds, the result a layer at once as one undo step, the next run
+// from the original again until Keep or a change to the picture (John, 2026-12-13); and Inpaint from a Mask layer, the masked part made at the workflow's size and put back cut to the mask, under the Mask layer.
 // KAJIBA_SKIP_E2E=1 leaves it out.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -59,10 +59,23 @@ const pixel = (page, name, x, y) => page.evaluate(([n, px, py]) => {
 const done = (page, count) => page.waitForFunction((n) => {
   const run = document.getElementById('ref-run');
   return (run.textContent === 'Refine' || run.textContent === 'Inpaint') && document.querySelectorAll('.ref-thumb').length === n
-    && !document.getElementById('ref-apply').disabled;
+    && !document.getElementById('ref-keep').disabled;
 }, count, { timeout: 15000 });
+const status = (page, pattern) => page.waitForFunction((p) => new RegExp(p).test(document.getElementById('status').textContent), pattern);
+const blur = (page) => page.evaluate(() => document.activeElement.blur());
+const steps = (page) => page.evaluate(() => window.ImageEditor.state.history.index);
+// Which thumbnail's picture is in the layer, by its place in the row, or -1.
+const current = (page) => page.evaluate(() => [...document.querySelectorAll('.ref-thumb')].findIndex((b) => b.getAttribute('aria-current') === 'true'));
+// A black dot painted on the active layer, as one step, where the stand-in's colour is.
+const paint = async (page) => {
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('b');
+  const before = await steps(page);
+  await clickAt(page, 64, 48);
+  await page.waitForFunction((n) => window.ImageEditor.state.history.index === n + 1, before);
+};
 
-test('Refine makes all of the picture again with Create\'s workflow, shows it, and Apply makes it a layer as one undo step', { skip }, async (t) => {
+test('Refine makes all of the picture again with Create\'s workflow, and the result is a layer at once, as one undo step', { skip }, async (t) => {
   const { page, errors, projects, asked } = await open(t);
   assert.equal(await page.isVisible('#grp-refine'), true);
   assert.equal(await text(page, 'ref-what'), 'Picture');
@@ -84,7 +97,8 @@ test('Refine makes all of the picture again with Create\'s workflow, shows it, a
   await page.keyboard.press('Control+Enter');
   await done(page, 1);
   assert.equal(await page.isVisible('#ref-results'), true);
-  assert.deepEqual(await layers(page), ['grey'], 'nothing is a layer before Apply');
+  assert.deepEqual(await layers(page), ['grey', 'Refined'], 'a layer with no more to press');
+  assert.equal(await page.evaluate(() => { const { doc } = window.ImageEditor.state; return doc.layers.find((l) => l.id === doc.active).name; }), 'Refined', 'the active one, to paint on');
 
   // The graph: the picture uploaded to temp at its own size (sides in steps of 16), the strength as KSampler's denoise, the prompt.
   const lines = asked();
@@ -98,15 +112,134 @@ test('Refine makes all of the picture again with Create\'s workflow, shows it, a
   const day = fs.readdirSync(path.join(projects, 'output'))[0];
   assert.equal(fs.readdirSync(path.join(projects, 'output', day)).length, 1, 'saved as Create saves');
 
-  await page.click('#ref-apply');
-  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
-  assert.deepEqual(await layers(page), ['grey', 'Refined']);
   const made = await pixel(page, 'Refined', 64, 48);
   assert.equal(made[3], 255);
   assert.notDeepEqual(made.slice(0, 3), [128, 128, 128], 'the stand-in\'s colour, not the picture\'s');
-  assert.equal(await page.isDisabled('#ref-apply'), true, 'applied: nothing shown');
+  await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press('Control+z');
   await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 1);
+  assert.equal(await page.isDisabled('#ref-keep'), true, 'no result in a layer');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.ref-thumb').length), 1, 'the picture stays in the row');
+  assert.deepEqual(errors, []);
+});
+
+// John, 2026-12-13: "Originalet". What went to ComfyUI is read from what the page sent: the picture of the job.
+test('the next run starts from the original and takes the same layer, until Keep, or a stroke, says that the result stays', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  // What Refine took as its picture, the middle pixel: grey is the original, anything else has a result in it.
+  await page.evaluate(() => {
+    const real = window.ImageEditor.refine.picture;
+    window.__went = [];
+    window.ImageEditor.refine.picture = (...args) => {
+      const c = real(...args);
+      window.__went.push([...c.getContext('2d').getImageData(64, 48, 1, 1).data].join(' '));
+      return c;
+    };
+  });
+  const went = () => page.evaluate(() => window.__went);
+  const GREY = '128 128 128 255';
+  const start = await steps(page);
+
+  // Three results, one layer, one step; a thumbnail swaps what is in it, in the same step.
+  await page.fill('#ref-count', '3');
+  await page.click('#ref-run');
+  await done(page, 3);
+  await status(page, '^Refined: 3 results, the last one in the layer Refined\\. The next run starts from the original again');
+  assert.deepEqual(await layers(page), ['grey', 'Refined']);
+  assert.equal(await steps(page), start + 1);
+  assert.equal(await current(page), 2);
+  const third = await pixel(page, 'Refined', 64, 48);
+  await page.click('.ref-thumb:nth-child(1)');
+  await page.waitForFunction(() => document.querySelector('.ref-thumb').getAttribute('aria-current') === 'true');
+  assert.deepEqual(await layers(page), ['grey', 'Refined']);
+  assert.equal(await steps(page), start + 1);
+  const first = await pixel(page, 'Refined', 64, 48);
+  assert.notDeepEqual(first, third, 'another picture in the layer');
+
+  // Again: from the original, in the same layer and the same step.
+  await page.fill('#ref-count', '1');
+  assert.match(await page.getAttribute('#ref-run', 'title'), /starts from the original again/);
+  await page.click('#ref-run');
+  await done(page, 4);
+  assert.deepEqual(await went(), [GREY, GREY]);
+  assert.deepEqual(await layers(page), ['grey', 'Refined']);
+  assert.equal(await steps(page), start + 1);
+
+  // Undone, the click on a thumbnail puts it back, and Undo and Redo go over it as one step.
+  await blur(page);
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 1);
+  assert.equal(await current(page), -1);
+  await page.click('.ref-thumb:nth-child(3)');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  assert.deepEqual(await pixel(page, 'Refined', 64, 48), third);
+  await blur(page);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+y');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2 && !document.getElementById('ref-keep').disabled);
+
+  // Its layer hidden to compare is no change; shown again by the next run.
+  await page.click('#layer-list input[aria-label="Show Refined"]');
+  assert.equal(await page.isDisabled('#ref-keep'), false);
+  await page.click('#ref-run');
+  await done(page, 5);
+  assert.equal((await went()).at(-1), GREY);
+  assert.equal(await page.isChecked('#layer-list input[aria-label="Show Refined"]'), true);
+
+  // A stroke: the result stays, and the next run builds on it, in a layer of its own over it. Undone, it is an attempt again.
+  await paint(page);
+  assert.equal(await page.isDisabled('#ref-keep'), true);
+  assert.equal(await current(page), -1);
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => !document.getElementById('ref-keep').disabled);
+  await paint(page);
+  await page.click('#ref-run');
+  await done(page, 6);
+  assert.notEqual((await went()).at(-1), GREY);
+  assert.deepEqual(await layers(page), ['grey', 'Refined', 'Refined']);
+
+  // Keep (Enter): the same without a change, and an older thumbnail then comes in a layer over it, not under.
+  await blur(page);
+  await page.keyboard.press('Enter');
+  await status(page, '^Kept the layer Refined: the next run starts from what shows');
+  assert.equal(await page.isDisabled('#ref-keep'), true);
+  assert.deepEqual(await layers(page), ['grey', 'Refined', 'Refined'], 'nothing is changed');
+  await page.click('.ref-thumb:nth-child(1)');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 4);
+  const top = await page.evaluate(() => { const { doc, pix } = window.ImageEditor.state; return [...pix.get(doc.layers[3].id).getContext('2d').getImageData(64, 48, 1, 1).data]; });
+  assert.deepEqual(top, first);
+  assert.deepEqual(errors, []);
+});
+
+// The result never lands on something done meanwhile.
+test('a result made while the picture was changed stays in the row, and one that comes while a change is only shown waits for it', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--step 400');
+  const running = () => page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Cancel');
+  await page.click('#ref-run');
+  await running();
+  await paint(page);
+  await page.waitForFunction(() => document.querySelectorAll('.ref-thumb').length === 1 && document.getElementById('ref-run').textContent === 'Refine', null, { timeout: 15000 });
+  await status(page, '^Refined: 1 result under the picture\\. The picture has gone on');
+  assert.deepEqual(await layers(page), ['grey'], 'not over the stroke');
+  await page.click('.ref-thumb');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  await blur(page);
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 1);
+
+  // A light change only shown as it comes: dropped, the result gets its layer.
+  await page.click('#ref-run');
+  await running();
+  const group = await page.evaluate(() => { const d = document.getElementById('adj-brightness').closest('details'); d.open = true; return d.id; });
+  assert.ok(group);
+  await page.evaluate(() => { const s = document.getElementById('adj-brightness'); s.value = '40'; s.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.waitForFunction(() => document.querySelectorAll('.ref-thumb').length === 2 && document.getElementById('ref-run').textContent === 'Refine', null, { timeout: 15000 });
+  await status(page, 'becomes a layer when the change under way');
+  assert.deepEqual(await layers(page), ['grey']);
+  await blur(page);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  assert.deepEqual(await layers(page), ['grey', 'Refined']);
   assert.deepEqual(errors, []);
 });
 
@@ -226,19 +359,18 @@ test('Edit\'s own Model runs with its workflow as Create last had it, changes no
   assert.deepEqual(errors, []);
 });
 
-test('the prompt keeps its keys from Edit; a shown result goes with any change and never onto another picture; Enter and Escape', { skip }, async (t) => {
+test('the prompt keeps its keys from Edit; a result never goes onto another picture; Escape leaves it alone', { skip }, async (t) => {
   const { page, errors } = await open(t, '--step 150');
-  const steps = () => page.evaluate(() => window.ImageEditor.state.history.index);
 
   // H1: typing a prompt with spaces, b, e, v, h and Backspace reaches only the box.
-  const before = await steps();
+  const before = await steps(page);
   await page.click('#ref-prompt');
   await page.keyboard.type('a big hand ev');
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Control+a');
   await page.keyboard.type('a relaxed hand');
   assert.equal(await page.inputValue('#ref-prompt'), 'a relaxed hand');
-  assert.equal(await steps(), before, 'no step in the picture');
+  assert.equal(await steps(page), before, 'no step in the picture');
   assert.equal(await page.evaluate(() => !!window.ImageEditor.state.sel), false, 'Ctrl+A chose the text, not the picture');
 
   // M3: Inpaint's boxes are there, greyed, without a mask.
@@ -252,24 +384,13 @@ test('the prompt keeps its keys from Edit; a shown result goes with any change a
   await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Cancel');
   assert.equal(await width(), idle);
   await done(page, 1);
-  assert.match(await text(page, 'status'), /^Refined: 1 result under the picture/);
+  await status(page, '^Refined: 1 result, in the layer Refined');
 
-  // Escape hides the result, a click on it shows it again, Enter applies it.
-  await page.waitForFunction(() => !document.getElementById('ref-apply').disabled);
-  await page.evaluate(() => document.activeElement.blur()); // a click on the picture would paint, and take the result off
+  // Escape is the selection's, not the result's: the layer stays.
+  await blur(page);
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.getElementById('ref-apply').disabled);
-  await page.click('.ref-thumb');
-  await page.waitForFunction(() => !document.getElementById('ref-apply').disabled);
-  await page.evaluate(() => document.activeElement.blur());
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
-
-  // M5: a change to the picture (here a new layer) takes a shown result off.
-  await page.click('.ref-thumb');
-  await page.waitForFunction(() => !document.getElementById('ref-apply').disabled);
-  await page.click('#btn-layer-add');
-  await page.waitForFunction(() => document.getElementById('ref-apply').disabled);
+  assert.deepEqual(await layers(page), ['grey', 'Refined']);
+  assert.equal(await page.isDisabled('#ref-keep'), false);
 
   // M1: a result made from one picture is not shown on the next of the same size.
   await page.evaluate(async () => {
@@ -279,8 +400,8 @@ test('the prompt keeps its keys from Edit; a shown result goes with any change a
     await window.ImageEditor.openUrl(c.toDataURL('image/png'), 'second.png');
   });
   await page.click('.ref-thumb');
-  assert.match(await text(page, 'status'), /made from another picture/);
-  assert.equal(await page.isDisabled('#ref-apply'), true);
+  await status(page, 'made from another picture');
+  assert.equal(await page.isDisabled('#ref-keep'), true);
   assert.deepEqual(await layers(page), ['second']);
   assert.deepEqual(errors, []);
 });
@@ -646,7 +767,7 @@ test('Spots: a click finds the thing with SAM 3 and opens a line at the pointer;
   assert.deepEqual(errors, []);
 });
 
-test('Spots: each is made again with its own line as a part, one after another; Apply makes the result a layer and the spots go', { skip }, async (t) => {
+test('Spots: each is made again with its own line as a part, one after another; the result is a layer, and the spots stay until it is kept', { skip }, async (t) => {
   const { page, errors, asked } = await open(t);
   await page.fill('#ref-prompt', 'a quiet cafe');
   await page.keyboard.press('Escape'); // the focus off the box, so that K is the tool
@@ -664,7 +785,7 @@ test('Spots: each is made again with its own line as a part, one after another; 
   const before = asked().filter((l) => l.startsWith('GRAPH ')).length;
   await page.click('#ref-run');
   await page.waitForFunction(() => document.querySelectorAll('.ref-thumb').length === 1 && document.getElementById('ref-run').textContent === 'Inpaint 2 spots');
-  assert.match(await text(page, 'status'), /^Spots: 1 result under the picture/);
+  await status(page, '^Spots: 1 result, in the layer Spots');
   // Two inpaints, in the badges' order, each with its line or Refine's Prompt, each at the workflow's size round its part.
   const graphs = asked().filter((l) => l.startsWith('GRAPH ')).slice(before).map((l) => JSON.parse(l.slice(6).split(' EXTRA ')[0]));
   assert.equal(graphs.length, 2);
@@ -673,14 +794,17 @@ test('Spots: each is made again with its own line as a part, one after another; 
   assert.ok(prompts[1].includes('a quiet cafe'), JSON.stringify(prompts[1]));
   assert.ok(graphs.every((g) => Object.values(g).some((n) => n.class_type === 'SetLatentNoiseMask')));
   assert.equal(await page.isHidden('#ref-saved'), true, 'not saved in output');
-  // The result is shown, not a layer yet; Apply makes it the layer Spots, where the spots were, and the spots go.
-  assert.deepEqual(await layers(page), ['grey']);
-  await page.click('#ref-apply');
-  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  // The layer Spots, where the spots were; they are still there, so that the next run tries them again on the original.
+  assert.deepEqual(await layers(page), ['grey', 'Spots']);
+  assert.equal(await page.evaluate(() => window.BloomSpots.count()), 2);
+  await page.click('#ref-run');
+  await page.waitForFunction(() => document.querySelectorAll('.ref-thumb').length === 2 && !document.getElementById('ref-keep').disabled
+    && document.getElementById('ref-run').textContent === 'Inpaint 2 spots');
   assert.deepEqual(await layers(page), ['grey', 'Spots']);
   assert.equal((await pixel(page, 'Spots', 30, 24))[3], 255, 'in the first spot');
   assert.equal((await pixel(page, 'Spots', 90, 60))[3], 255, 'in the second');
   assert.equal((await pixel(page, 'Spots', 5, 90))[3], 0, 'outside both');
+  await page.click('#ref-keep');
   assert.equal(await page.evaluate(() => window.BloomSpots.count()), 0);
   await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Refine');
   assert.deepEqual(errors, []);
@@ -740,22 +864,31 @@ test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size,
   assert.ok(Object.values(graph).some((n) => n.class_type === 'SetLatentNoiseMask'));
   assert.ok(Object.values(graph).some((n) => n.class_type === 'DifferentialDiffusion'), 'Soft inpainting is on from the start');
 
-  await page.click('#ref-apply');
-  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 3);
   assert.deepEqual(await layers(page), ['grey', 'Inpainted', 'Mask'], 'under the Mask layer, which stays on top');
   assert.equal((await pixel(page, 'Inpainted', 50, 45))[3], 255, 'inside the mask');
   assert.equal((await pixel(page, 'Inpainted', 36, 45))[3], 0, 'in the padding: not kept');
   assert.equal((await pixel(page, 'Inpainted', 10, 10))[3], 0, 'outside');
 
-  // Apply hid the Mask layer in the same step, so the picture shows as it was judged, and the next run is a Refine; the paint is kept.
+  // The Mask layer is hidden in the same step, so that the paint does not cover the result; the next run is an Inpaint with the same
+  // paint all the same, from the original, in the same layer.
   assert.equal(await page.isChecked('#layer-list input[aria-label="Show Mask"]'), false);
-  assert.match(await text(page, 'status'), /Mask is hidden/);
+  assert.equal(await text(page, 'ref-run'), 'Inpaint');
+  assert.equal(await text(page, 'ref-what'), 'Mask');
+  await page.click('#ref-run');
+  await done(page, 2);
+  assert.equal(asked().filter((l) => l.startsWith('GRAPH ')).length, 2);
+  assert.equal(asked().filter((l) => l.startsWith('UPLOAD')).length, 2, 'the same picture and mask: one ComfyUI has is not uploaded again');
+  assert.deepEqual(await layers(page), ['grey', 'Inpainted', 'Mask']);
+  // Kept, the next run is a Refine; the paint is kept too.
+  await page.click('#ref-keep');
+  await status(page, 'The Mask layer is hidden; tick it to inpaint with it again');
   await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Refine');
   assert.equal(await text(page, 'ref-what'), 'Picture');
   // Ticking it brings Inpaint back, with the same paint.
   await page.click('#layer-list input[aria-label="Show Mask"]');
   await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint');
   // One undo takes both back: no Inpainted layer, and the Mask layer shown.
+  await blur(page);
   await page.keyboard.press('Control+z'); // the Show layer step
   await page.keyboard.press('Control+z');
   await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
@@ -799,7 +932,7 @@ test('Undo after outpainting gives Refine\'s boxes and the Soft edge back, but n
   assert.deepEqual(errors, []);
 });
 
-test('outpainting: the new canvas is selected a little into the picture, Inpaint makes it, and Apply fills only it', { skip }, async (t) => {
+test('outpainting: the new canvas is selected a little into the picture, Inpaint makes it, and the result fills only it', { skip }, async (t) => {
   const { page, errors, asked } = await open(t);
   await page.click('#menu-canvas summary');
   await page.fill('#add-right', '64');
@@ -819,8 +952,7 @@ test('outpainting: the new canvas is selected a little into the picture, Inpaint
   await page.click('#ref-run');
   await done(page, 1);
   assert.ok(asked().some((l) => /^UPLOAD \S+_image\.png temp 192x96$/.test(l)), 'the whole picture is made');
-  await page.click('#ref-apply');
-  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.some((l) => l.name === 'Inpainted'));
+  assert.deepEqual(await layers(page), ['grey', 'Inpainted']);
   assert.equal((await pixel(page, 'Inpainted', 180, 50))[3], 255, 'the new canvas is filled');
   assert.equal((await pixel(page, 'Inpainted', 40, 40))[3], 0, 'the picture, away from the edge, is left as it was');
   assert.deepEqual(errors, []);

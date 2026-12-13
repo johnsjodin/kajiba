@@ -124,7 +124,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   En mask hålls packad till sin ruta (`D.pack`, en byte per pixel), och bilden kodas en gång så länge den är densamma (`pngOf`).
   Detailer och Spots delar `BloomDetailer.jobs(kinds)`: en lyssnare per sort, så att ingen samlar på sig den andras händelser.
   En markering, en annan bild eller en ny storlek tar bort sakerna, och en ny spot tar bort markeringen; de är inga ångrasteg (som
-  markeringen). Apply gör resultatet till lagret Spots och tar bort sakerna. `tests/refine.e2e.test.js`.
+  markeringen). Resultatet är lagret Spots; sakerna står kvar för nästa försök (bara brickorna ritas då) och försvinner med Keep eller
+  när bilden ändras. `tests/refine.e2e.test.js`.
   **Image > Upscale** (etapp 3c, Forges Extras): `src/upscale.js` skickar varje lager med något på genom ComfyUI:s
   uppskalningsmodell (`kind: 'upscale'`, grafen `Derive.upscale`) till Image-menyns storlek, ett lager i taget, och
   `ImageEditor.upscale.apply` gör bilden om som ett ångra-steg; varken lagren eller rutorna sparas i output (jobbets `layer`,
@@ -188,8 +189,12 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   (`window.BloomGenerate`), eller en egen modell i rutan Model (John, 2026-12-10), som körs med sin workflows inställningar som Create
   senast hade dem (`requestWith`) och aldrig ändrar Create; listan är `R.modelChoices`, och ComfyUI tillfrågas bara när gruppen öppnas.
   Edits bild, mask och lager tar den ur `ImageEditor.refine`; huvudprocessen gör grafen (`main/derive.js`).
-  Masken är markeringen, annars det som är målat på det översta synliga lagret som heter Mask. Ett resultat visas ovanpå lagret det
-  gjordes från (`drawLayers(ctx, shown)`) och blir ett lager först med Apply. Händelserna bär jobbets `kind`, så Create och Refine
+  Masken är markeringen, annars det som är målat på det översta synliga lagret som heter Mask. **Ett resultat är ett lager direkt**,
+  och nästa körning utgår från originalet igen och byter innehållet i samma lager och samma ångrasteg (`Undo.amend`), tills John
+  trycker Keep eller ändrar något i bilden (John, 2026-12-13: "Originalet"). `attempt` i `refine.js` är försöket: bilden före och efter
+  resultatet, jämförda med `BloomRefineForm.same` (lagren och deras sparade pixlar, så att ett ångrat drag räknas som orört); det som
+  går in är `original()`s dokument. Ett resultat som kommer sedan bilden ändrats stannar i raden. Ett resultatlager har `over`, lagret
+  det lades på, så att ett nytt aldrig hamnar under ett äldre (`overFor`). Händelserna bär jobbets `kind`, så Create och Refine
   hör var sina. `tests/refine.e2e.test.js`. Knappar i en `.kajiba-dialog` får `kajiba.css` kontrollhöjd: ett kort eller en
   ordknapp skrivs `.kajiba-dialog .klass`. Id:t och klassen `gen-styles` är stilchipsens rad; Edit styles är `gen-es`.
 - **Laddordningen** (`index.html`, och `boot` i `tests/fake-dom.js` i samma ordning):

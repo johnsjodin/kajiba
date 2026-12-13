@@ -33,7 +33,9 @@
   const colour = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
   // What SAM 3 looks at and the spots are made again on: Refine's From, or the picture shown when the active layer is a mask.
   const from = () => $('ref-from').value;
-  const pictureOf = (choice) => Ed.picture(choice) || Ed.picture('shown');
+  const pictureOf = (choice, doc) => Ed.picture(choice, doc) || Ed.picture('shown', doc);
+  // Refine's side (src/refine.js, read after this file).
+  const Refine = () => window.BloomRefine;
 
   async function pixelsOf(url, w, h) {
     const img = new Image();
@@ -80,9 +82,9 @@
   // only shown (Ed.pending), which no step has recorded.
   let encoded = null; // { from, doc, changes, width, height, url }
   function pngOf(choice) {
-    const doc = ed.state.doc, changes = ed.upscale.changes();
+    const doc = Refine().original(), changes = ed.upscale.changes();
     if (encoded && !Ed.pending() && encoded.from === choice && encoded.doc === doc && encoded.changes === changes) return encoded;
-    const picture = pictureOf(choice);
+    const picture = pictureOf(choice, doc);
     if (!picture) return null;
     const made = { from: choice, doc, changes, width: picture.width, height: picture.height, url: picture.toDataURL('image/png') };
     encoded = Ed.pending() ? null : made;
@@ -203,7 +205,7 @@
     changed();
   }
 
-  // All of them away: after Apply, or when the picture they are on is gone.
+  // All of them away: when their result is kept or painted on (src/refine.js), or when the picture they are on is gone.
   function clear(why) {
     if (!spots.length) return;
     if (editing >= 0) {
@@ -282,10 +284,11 @@
     if (!spots.length) return;
     const { zoom, x, y } = view;
     const toScreen = (p) => ({ x: x + p.x * zoom, y: y + p.y * zoom });
+    const judging = Refine().judging() && editing < 0; // their result is there to be seen: the badges only
     g.save();
     g.imageSmoothingEnabled = zoom < 2;
     for (const [i, s] of spots.entries()) {
-      if (!s.tint) continue;
+      if (!s.tint || judging) continue;
       const place = [x + s.at.x * zoom, y + s.at.y * zoom, s.at.width * zoom, s.at.height * zoom];
       g.globalAlpha = i === chosen ? 0.5 : 0.3;
       g.drawImage(s.tint, ...place);
@@ -296,7 +299,7 @@
     const red = colour('--playhead', '#ff6b6b'), accent = colour('--accent', '#f59a50');
     // The chosen spot's clicks: on the thing white edged in black, off it red edged in white, 10 px, so that both show on the tint
     // (UX review 2026-12-11, L14).
-    if (chosen >= 0) {
+    if (chosen >= 0 && !judging) {
       const s = spots[chosen];
       for (const [list, fill, rim] of [[s.plus, '#fff', '#000'], [s.minus, red, '#fff']]) {
         for (const p of list) {
@@ -333,7 +336,7 @@
   // --- Made again ---------------------------------------------------------------------------------------------------------------
 
   // The spots made again, `form.count` versions. base: Create's request (Refine's generateRequest). form: { prompt, strength,
-  // padding (a number), start, softOn, soft, count (a number), from }. hooks: say(text), progress(event), result({ picture, cut,
+  // padding (a number), start, softOn, soft, count (a number), from, doc (what they are made from) }. hooks: say(text), progress(event), result({ picture, cut,
   // seed }), where picture is the whole picture with the spots made again and cut a canvas whose alpha is where it changed. A version
   // stopped by Cancel is let go. Returns whether it was cancelled; an error throws.
   async function run(base, form, hooks) {
@@ -341,7 +344,7 @@
     const ask = (request) => job(r, { ...request, kind: 'spotpart' });
     const list = spots.slice();
     try {
-      const source = pictureOf(form.from), w = source.width, h = source.height;
+      const source = pictureOf(form.from, form.doc), w = source.width, h = source.height;
       const first = S.seed(base.values.seed, 0);
       for (let k = 0; k < form.count && !r.cancelled; k++) {
         const pic = canvasOf(w, h), cut = canvasOf(w, h);

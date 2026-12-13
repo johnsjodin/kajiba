@@ -152,6 +152,39 @@ test('Refine in tiles lays its tiles as Forge\'s SD upscale', () => {
   assert.match(R.number('overlap', '8.5').error, /Overlap must be a whole number/);
 });
 
+// A result is a layer at once, and the next run starts from the original until the picture is changed (John, 2026-12-13).
+const layer = (id, props = {}) => ({ id, name: 'Layer ' + id, visible: true, opacity: 1, blend: 'source-over', ...props });
+const standing = (layers, snaps = layers.map((l) => [l.id, 'pixels ' + l.id]), more = {}) => ({ serial: 1, width: 64, height: 48, layers, snaps: new Map(snaps), ...more });
+
+test('a picture is the same until a layer, its pixels, the size or the picture itself is another, and again when that is undone', () => {
+  const was = standing([layer(1), layer(2)]);
+  assert.equal(R.same(standing([layer(1), layer(2)]), was), true, 'other objects with the same in them');
+  for (const [what, now] of [
+    ['a stroke', standing([layer(1), layer(2)], [[1, 'pixels 1'], [2, 'painted']])],
+    ['one more layer', standing([layer(1), layer(2), layer(3)])],
+    ['one less', standing([layer(1)])],
+    ['another order', standing([layer(2), layer(1)])],
+    ['hidden', standing([layer(1), layer(2, { visible: false })])],
+    ['opacity', standing([layer(1), layer(2, { opacity: 0.5 })])],
+    ['blend', standing([layer(1), layer(2, { blend: 'multiply' })])],
+    ['name', standing([layer(1), layer(2, { name: 'Mask' })])],
+    ['size', standing([layer(1), layer(2)], undefined, { width: 65 })],
+    ['another picture', standing([layer(1), layer(2)], undefined, { serial: 2 })],
+  ]) assert.equal(R.same(now, was), false, what);
+  // The result's own layer may be hidden, to compare before and after; not another one.
+  const hidden = standing([layer(1), layer(2, { visible: false })]);
+  assert.equal(R.same(hidden, was, 2), true);
+  assert.equal(R.same(hidden, was, 1), false);
+});
+
+test('a result goes over the layer it was made from, or over the results already lying on that one', () => {
+  assert.equal(R.overFor([layer(1), layer(2)], 1), 1);
+  assert.equal(R.overFor([layer(1), layer(3, { over: 1 }), layer(2)], 1), 3, 'over the older result, under the next layer');
+  assert.equal(R.overFor([layer(1), layer(3, { over: 1 }), layer(4, { over: 3 }), layer(2)], 1), 4, 'a result made from a result');
+  assert.equal(R.overFor([layer(1), layer(2), layer(3, { over: 2 })], 1), 1, 'a result on another layer is not in its way');
+  assert.equal(R.overFor([layer(2)], 1), null, 'the layer is gone');
+});
+
 test("a choice in Edit's Model box is its workflow and model, and anything else is Same as Create", () => {
   assert.deepEqual(R.choiceOf(R.choiceValue('Krea: text to image', 'a "b".safetensors')), { workflow: 'Krea: text to image', model: 'a "b".safetensors' });
   for (const v of ['', 'x', '[1, 2]', '["a"]', 'null']) assert.equal(R.choiceOf(v), null, v);
