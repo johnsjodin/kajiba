@@ -145,7 +145,7 @@ function create(options) {
   // Create's pictures that go through the Detailer before they are saved: { png, record, seed, version, owner, folder, job (its id),
   // tried (the page has tried to save it) } by number (keep).
   const holding = new Map();
-  const mostHeld = options.mostHeld || MOST_HELD;
+  const mostHeld = Math.max(1, options.mostHeld || MOST_HELD); // at least one picture, or a job would stand back with nothing to wake it
   // The jobs that stand back while the Detailer works on what they made (MOST_HELD), until resume.
   const resting = new Set();
   // The bytes a job's pictures take that the page has yet to save. One whose save failed (a full disk) is not waited for.
