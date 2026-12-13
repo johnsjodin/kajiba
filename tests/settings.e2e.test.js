@@ -145,15 +145,15 @@ test('Settings', async (t) => {
     await page.waitForFunction(() => document.getElementById('kajiba-settings') && document.getElementById('kajiba-settings').open);
     let shown = await box();
     assert.deepEqual(shown.tabs, ['Bloom*', 'General']);
-    assert.deepEqual(shown.rows, ['Export as [select] [input] %', 'Upscale model [select]', 'Background model [select]', 'Detailer model [select]', 'ControlNet model [select]', 'Node packs Open folder',
+    assert.deepEqual(shown.rows, ['Export as [select] [input] %', 'Upscale model [select]', 'Background model [select]', 'Detailer model [select]', 'Node packs Open folder',
       'Tag autocomplete [input]', 'Enhance endpoint [input]', 'Enhance model [input]', 'Enhance API key [input] Forget key', 'Enhance preset [select]',
       'Civitai API key [input] Forget key']);
     assert.equal(shown.focus, 'settings-tab-0');
     // Without ComfyUI the model lists are empty, and say so (John, 2026-12-11: "None yet"); the panels say which model runs.
-    assert.deepEqual(await page.evaluate(() => ['upscale-model', 'mat-model', 'gen-ad-model', 'gen-cn-model'].map((id) => {
+    assert.deepEqual(await page.evaluate(() => ['upscale-model', 'mat-model', 'gen-ad-model'].map((id) => {
       const s = document.getElementById(id);
       return s.value + '|' + [...s.options].map((o) => o.textContent).join(',');
-    })), ['|None yet', '|None yet', '|None yet', '|None yet']);
+    })), ['|None yet', '|None yet', '|None yet']);
     assert.equal(await page.textContent('#upscale-using'), 'No model yet (File > Settings)');
     // Kajiba's own node folder (main/own-nodes.js), made and opened in File Explorer; here only said.
     await app.evaluate(({ shell }) => { globalThis.__opened = []; shell.openPath = async (dir) => { globalThis.__opened.push(dir); return ''; }; });
@@ -189,17 +189,16 @@ test('Settings', async (t) => {
     await page.waitForFunction(() => document.getElementById('kajiba-settings').open);
     assert.deepEqual((await box()).tabs, ['Bloom*', 'General']);
     assert.equal(await page.inputValue('#export-format'), 'webp');
-    // An error about a model shows the model, marked and with the reason in the box (M2): from General, ControlNet's (Generate,
-    // src/generate.js) ...
+    // An error about a model shows the model, marked and with the reason in the box (M2): from General, Background's ...
     await page.keyboard.press('ArrowRight');
-    await page.evaluate(() => window.KajibaSettings.reveal(document.getElementById('gen-cn-model'), 'ControlNet has no model'));
+    await page.evaluate(() => window.KajibaSettings.reveal(document.getElementById('mat-model'), 'There is no background model'));
     shown = await box();
-    assert.deepEqual([shown.tabs, shown.focus, shown.status], [['Bloom*', 'General'], 'gen-cn-model', 'ControlNet has no model']);
-    assert.equal(await page.getAttribute('#gen-cn-model', 'aria-invalid'), 'true');
+    assert.deepEqual([shown.tabs, shown.focus, shown.status], [['Bloom*', 'General'], 'mat-model', 'There is no background model']);
+    assert.equal(await page.getAttribute('#mat-model', 'aria-invalid'), 'true');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
     // The box's close event comes a task after it is shut (GitHub's machine read the list before it, 2026-12-11).
-    await page.waitForFunction(() => !document.getElementById('gen-cn-model').hasAttribute('aria-invalid'));
+    await page.waitForFunction(() => !document.getElementById('mat-model').hasAttribute('aria-invalid'));
     assert.equal(await page.textContent('#kajiba-settings .kajiba-dialog-status'), '', 'no mark left once the box is closed');
     // ... and with the window closed, the Detailer's (its mark, as for any of its boxes).
     await page.evaluate(() => window.BloomDetailer.mark('model', undefined, 'There is no SAM 3 model'));

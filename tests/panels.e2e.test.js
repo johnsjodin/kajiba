@@ -184,18 +184,17 @@ test('no panel needs scrolling and the header is one row, with each group open i
           const all = await page.evaluate(() => {
             const ids = ['gen-size', 'gen-sampling', 'gen-second'];
             for (const id of ids) document.getElementById(id).open = true;
-            // ControlNet (etapp 5c) is a third tab, for the SDXL families; its tick only where its tab is.
-            const ticks = ['gen-hr-on', 'gen-ad-on', 'gen-cn-on'].map((id) => document.getElementById(id))
+            const ticks = ['gen-hr-on', 'gen-ad-on'].map((id) => document.getElementById(id))
               .filter((box) => !box.checked && !box.closest('.tab').hidden);
             for (const box of ticks) box.click();
             const panel = document.getElementById('gen-size').closest('aside, .panel');
             const heading = (id) => document.querySelector('#' + id + ' > summary').getBoundingClientRect().height;
             const out = [];
             const more = (on) => { for (const id of ['gen-hr-more', 'gen-ad-more']) if ((document.getElementById(id).getAttribute('aria-pressed') === 'true') !== on) document.getElementById(id).click(); };
-            for (const [tab, extra] of [['hires', false], ['hires', true], ['detail', false], ['detail', true], ['control', false]]) {
+            for (const [tab, extra] of [['hires', false], ['hires', true], ['detail', false], ['detail', true]]) {
               document.getElementById('gen-tab-' + tab).click();
               more(extra);
-              if (!document.getElementById('gen-' + tab).hidden) { // gen-hires, gen-detail, gen-control
+              if (!document.getElementById('gen-' + tab).hidden) { // gen-hires, gen-detail
                 out.push([tab + (extra ? ' More' : ''), panel.scrollHeight, panel.clientHeight, panel.scrollWidth, panel.clientWidth, heading('gen-second'), heading('gen-size')]);
               }
             }
@@ -206,7 +205,6 @@ test('no panel needs scrolling and the header is one row, with each group open i
             return out;
           });
           assert.ok(all.length >= 2, name + ': the Detailer\'s tab is measured');
-          if (/SDXL|Illustrious/.test(name)) assert.ok(all.some(([way]) => way === 'control'), name + ': ControlNet\'s tab is measured');
           for (const [way, scroll, client, scrollWide, clientWide, heading, size] of all) {
             assert.ok(scroll <= client + 1, name + ': Create with every group open, ' + way + ', scrolls, ' + scroll + ' in ' + client);
             assert.ok(scrollWide <= clientWide + 1, name + ': Create, ' + way + ', scrolls sideways, ' + scrollWide + ' in ' + clientWide);

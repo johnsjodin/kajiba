@@ -239,7 +239,7 @@ function create(options) {
 
   // One prompt of the job: sent, waited for, its pictures saved and handed on.
   async function runOnce(job, seed) {
-    const made = Prompt.compose({ values: job.values, loras: job.loras, styles: job.styles }, seed, job.context);
+    const made = Prompt.compose(job, seed, job.context);
     const values = { ...job.values, prompt: made.prompt, negative: made.negative, seed };
     const graph = Workflow.build(job.workflow, { values, loras: made.loras, own: job.own, pictures: job.ownPictures }, job.lists);
     job.pictures = [];
@@ -303,7 +303,7 @@ function create(options) {
         if (missing.length) throw new Error('ComfyUI has no ' + missing.join(', ') + ': a node pack this workflow needs is not installed');
         job.lists = { ...listsFor(all, job.workflow), allLoras: lorasOf(all) };
         job.context = await promptContext(job);
-        const first = Prompt.compose({ values: job.values, loras: job.loras, styles: job.styles }, job.seeds[0], job.context);
+        const first = Prompt.compose(job, job.seeds[0], job.context);
         const graph = Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras, own: job.own, pictures: job.ownPictures }, job.lists); // refused before anything starts
         // ComfyUI refuses a whole branch for one file it has not got, even one a switch leaves out, and runs the rest without a word.
         const lacking = Workflow.missing(all, graph, job.uploads.map((up) => Derive.temp(up.name))).values;
@@ -378,7 +378,7 @@ function create(options) {
     // An edit workflow changes a picture it is given (MOSS edit's text nodes take at least one, etapp 5e): Create without one is
     // refused; Refine, Inpaint, a Detailer part or a spot without one changes its own picture, which is then image 1.
     const needs = !refs.length && Derive.needsReferences(workflow);
-    if (needs && kind === 'generate') throw new Error(workflow.name + ' changes a picture: put it in References as image 1, with From Edit');
+    if (needs && kind === 'generate') throw new Error(workflow.name + ' changes a picture: put it in From pictures, under References, as image 1');
     const refUploads = refs.map((url, i) => upload('ref' + (i + 1), pngIn(url, 'Reference ' + (i + 1), MAX_HELD)));
     const withRefs = (w, own) => Derive.references(w, needs ? [own] : refUploads.map((up) => up.name));
     if (request.control !== undefined && kind !== 'generate') throw new Error('ControlNet goes with Create only');
@@ -433,6 +433,7 @@ function create(options) {
       // Create's picture that the Detailer makes again first: held, saved by keep() (main/derive.js detect, src/detailer.js).
       hold: request.hold === true && workflow.kind === 'generate', loras: Array.isArray(request.loras) ? request.loras.map(rowOf) : [],
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
+      noLoras: request.noLoras === true, // From pictures without Use the same LoRAs: none, also none a style names
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
       own: ownValues(workflow, request.own), ownPictures: ownPictures || {},
       ...(control ? { control } : {}), // ControlNet's settings for the infotext (its picture is not kept)

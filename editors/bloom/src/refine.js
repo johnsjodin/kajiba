@@ -159,10 +159,10 @@
     // Which workflow it takes is said in the hover text of the group's heading and of the button (not a line of its own: the group
     // and another fit without scrolling).
     const own = chosen(), w = workflowOf(own);
-    const refs = w && window.BloomReferences ? window.BloomReferences.sentWith(w.name).length : 0;
+    const refs = w && window.BloomPictures ? window.BloomPictures.sentWith(w.name).length : 0;
     const uses = (own ? 'Model ' + Form.stem(own.model) + ', with the LoRAs, negative and sampling of ' + own.workflow + ' as Create last had them'
       : w ? 'Model, LoRAs, negative and sampling as in Create: ' + w.name : 'No workflow is chosen in Create')
-      + (refs ? '; with Create\'s References, image 1' + (refs > 1 ? ' to image ' + refs : '') + ', which the prompt and the spots\' lines can name' : '');
+      + (refs ? '; with the References of From pictures, image 1' + (refs > 1 ? ' to image ' + refs : '') + ', which the prompt and the spots\' lines can name' : '');
     $('grp-refine').querySelector('summary').title = SUMMARY + '. ' + uses;
     if (!job && at && !why) run.title += '. ' + uses;
     renderResults();
@@ -170,7 +170,7 @@
   Ed.onChange(render);
   Gen.onChange(render);
   if (Spots) Spots.onChange(render);
-  if (window.BloomReferences) window.BloomReferences.onChange(render);
+  if (window.BloomPictures) window.BloomPictures.onChange(render);
   for (const id of ['ref-from', 'ref-area', 'ref-soft-on']) $(id).addEventListener('change', render);
 
   // The box an error is about: marked until it is typed in, with the focus.
@@ -567,12 +567,12 @@
       return made;
     },
   };
-  // Create's job for Refine, with Create's References, image 1 and on, when the workflow takes them (etapp 5b): the prompt, a spot's
+  // Create's job for Refine, with From pictures' References (src/pictures.js), image 1 and on, when the workflow takes them (etapp 5b): the prompt, a spot's
   // line or a tile's prompt names them. Refine, Inpaint, Spots and Refine in tiles all take it from here.
   function generateRequest() {
     const own = chosen();
     const gen = own ? Gen.requestWith(own.workflow, own.model) : Gen.request();
-    const refs = !gen.error && window.BloomReferences ? window.BloomReferences.sentWith(gen.request.workflow) : [];
+    const refs = !gen.error && window.BloomPictures ? window.BloomPictures.sentWith(gen.request.workflow) : [];
     if (refs.length) gen.request.references = refs;
     return gen;
   }

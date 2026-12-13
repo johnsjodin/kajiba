@@ -24,9 +24,9 @@
 
   // --- The pictures ---
 
-  // `source`: a file, a URL the page may read or a canvas (src/references.js toPng: at most two megapixels, as a PNG).
+  // `source`: a file, a URL the page may read or a canvas (src/pictures.js toPng: at most two megapixels, as a PNG).
   async function setPicture(c, source, file) {
-    const of = name, png = await window.BloomReferences.toPng(source);
+    const of = name, png = await window.BloomPictures.toPng(source);
     if (!png) return say(String(file) + ' is not a picture Bloom can read', true);
     if (!kept.has(of)) kept.set(of, new Map());
     kept.get(of).set(c.id, { ...png, name: String(file) });
@@ -96,7 +96,7 @@
     rows.set(c.id, fig);
     return fig;
   }
-  // A picture pasted in Create (src/references.js); false when the workflow has no box for one. The box with the focus takes it, else the
+  // A picture pasted in Create (src/pictures.js); false when the workflow has no box for one. The box with the focus takes it, else the
   // first empty one; with all of them full none is written over (UX review 2026-12-12, L2).
   function paste(file) {
     const boxes = controls.filter((c) => c.type === 'picture');

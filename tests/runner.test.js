@@ -559,7 +559,7 @@ test('MOSS edit changes a picture it is given: Create without one is refused; Re
   MOSS.graph['11'].inputs.lora_name = 'Detailer-KREA2.safetensors';
   const { events, runner, until, asked } = await setUp(t, { workflow: (name) => { if (name === MOSS.name) return MOSS; throw new Error('No workflow called ' + name); } });
   const before = asked();
-  assert.throws(() => runner.run({ workflow: MOSS.name, values: { prompt: 'x' } }), /changes a picture: put it in References as image 1/);
+  assert.throws(() => runner.run({ workflow: MOSS.name, values: { prompt: 'x' } }), /changes a picture: put it in From pictures, under References, as image 1/);
   assert.equal(asked(), before, 'nothing is sent');
   const texts = (graph) => Object.values(graph).filter((n) => n.class_type === 'TextEncodeMOSSImageEdit');
   const last = () => JSON.parse([...asked().matchAll(/GRAPH (.*) EXTRA/g)].pop()[1]);

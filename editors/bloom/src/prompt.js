@@ -266,7 +266,7 @@
   // --- all of it --------------------------------------------------------------------------------------------------------------
 
   // The prompt, the negative and the LoRA chain one run sends. job: { values: { prompt, negative }, loras: [{ name, weight }],
-  // styles: [names] }; seed: the run's own. ctx: { styles: [{ name, prompt, negative }], loraFiles: ComfyUI's LoRA list,
+  // styles: [names], noLoras: no LoRA at all, the tags are only taken out }; seed: the run's own. ctx: { styles: [{ name, prompt, negative }], loraFiles: ComfyUI's LoRA list,
   // words(name): { activation, negative } of a LoRA, wildcard(name): lines or null, embeddings: [names] }.
   function compose(job, seed, ctx) {
     const v = job.values || {};
@@ -280,8 +280,8 @@
     const { text, tags, odd } = loraTags(prompt);
     if (odd.length) throw new Error('Bloom does not read this LoRA tag: ' + odd.join(' ') + '. Write it <lora:name:weight>');
     prompt = text;
-    const loras = (job.loras || []).slice();
-    for (const tag of tags) {
+    const loras = job.noLoras ? [] : (job.loras || []).slice();
+    for (const tag of job.noLoras ? [] : tags) {
       const file = fileFor(tag.stem, ctx.loraFiles);
       if (!file) throw new Error('The prompt names a LoRA that is not on this computer: ' + tag.stem);
       if (!loras.some((l) => l.name === file)) loras.push({ name: file, weight: tag.weight }); // a row wins over a tag

@@ -113,6 +113,9 @@ test('all of it: styles, tags into the chain (a row wins), trigger words once, w
   assert.equal(got.negative, 'embedding:lazyneg, worst quality, low quality, blurry');
   assert.deepEqual(got.loras, [{ name: 'Detailer-KREA2.safetensors', weight: 0.6 }, { name: 'Off.safetensors', weight: 0 }, { name: 'DCVST.safetensors', weight: 0.8 }]);
   assert.equal(P.compose(job, 5, ctx).prompt, got.prompt);
+  // noLoras (From pictures without Use the same LoRAs): none from a row, the prompt or a style, and no trigger words.
+  const none = P.compose({ ...job, noLoras: true, styles: ['With a LoRA'] }, 5, { ...ctx, styles: [{ name: 'With a LoRA', prompt: '{prompt}, soft <lora:DCVST:1>', negative: '' }] });
+  assert.deepEqual([none.loras, /^a (red|blue) fox, soft$/.test(none.prompt)], [[], true], none.prompt);
   assert.equal(P.compose({ values: { prompt: 'x DCVSTEXP.' }, loras: [{ name: 'DCVST.safetensors', weight: 1 }] }, 1, ctx).prompt, 'x DCVSTEXP.', 'not twice');
   // A row with trigger words chosen in the gallery adds only those, and only those its info has (John, 2026-12-11: an outfit each).
   const eve = { ...ctx, loraFiles: ['Eve.safetensors'], words: () => ({ activation: 'eve, red dress, armour, swimsuit', negative: 'blurry' }) };

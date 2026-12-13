@@ -147,9 +147,9 @@
   }
 
   // The passes Generate runs with, as numbers: { passes }, { error, field, pass } for the first box that is wrong, or null when the
-  // Detailer is not ticked.
-  function prepare() {
-    if (!settings.on) return null;
+  // Detailer is not ticked. on: ticked elsewhere (From pictures has a tick of its own, src/pictures.js).
+  function prepare(on = settings.on) {
+    if (!on) return null;
     const got = lists(), out = [];
     for (const [i, p] of settings.passes.entries()) {
       if (!p.on) continue;

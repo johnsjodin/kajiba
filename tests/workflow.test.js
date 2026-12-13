@@ -160,6 +160,9 @@ test('a page is told each control with the workflow\'s own value; a folder\'s ba
   assert.deepEqual([d.values.steps, d.values.cfg, d.values.sampler, d.values.width, d.values.model], [8, 1, 'euler', 1024, 'JANK2_v1.0_INT8_CONVROT.safetensors']);
   assert.deepEqual(d.values.text_encoders, ['qwen3vl_4b_fp8_scaled.safetensors']);
   assert.equal(d.loras, true);
+  // MOSS Image: edit can do nothing without a picture, so Create does not list it (From pictures does).
+  const edit = Workflow.describe(Workflow.read(fs.readFileSync(path.join(DIR, 'moss-edit.json'), 'utf8'), 'moss-edit.json'));
+  assert.deepEqual([d.needsPicture, d.references, edit.needsPicture, edit.references], [false, 0, true, 4]);
   const mine = fs.mkdtempSync(path.join(require('os').tmpdir(), 'kajiba-wf-'));
   t.after(() => fs.rmSync(mine, { recursive: true, force: true }));
   fs.writeFileSync(path.join(mine, 'bad.json'), '{');

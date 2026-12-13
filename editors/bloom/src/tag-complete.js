@@ -91,6 +91,7 @@
       row.append(name, note);
       return row;
     }));
+    (open.box.closest('dialog') || document.body).append(pop); // over a box that lies over the page (From pictures)
     pop.hidden = false;
     if (open.index >= 0) open.box.setAttribute('aria-activedescendant', 'gen-tag-' + open.index);
     else open.box.removeAttribute('aria-activedescendant');
