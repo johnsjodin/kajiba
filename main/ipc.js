@@ -819,6 +819,11 @@ function register() {
     if (!runner.saved(file)) throw new Error('Bloom shows only the pictures it saved');
     shell.showItemInFolder(file);
   });
+  // Send to Cut: the next page may read the picture, only one Bloom saved.
+  handle('comfy:toCut', (win, file) => {
+    if (!runner.saved(file)) throw new Error('Bloom sends only the pictures it saved');
+    access.grantFile(file);
+  });
   // Settings, Bloom, Node packs: Kajiba's own folder of them (main/own-nodes.js), opened in File Explorer. No path comes from a page.
   handle('comfy:openNodes', async () => {
     const why = await shell.openPath(OwnNodes.folder(settingsDir));

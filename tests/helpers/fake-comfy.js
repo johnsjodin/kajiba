@@ -3,7 +3,7 @@
 // the pictures, done, all on the websocket to the client that asked), /view, /upload/image, /interrupt, /queue, /free, /internal/folder_paths
 // (the LoRA folder is --loras, if given) and /embeddings (lazyneg and lazypos).
 // Started as a program: node fake-comfy.js --port 8189 [--delay ms] [--die] [--log file] [--step ms] [--error] [--loras dir] [--models dir]
-// [--refuse] [--nopicture] [--late] [--early] [--nowan] [--cache-none]. With --log it writes one line per request, so a test can see what Kajiba asked. --error makes every
+// [--refuse] [--nopicture] [--late] [--early] [--wan] [--cache-none]. With --log it writes one line per request, so a test can see what Kajiba asked. --error makes every
 // prompt fail. --refuse answers a prompt as ComfyUI does when a value in a picture node's branch is not in its list: node_errors for
 // that node, and the rest run (2026-12-09, ComfyUI's Krea 2 template with a LoRA that was not there). --nopicture runs and gives none.
 'use strict';
@@ -23,8 +23,8 @@ const opt = (name, fallback) => {
 const port = Number(opt('port', 8189)), delay = Number(opt('delay', 0)), log = opt('log', null), step = Number(opt('step', 20));
 const failing = !!opt('error', false), loraDir = opt('loras', null), modelDir = opt('models', null), checkpointDir = opt('checkpoints', null), refuse = !!opt('refuse', false), noPicture = !!opt('nopicture', false);
 // --late: an interrupt comes too late, and the run ends as if none came (Cancel at the last step). --early: the prompt runs before
-// the answer to POST /prompt goes out, as a prompt ComfyUI has all of cached can (codecheck 2026-12-09). It has Wan's nodes and
-// files (main/wan.js) unless --nowan; --cache-none is ComfyUI's own option, only noted in the log.
+// the answer to POST /prompt goes out, as a prompt ComfyUI has all of cached can (codecheck 2026-12-09). --wan: it has
+// Wan's nodes and files too (main/wan.js). --cache-none is ComfyUI's own option, only noted in the log.
 const late = !!opt('late', false), early = !!opt('early', false);
 
 if (log && args.includes('--cache-none')) fs.appendFileSync(log, 'LEAN\n');
@@ -86,7 +86,7 @@ const INFO = {
 };
 
 // Wan 2.2 for Cut's Create (main/wan.js), under the names the files have where they come from.
-if (!opt('nowan', false)) {
+if (opt('wan', false)) {
   const add = (cls, input, ...names) => { INFO[cls].input.required[input] = combo(Workflow.optionsOf(INFO, cls, input).concat(names)); };
   add('CLIPLoader', 'clip_name', 'umt5_xxl_fp8_e4m3fn_scaled.safetensors');
   add('CLIPLoader', 'type', 'wan');

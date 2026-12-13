@@ -196,3 +196,23 @@ details.menu[open] > summary {
 .spin > .spin-down::before { border-top-color: currentColor; margin-bottom: -4px; }
 .spin > .spin-up:hover:not(:disabled), .spin > .spin-down:hover:not(:disabled) { color: var(--text); background: var(--hover); }
 .spin > input:disabled ~ button { visibility: hidden; }
+
+/* Bloom's and Cut's Create, with ComfyUI as the engine (shared/engine.js). */
+/* ComfyUI's state at the header's end (shared/engine.js): a dot in the accent when it is ready, beating while it starts. */
+.engine { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.engine[hidden] { display: none; }
+.engine::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.engine.starting::before { animation: engine-beat 1.2s ease-in-out infinite; }
+.engine.off::before { display: none; }
+@keyframes engine-beat { 50% { opacity: .25; } }
+/* Edit and Create, last in the header. */
+#mode-switch { display: flex; margin-left: 12px; }
+#mode-switch button { height: 30px; padding: 0 12px; }
+/* The mode shown is a tab, not a button to press: only Generate is filled (John, 2026-12-09, he took the tab for Generate). */
+#mode-switch button[aria-pressed="true"] { background: var(--select); color: var(--text); border-bottom-color: transparent; box-shadow: inset 0 -3px 0 var(--accent); }
+#mode-switch button[aria-pressed="true"]:hover:not(:disabled) { background: var(--select); filter: none; }
+/* A run's progress, over the foot of the picture. */
+.run-progress { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 12px; background: rgba(0, 0, 0, .78); }
+.gen-progress-line { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gen-progress-track { height: 8px; background: var(--panel-2); }
+.run-progress-bar { height: 100%; background: var(--accent); width: var(--done, 0%); }

@@ -25,6 +25,8 @@
     endHere: { keys: ['O'], does: 'The current clip ends at the frame shown' },
     remove: { keys: ['Delete'], does: 'Remove the current clip' },
     copyFrame: { keys: ['Ctrl+C'], does: 'Copy the frame shown' },
+    generate: { keys: ['Ctrl+Enter'], does: 'Make the clip, in Create' },
+    cancel: { keys: ['Escape'], does: 'Stop making clips, in Create' },
   };
 
   // The buttons and links that do an action of the table. Their hover text ends
@@ -47,6 +49,7 @@
     'btn-save-project-as': 'saveProjectAs',
     'btn-export': 'export',
     'btn-file-export': 'export',
+    'cg-run': 'generate',
   };
 
   // The end of a hover text that names the action's keys: " (Ctrl+Y or Ctrl+Shift+Z)".

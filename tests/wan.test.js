@@ -129,7 +129,7 @@ test('frames become an MP4 that Cut reads: every frame, the rate, the text and t
 const freePort = () => new Promise((resolve) => {
   const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
 });
-async function setUp(t, { clip, args = [] } = {}) {
+async function setUp(t, { clip, args = ['--wan'] } = {}) {
   const port = await freePort(), root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-wan-')), log = path.join(root, 'asked.log');
   const fake = spawn(process.execPath, [FAKE, '--port', String(port), '--log', log, ...args], { stdio: 'ignore' });
   for (let i = 0; i < 100 && !(await Comfy.probe(port, 200)); i++) await new Promise((r) => setTimeout(r, 30));
@@ -185,7 +185,7 @@ test('Loop ends the clip on its own first picture, and a last picture goes along
 });
 
 test('what cannot be made is refused before anything is queued, and Cancel keeps the clips that were done', async (t) => {
-  const s = await setUp(t, { args: ['--step', '60'] });
+  const s = await setUp(t, { args: ['--wan', '--step', '60'] });
   assert.throws(() => s.runner.run(request()), /Ask for Wan's files first/);
   await s.runner.clipFiles();
   assert.throws(() => s.runner.run(request({ images: {} })), /The first frame must be a PNG/);
@@ -200,7 +200,7 @@ test('what cannot be made is refused before anything is queued, and Cancel keeps
 });
 
 test('a computer without Wan or without FFmpeg says what is missing', async (t) => {
-  const none = await setUp(t, { args: ['--nowan'] });
+  const none = await setUp(t, { args: [] });
   const { missing } = await none.runner.clipFiles();
   assert.equal(missing.length, 4);
   assert.throws(() => none.runner.run(request()), /ComfyUI has not got Wan 2\.2 I2V A14B/);

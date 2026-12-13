@@ -41,6 +41,10 @@ sin indata.
 - `src/settings.js`: Forges text om hur klippet gjordes, till nycklar och värden.
 - `src/yuv.js`, `src/mp4.js`, `src/webm.js`, `src/gif.js`, `src/webp.js`: kodning och containrar,
   egen kod, provad mot FFmpeg och Chromes `ImageDecoder`.
+- `src/clip-form.js`: reglerna för **Create** (Wan 2.2 gör klipp av en bild; Kajibas `docs/cut-generate.md`): storlekar och former,
+  längd i rutor, tiden, vad raden över bilden säger, vad som hindrar Generate, och hur ett försök tar ett annats plats (`swap`).
+- `src/create.js`: Creates panel, jobbet och raden med försök. Det når sekvensen bara genom det `app.js` ger `CutCreate.attach`
+  (läs, lägg till, byt), så att ångra, minnet och uppspelningen har ett hem.
 - `src/app.js`: DOM, inläsning, uppspelning, export, tangentbord, projekt. Bara anrop till filerna
   ovan, till `shared/` (`Session.elsewhere` säger vilken editor ett ljud eller en bild hör till),
   `window.kajiba` (filer, projekt, FFmpeg) och `KajibaProject` (`shared/project-ui.js`).
@@ -77,6 +81,11 @@ sin indata.
   (`<details class="group" name="clip-tools">`, en öppen åt gången), inte i en meny (John,
   2026-11-17). Färgmatchningen är därför en kryssruta i "Fade and colour", och raden under
   fade-fältet högst två rader.
+- **Create** byter bara högerkolumnen; klipplistan, bilden, remsan och alla tangenter utom I och O (Trim syns inte där) är Edits.
+  Ett jobb sätter inte `state.busy`: man kan klippa och spela medan ett klipp görs. Försöken som visas står i `heldSources`, annars
+  släpps rutorna för dem som inte är med i sekvensen. "Being made" ligger bredvid remsan (`#strip-coming`), aldrig i den: remsans
+  bredd är sekvensen, och en plats i den räknas ur pekarens läge.
+- **Ett textfält (`#cg-prompt`) och ett reglage behåller sina tangenter** (`typing`, `wantsSpace`, och ångra i textfältet).
 - **Tre kolumner:** klippen, bilden, verktygen för det valda klippet. Bara kliplistan rullar.
 - **Utseendet** (svitens, se Kajibas `CLAUDE.md`): grunden och grupperna (`.fold`, `.fold-head`,
   `.pick-list`) är `shared/base.css`, `styles.css` bara Cuts eget. Klippknapparna och Trims knappar är
@@ -129,6 +138,8 @@ sin indata.
   `VideoEditor.addUrl` (`tests/` serveras inte till appen), trycker tangenter med
   `page.keyboard.press` och läser `VideoEditor.state`. Skärmbilder: `node tools/shot.js <mapp>
   editors/cut/index.html` i roten.
+- **Create:** `tests/create.e2e.test.js` mot stand-in-ComfyUI:n med `--wan` (utan den saknas Wans filer). Det riktiga Wan provas för hand,
+  på Johns ord: det tar hans grafikkort.
 - **Filer och projekt i appen:** `tests/projects.e2e.test.js` startar appen med en egen projektmapp
   och svarar huvudprocessens dialoger med `answerDialogs`; det gör filerna det behöver (WebM, AVI)
   med FFmpeg och startar en andra gång utan FFmpeg (PATH utan dess mapp).

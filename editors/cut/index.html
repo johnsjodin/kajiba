@@ -49,9 +49,15 @@
   <span id="project-name" title="No project yet: Save project asks for one, Export asks where. Pick one on the start page or with Open project.">No project</span>
   <span id="file-name">No clips loaded</span>
   <div class="spacer"></div>
+  <span id="cg-engine" class="engine" hidden></span>
+  <button id="cg-engine-start" class="ic-text ic-arrow-clockwise" title="Start ComfyUI again; the boxes stay as they are" hidden>Start again</button>
   <label for="fps" title="Frames per second, for playback and for every export. It starts as the first clip's own rate.">Frame rate</label>
   <input id="fps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="120" step="any" value="16" title="Frames per second, for playback and for every export. It starts as the first clip's own rate.">
   <span class="unit">fps</span>
+  <div id="mode-switch" role="group" aria-label="Mode">
+    <button id="mode-edit" class="ic-text ic-scissors" aria-pressed="true" title="Edit: trim, order and export the clips">Edit</button>
+    <button id="mode-create" class="ic-text ic-plus-circle" aria-pressed="false" title="Create: make clips from a picture with ComfyUI and Wan 2.2">Create</button>
+  </div>
 </header>
 
 <main>
@@ -80,11 +86,22 @@
     <div id="view-wrap">
       <canvas id="view" role="img" aria-label="No clip loaded"></canvas>
       <div id="drop-hint">Drop video clips here, or use Open file in the File menu (Ctrl+O)</div>
+      <div id="cg-progress" class="run-progress" hidden>
+        <div class="gen-progress-line"><span id="cg-doing" role="status"></span><span id="cg-left"></span></div>
+        <div class="gen-progress-track"><div id="cg-bar" class="run-progress-bar"></div></div>
+      </div>
     </div>
+    <div id="cg-results" role="group" aria-label="Clips made">
+      <div id="cg-tries"></div>
+      <p id="cg-tries-note" class="note"></p>
+    </div>
+    <div id="strip-row">
     <div id="strip" role="slider" tabindex="0" aria-label="Position in the sequence" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1">
       <canvas id="strip-thumbs"></canvas>
       <div id="strip-clips"></div>
       <div id="playhead"></div>
+    </div>
+    <div id="strip-coming" title="The clip Create is making" hidden><span class="strip-name">Being made</span></div>
     </div>
     <div id="transport">
       <button id="btn-play" class="ic-only ic-play" title="Play / stop (Space)">Play</button>
@@ -102,7 +119,7 @@
         <dt>Size</dt><dd id="ro-size">-</dd>
       </dl>
     </div>
-    <p id="help">Click or drag the strip to move. Left and Right step a frame, with Shift ten; Up and Down jump between clips. Space plays or stops. I and O set the clip's start and end, Delete removes it. Ctrl+Z undoes.</p>
+    <p id="help">Click or drag the strip to move. Left and Right step a frame, with Shift ten; Up and Down jump between clips. Space plays or stops. <span class="edit-only">I and O set the clip's start and end, </span>Delete removes <span class="edit-only">it</span><span class="create-only">a clip</span>. Ctrl+Z undoes.</p>
   </section>
 
   <aside id="tools">
@@ -219,6 +236,72 @@
       </div>
       </div>
     </div>
+
+    <!-- Create (src/create.js): a clip from a picture, with Wan 2.2 in ComfyUI. -->
+    <div id="create" role="group" aria-label="Create a clip">
+      <div class="fold" role="group" aria-labelledby="cg-pictures-title">
+        <p class="fold-title ic-text ic-image" id="cg-pictures-title" title="The picture begins to move. The clip goes last in the sequence">New clip from a picture</p>
+        <div class="group-body">
+          <div class="cg-frames">
+            <div class="cg-frame"><span id="cg-first-label">First frame</span><div id="cg-first" class="cg-pic"></div></div>
+            <div class="cg-frame"><span id="cg-last-label">Last frame</span><div id="cg-last" class="cg-pic"></div></div>
+          </div>
+          <div class="cg-seg">
+            <button id="cg-frame-shown" class="ic-text ic-film-strip" title="Start from the frame shown in the picture">Frame shown</button>
+            <button id="cg-open" class="ic-text ic-folder-open" title="Start from a picture file. A picture dropped on the page, pasted, or sent from Bloom comes here too">Open picture</button>
+          </div>
+          <label class="check" title="The clip ends on the picture it began with, so that it can go round"><input id="cg-loop" type="checkbox"> Loop: end on the first frame</label>
+        </div>
+      </div>
+      <div class="cg-text">
+        <label for="cg-prompt">What happens</label>
+        <textarea id="cg-prompt" spellcheck="false" maxlength="8000" title="What happens in the clip. The picture already says how it looks"></textarea>
+      </div>
+      <div class="fold" role="group" aria-labelledby="cg-size-title">
+        <p class="fold-title ic-text ic-frame-corners" id="cg-size-title" title="How big the clip is, in pixels. A larger one takes longer">Size</p>
+        <div class="group-body">
+        <div id="cg-area" class="cg-seg" role="group" aria-label="How large">
+          <button data-area="small" aria-pressed="false" title="Quick: good for trying a movement, but small things may go wrong">Small</button>
+          <button data-area="medium" aria-pressed="false" title="About 640 × 368: most clips">Medium</button>
+          <button data-area="large" aria-pressed="false" title="About 832 × 480: sharper, and takes nearly twice as long as Medium">Large</button>
+          <button data-area="hd" aria-pressed="false" title="About 1280 × 720: takes several times as long as Large">720p</button>
+        </div>
+        <div id="cg-shape" class="cg-seg" role="group" aria-label="Shape">
+          <button data-shape="16:9" aria-pressed="false" title="Make it 16:9, with about as many pixels as now">16:9</button>
+          <button data-shape="4:3" aria-pressed="false" title="Make it 4:3, with about as many pixels as now">4:3</button>
+          <button data-shape="3:2" aria-pressed="false" title="Make it 3:2, with about as many pixels as now">3:2</button>
+          <button data-shape="1:1" aria-pressed="false" title="Make it 1:1, with about as many pixels as now">1:1</button>
+          <button data-shape="2:3" aria-pressed="false" title="Make it 2:3, with about as many pixels as now">2:3</button>
+          <button data-shape="3:4" aria-pressed="false" title="Make it 3:4, with about as many pixels as now">3:4</button>
+          <button data-shape="9:16" aria-pressed="false" title="Make it 9:16, with about as many pixels as now">9:16</button>
+        </div>
+          <div class="row cg-wh">
+            <label title="The width in pixels, a multiple of 16">Width <input id="cg-w" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="128" max="1664" step="16" value="640"></label>
+            <label title="The height in pixels, a multiple of 16">Height <input id="cg-h" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="128" max="1664" step="16" value="368"></label>
+          </div>
+          <p id="cg-size-note" class="note"></p>
+        </div>
+      </div>
+      <div class="fold" role="group" aria-labelledby="cg-length-title">
+        <p class="fold-title ic-text ic-timer" id="cg-length-title" title="How long the clip is, and the number its chance starts from">Length and seed</p>
+        <div class="group-body">
+          <div class="row">
+            <label class="cg-length" title="How long the clip is. Wan is made for up to five seconds">Length <input id="cg-secs" type="range" min="1" max="5" step="0.5" value="5"></label>
+            <span id="cg-secs-out"></span>
+          </div>
+          <div class="row cg-seed">
+            <label title="The same seed, settings, picture and words make the same clip. -1 takes a new one">Seed <input id="cg-seed" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-1" step="1" value="-1"></label>
+            <button id="cg-seed-new" class="ic-only ic-dice-five" title="A new seed each time (-1)">New seed</button>
+            <button id="cg-seed-take" class="ic-only ic-arrow-square-in" title="The seed of the clip shown, as its settings say">Seed of the clip</button>
+          </div>
+        </div>
+      </div>
+      <div class="cg-go">
+        <button id="cg-run" class="primary ic-text ic-sparkle" title="Make the clip (Ctrl+Enter)">Generate</button>
+        <label title="How many to make, each with the next seed. The one you choose is the one in the sequence">Count <input id="cg-count" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="9" step="1" value="1"></label>
+      </div>
+      <p id="cg-time" class="note"></p>
+    </div>
   </aside>
 </main>
 
@@ -251,6 +334,9 @@
 <script src="../../shared/project-ui.js"></script>
 <script src="../../shared/leave.js"></script>
 <script src="../../shared/recover.js"></script>
+<script src="../../shared/engine.js"></script>
+<script src="src/clip-form.js"></script>
+<script src="src/create.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

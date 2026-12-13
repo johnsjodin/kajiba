@@ -43,7 +43,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   öppnar en bild utan fildialog, också en data-URL; `addUrl(url)` lägger den som nytt lager;
   `buildImage(format, kvalitet)` ger filen utan spardialog; `working()` säger om en filterkörning
   pågår).
-- **Generate-läget** (Kajibas `docs/bloom-generate.md`, mockup D): `src/engine.js` (vad sidhuvudet säger om ComfyUI),
+- **Generate-läget** (Kajibas `docs/bloom-generate.md`, mockup D): `shared/engine.js` (vad sidhuvudet säger om ComfyUI, och tiden bredvid förloppet; också Cuts),
   `src/gen-form.js` (rena regler: formuläret som jobb, storlekarna, framstegsraden) och `src/generate.js` (gränssnittet).
   Sidan ber huvudprocessen om en workflow med namn och värden (`kajiba.comfy`), aldrig en graf. Läget står i
   `body[data-mode]`; i Generate gör Edits tangenter, släpp och inklistringar ingenting (`generating()` i `app.js`), och
@@ -201,7 +201,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
-  `batch.js`, `keys.js`, `../../shared/recover.js` och `copies.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `own-form.js`, `control-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `generate.js`,
+  `batch.js`, `keys.js`, `../../shared/recover.js` och `copies.js` före `app.js`; efter `app.js` `../../shared/engine.js`, `prompt.js`, `own-form.js`, `control-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `generate.js`,
   `ref-form.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `pictures-form.js`, `pictures.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js`, `smith.js`, `tags.js`, `enhance.js`,
   `tag-complete.js`, `gallery-form.js`, `gallery.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
