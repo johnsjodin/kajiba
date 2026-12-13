@@ -25,7 +25,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   `tests/helpers/fake-comfy.js`; en testapp startar ingen ComfyUI (`KAJIBA_COMFY=off`). `library.js`: Blooms egna styles och
   wildcards i inställningsmappens `bloom/`, kopierade en gång ur Forge (`forgeRoot`, förval `C:\AI\ForgeNeo`) när Bloom först startar
   ComfyUI; en LoRA:s info (triggerord, föredragen vikt, familj) läses ur Forges `.json` bredvid LoRA:n, i de mappar ComfyUI säger
-  (`/internal/folder_paths`), och en modells familj likadant (`modelFamilies`; Model listar workflowens familj, `Form.modelGroups`). `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer.
+  (`/internal/folder_paths`), och en modells familj likadant (`modelFamilies`; Model listar workflowens familj, `Form.modelGroups`), annars ur GGUF-filens eget huvud (`general.architecture`; "flux" säger inget, det är Flux.1 och Flux.2). `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer, och Wan (video), som Bloom inte har någon workflow för: en modell av en familj vi inte kan köra ska ha en egen familj, annars står den som okänd i allas listor.
   **Find on Civitai** (etapp 8a, LoRA Info:s uppslag porterat): `civitai.js` (rent: fälten och posten `civitai_lookup` som LoRA Info
   skriver dem, bara tomma fält fylls), `civitai-client.js` (API:t; `KAJIBA_CIVITAI` är adressen, en testapp har `off` om inte
   `launch({ civitai })` ger `tests/helpers/fake-civitai.js`; med en annan adress än Civitais hämtas bilder bara därifrån, så att ett

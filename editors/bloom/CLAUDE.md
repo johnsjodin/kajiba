@@ -78,6 +78,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   styles, resten är det Create senast hade för den workflowen (`BloomGenerate.keptOf`), och körningen är Creates (`run`). Utan krysset
   Use the same LoRAs laddas ingen LoRA, inte heller en som en tagg eller en style nämner (`noLoras`, `Prompt.compose`). En workflow som inget kan
   utan en bild (`needsPicture`, MOSS edit) står bara i rutan (`createWorkflows`). Rutan är lika stor i varje läge.
+  Edits tangenter, släpp och inklistringar på fönstret frågar `behindBox()` (`app.js`): en öppen `<dialog>` ligger över bilden, och utan
+  frågan tömde Delete lagret bakom. Korten görs om vid varje ändring, så `renderCards` ger fokus tillbaka till samma kort.
   `tests/pictures.e2e.test.js`, med en klein-attrapp (Kreas graf, familjen klein) i användarens workflows.
   **References** (etapp 5a): bilder en redigerande modell tar med prompten, "image 1" och framåt, högst fyra (`src/ref-form.js`).
   Huvudprocessen säger hur många en workflow tar (`references` i workflowens beskrivning, `Workflow.describe`, ur `Derive.takesReferences`: 4) och

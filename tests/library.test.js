@@ -163,6 +163,16 @@ test('a GGUF file says its family itself when its info file does not; "flux" is 
   put(path.join(a, 'named.json'), JSON.stringify({ civitai_lookup: { base_model: 'Anima' } }));
   assert.deepEqual(Library.modelFamilies([a], Object.keys(files)),
     { 'Wan.gguf': 'wan', 'later.gguf': 'krea2', 'klein.gguf': null, 'long.gguf': null, 'short.gguf': null, 'array.gguf': null, 'proto.gguf': null, 'named.gguf': 'anima' });
+  // The header is read once, and again when the file is another.
+  const open = fs.openSync;
+  let opened = 0;
+  fs.openSync = (...args) => { if (/Wan\.gguf$/.test(String(args[0])) && args[1] === 'r') opened++; return open(...args); };
+  t.after(() => { fs.openSync = open; });
+  assert.equal(Library.modelFamilies([a], ['Wan.gguf'])['Wan.gguf'], 'wan');
+  assert.equal(opened, 0);
+  put(path.join(a, 'Wan.gguf'), gguf(arch('krea2'), Buffer.alloc(9)));
+  assert.equal(Library.modelFamilies([a], ['Wan.gguf'])['Wan.gguf'], 'krea2');
+  put(path.join(a, 'Wan.gguf'), gguf(arch('wan')));
   const [entry] = Library.modelList([a], ['Wan.gguf']);
   assert.deepEqual([entry.family, entry.label, entry.families], ['wan', 'Wan (video)', ['wan']], 'in the gallery too');
 });

@@ -254,7 +254,26 @@ test('Tag autocomplete suggests tags, wildcards and LoRAs at the caret, takes on
   assert.equal(await page.inputValue('#gen-prompt'), 'masterpiece, ');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-prompt');
   assert.deepEqual(await page.$$eval('textarea[data-tags]', (els) => els.map((e) => e.id)),
-    ['gen-hr-prompt', 'gen-hr-negative', 'gen-ad-prompt', 'gen-ad-negative', 'gen-prompt', 'gen-negative']);
+    ['gen-hr-prompt', 'gen-hr-negative', 'gen-ad-prompt', 'gen-ad-negative', 'gen-prompt', 'gen-negative', 'gen-from-prompt', 'gen-from-negative']);
+
+  // In From pictures the list lies over the box, and Escape closes the list first, then the box.
+  await page.click('#gen-from-open');
+  await page.focus('#gen-from-prompt');
+  await page.keyboard.type('mast');
+  await page.waitForFunction(() => !document.getElementById('gen-tags').hidden);
+  assert.equal(await page.evaluate(() => {
+    const r = document.querySelector('#gen-tags .gen-tag').getBoundingClientRect();
+    return !!document.elementFromPoint(r.left + 5, r.top + r.height / 2).closest('#gen-tags');
+  }), true, 'nothing lies over the list');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isHidden('#gen-tags'), true);
+  assert.equal(await page.evaluate(() => document.getElementById('gen-from').open), true);
+  await page.keyboard.type('e');
+  await page.waitForFunction(() => !document.getElementById('gen-tags').hidden);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.inputValue('#gen-from-prompt'), 'masterpiece, ');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => document.getElementById('gen-from').open), false);
 
   // Off in Settings: no list.
   await page.keyboard.press('Control+,');

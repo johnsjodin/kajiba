@@ -45,8 +45,6 @@
 
   // The workflows that make a picture from this tab's kind of pictures (main/workflow.js describe).
   const takers = (tab, workflows) => (workflows || []).filter((d) => d.kind === 'generate' && (tab === 'references' ? d.references > 0 : !!d.control));
-  // Those Create lists: one that can do nothing without a picture (MOSS Image: edit) is only here.
-  const inCreate = (workflows) => (workflows || []).filter((d) => !d.needsPicture);
 
   // The tab's models, a group for each workflow (as Edit's Model box).
   const groups = (tab, workflows, lists, choice) => R.modelChoices(takers(tab, workflows), lists, choice);
@@ -126,7 +124,7 @@
     return on.length ? on.join(', ') : 'Create has none for ' + (kept.lorasOf || d.name);
   }
 
-  const api = { TABS, NAMES, SAMPLING, pictureName, clean, blankTab, takers, inCreate, groups, choice, sizeOf, sizes, sizeWithout, sizeChosen, formOf, along, howMany };
+  const api = { TABS, NAMES, SAMPLING, pictureName, clean, blankTab, takers, groups, choice, sizeOf, sizes, sizeWithout, sizeChosen, formOf, along, howMany };
   root.BloomPicturesForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

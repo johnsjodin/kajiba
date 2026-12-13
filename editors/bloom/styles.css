@@ -515,7 +515,6 @@ label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resi
 .from-fields input[inputmode="decimal"], .from-fields .spin { max-width: 120px; }
 .from-text { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-top: 8px; }
 .from-text textarea { width: 100%; height: 84px; box-sizing: border-box; resize: none; padding: 6px 8px; background: var(--field); color: var(--text); border: 0; border-bottom: 1px solid var(--control-border); font: 14px/1.4 var(--font); }
-.from-text textarea::placeholder { color: var(--muted); opacity: 1; }
 .from-loras { display: flex; align-items: center; gap: 12px; margin-top: 4px; min-width: 0; }
 #gen-from-along { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .gen-from .kajiba-dialog-status { margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -212,8 +212,17 @@ const fileOf = (dirs, name) => beside(dirs, name, [path.extname(String(name))]);
 // The family a GGUF file's own header says, for one its .json says none for (Civitai does not know every file), or null. The first
 // keys are read, general.architecture among them, from the file's first bytes.
 const GGUF_HEAD = 4096;
+const readHeads = new Map(); // a file's path: { mtime, size, family }. The lists are asked for each workflow at once, and the header is read once
 function ggufFamily(file) {
   if (!file || path.extname(file).toLowerCase() !== '.gguf') return null;
+  const stat = fs.statSync(file, { throwIfNoEntry: false }), had = readHeads.get(file);
+  if (!stat) return null;
+  if (had && had.mtime === stat.mtimeMs && had.size === stat.size) return had.family;
+  const family = familyInHead(file);
+  readHeads.set(file, { mtime: stat.mtimeMs, size: stat.size, family });
+  return family;
+}
+function familyInHead(file) {
   const b = Buffer.alloc(GGUF_HEAD);
   try {
     const fd = fs.openSync(file, 'r');
