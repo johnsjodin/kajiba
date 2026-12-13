@@ -33,7 +33,8 @@ test('Bloom: the brush cursor, and not-allowed outside the selection', { skip },
   const mid = { x: box.x + box.width / 2 + 0.4, y: box.y + box.height / 2 + 0.3 };
   const cursorAt = async (x, y) => {
     await page.mouse.move(x, y);
-    await page.waitForTimeout(120);
+    // Drawn with the next picture, however late that comes (red now and then with slow frames, 2026-12-13).
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     return page.evaluate(() => ({ className: document.getElementById('view').className, cursor: getComputedStyle(document.getElementById('view')).cursor }));
   };
   // The cursor's white pixels along the pointer's row and column, in screen pixels: lighter than halfway from the

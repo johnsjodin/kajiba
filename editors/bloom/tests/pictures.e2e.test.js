@@ -133,7 +133,7 @@ test('References: pasted, dropped and From Edit are image 1 and on, made with a 
   await page.waitForFunction(() => /with the References of From pictures, image 1 to image 3/.test(document.querySelector('#grp-refine summary').title));
   await page.fill('#ref-prompt', 'the jacket from image 2');
   await page.click('#ref-run');
-  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Refine' && document.querySelectorAll('#ref-results .ref-thumb').length === 1, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Refine again' && document.querySelectorAll('#ref-results .ref-thumb').length === 1, null, { timeout: 20000 });
   sent = graph();
   assert.match(sent.kajiba_image.inputs.image, /_image\.png \[temp\]$/, 'Edit\'s picture');
   assert.deepEqual(node(sent, 'KSampler').inputs.positive, ['kajiba_ref3_positive', 0]);
@@ -144,7 +144,7 @@ test('References: pasted, dropped and From Edit are image 1 and on, made with a 
   // A picture dropped beside the open box is not put in Edit behind it.
   await give(page, 'body', 30, 30, 'beside.png');
   await page.waitForTimeout(300);
-  assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.layers.length, window.BloomPictures.count('references')]), [1, 3]);
+  assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.layers.length, window.BloomPictures.count('references')]), [2, 3], 'Edit\'s picture and its Refined layer');
 
   // Take out image 2: the one after it moves up, and the focus goes to it.
   await page.click('#gen-from-references .from-card:nth-child(2) .from-out');

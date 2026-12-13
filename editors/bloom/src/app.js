@@ -3865,7 +3865,15 @@
       commit(name + ' layer', [id]);
       return id;
     },
+    // The layer `id` shown, when it is hidden.
+    reveal(id) {
+      if (Layers.get(state.doc, id).visible) return;
+      state.doc = Layers.set(state.doc, id, { visible: true });
+      commit('Show layer', []);
+    },
     // Another result in the layer `id`, which is then shown: the undo step that put the layer there is the same one, with this in it.
+    // Steps after that one have changed nothing that is still so (the layer hidden, and shown: BloomRefineForm.same), and go: with
+    // them left, Undo went back to the older result instead of taking the layer away (code review 2026-12-13).
     swap(id, canvas, name) {
       setPeek(false);
       droppedAdjust = null;
@@ -3873,7 +3881,10 @@
       state.doc = Layers.set(state.doc, id, { name, visible: true });
       state.pix.set(id, canvas);
       state.snaps.set(id, snapshot(canvas));
-      record(Undo.amend, name + ' layer');
+      const { entries, index } = state.history;
+      let at = index;
+      while (at > 0 && Layers.get(entries[at - 1].state.doc, id)) at--;
+      record((history, entry) => Undo.amend(history, entry, at), name + ' layer');
     },
     // Called after anything changes in Edit (the picture, the layers, the selection), so the group can say what Refine will do.
     onChange(fn) { refineListeners.push(fn); },

@@ -45,9 +45,10 @@
     return { ...history, entries, index: entries.length - 1 };
   }
 
-  // The state shown now with `entry` in its place, still one step; what could be redone is dropped, as a new state drops it.
-  function amend(history, entry) {
-    return push({ ...history, index: history.index - 1 }, entry);
+  // `entry` in place of the state at `at` (the one shown now, or an earlier one): still one step. The states after it are dropped,
+  // as a new state drops what could be redone.
+  function amend(history, entry, at = history.index) {
+    return push({ ...history, index: at - 1 }, entry);
   }
 
   const canUndo = (history) => history.index > 0;

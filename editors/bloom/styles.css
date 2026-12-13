@@ -719,6 +719,7 @@ body:not([data-mode="generate"]) [aria-invalid="true"] { border-bottom-color: #f
 #gen-thumbs, #ref-thumbs { display: flex; gap: 4px; /* twelve and the ring fit in John's window (6 px was 6 px short) */ min-width: 0; overflow: hidden; padding: 2px; }
 .gen-thumb, .ref-thumb { width: 56px; height: 56px; padding: 0; border: 0; background: var(--stage); flex: none; }
 .gen-thumb img, .ref-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gen-thumb:focus-visible, .ref-thumb:focus-visible { outline-offset: -3px; } /* inside: the row cuts one outside (UX review 2026-12-13-5, M5) */
 .gen-thumb[aria-current="true"], .ref-thumb[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent); }
 .gen-results-end { margin-left: auto; display: flex; align-items: center; gap: 12px; flex: none; }
 .gen-results-end .note { margin: 0; display: flex; align-items: center; gap: 6px; }

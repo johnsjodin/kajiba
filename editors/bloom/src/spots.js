@@ -340,6 +340,7 @@
   // seed }), where picture is the whole picture with the spots made again and cut a canvas whose alpha is where it changed. A version
   // stopped by Cancel is let go. Returns whether it was cancelled; an error throws.
   async function run(base, form, hooks) {
+    close(); // a line still open: it says what it says, and its tint would cover the result (UX review 2026-12-13-5, M4)
     const r = (running = { cancelled: false, id: null, hooks });
     const ask = (request) => job(r, { ...request, kind: 'spotpart' });
     const list = spots.slice();

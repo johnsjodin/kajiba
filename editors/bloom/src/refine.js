@@ -170,6 +170,7 @@
     const note = !at ? ['', '']
       : at.kind === 'spots' ? ['Spots', 'Inpaint: each spot is made again with its line (an empty line takes the Prompt below), one after another. Click a spot\'s badge and press Delete, or make a selection, to do without them']
       : at.kind === 'inpaint' && at.mask.from === 'selection' ? ['Selection', 'Inpaint: only the selection is made again; the rest stays as it is. Deselect to refine all of the picture']
+      : at.kind === 'inpaint' && at.again ? [at.mask.name, 'Inpaint: only what is painted on ' + at.mask.name + ' is made again. Keep the result to refine all of the picture']
       : at.kind === 'inpaint' ? [at.mask.name, 'Inpaint: only what is painted on ' + at.mask.name + ' is made again. Hide that layer to refine all of the picture']
       : $('ref-from').value === 'active' ? ['Layer', 'Refine: all of the active layer is made again. Select a part, or paint it on a Mask layer, to inpaint only that']
       : ['Picture', 'Refine: all of the picture is made again. Select a part, or paint it on a Mask layer, to inpaint only that'];
@@ -185,7 +186,9 @@
     $('ref-soft').disabled = (!inpaint && !spotted) || !$('ref-soft-on').checked;
     $('ref-inpaint').title = inpaint || spotted ? '' : 'For Inpaint: select a part, or paint it on a Mask layer';
     const label = spotted ? BloomSpotForm.name(at.count) : at && at.kind === 'inpaint' ? 'Inpaint' : 'Refine';
-    run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : label;
+    // "again" says that it starts from the original, not from the result: seen on the button, not only in its hover text (UX review
+    // 2026-12-13-5, M3).
+    run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : label + (at && at.again ? ' again' : '');
     run.className = job ? 'ic-text ic-stop' : 'primary ic-text ic-sparkle';
     run.disabled = job ? !!job.cancelling : !at || !!why;
     run.title = job ? 'Stop (Escape). The pictures made so far are kept' : !at ? 'Open a picture first' : why || label + ' with ComfyUI (Ctrl+Enter). The result becomes a layer';
@@ -319,7 +322,13 @@
       renderRun();
     }
   }
-  $('ref-run').addEventListener('click', run);
+  // A button clicked with the mouse gives the focus back, so that Enter is Keep once the result is there, and not one more run (UX
+  // review 2026-12-13-5, M1). One pressed from the keyboard keeps it.
+  const letGo = (ev) => { if (ev.detail) ev.currentTarget.blur(); };
+  $('ref-run').addEventListener('click', (ev) => {
+    letGo(ev);
+    run();
+  });
 
   // Spots (src/spots.js): each made again with its line, Count versions, each a result as the whole picture with the spots changed.
   // Not saved in output (Edit's parts are not, main/runner.js). The spots stay for the next attempt, and go when the result is kept or
@@ -369,16 +378,18 @@
     renderRun();
   }
 
+  // Why a result stayed in the row.
+  const gone = (r) => (r.place.attempt === attempt && attempt.kept ? 'You kept the one before' : 'The picture has changed since the run began') + ': click a result to make it a layer';
   // How a run ended, in the status line (UX review 2026-12-09-2, L), once its last result has its place.
   async function ended(mine, cancelled) {
     const made = mine.made ? mine.made + (mine.made === 1 ? ' result' : ' results') : 'no result';
     const where = await mine.laid;
     if (job) return; // another has begun
     const start = cancelled ? 'Cancelled: ' + made : mine.place.name + ': ' + made;
-    const one = mine.made === 1 ? 'it' : 'the last one';
-    if (where === 'layer') say(start + (mine.made === 1 ? ', in the layer ' : ', the last one in the layer ') + mine.place.name + '. The next run starts from the original again; Keep (Enter) goes on from this');
-    else if (where === 'waits') say(start + ', ' + one + ' becomes a layer when the change under way is applied or dropped');
-    else if (where === 'row') say(start + ' under the picture. The picture has gone on since the run began: click a result to make it a layer');
+    const one = mine.made === 1 ? 'which' : 'the last of which';
+    if (where === 'layer') say(start + (mine.made === 1 ? ', in the layer ' : ', the last one in the layer ') + mine.place.name + '. The next run starts from the original again; Keep goes on from this');
+    else if (where === 'waits') say(start + ', ' + one + ' waits until what is under way in Edit is done');
+    else if (where === 'row') say(start + ' under the picture. ' + gone(mine));
     else if (where === 'misfit') say(start + '. ' + misfit(mine));
     else if (!mine.made) say(start);
   }
@@ -520,13 +531,21 @@
   // A thumbnail clicked.
   async function pick(r) {
     if (isIn(r)) return;
-    if (await lay(r, true) === 'layer') say('The layer ' + r.place.name + ' has the result with seed ' + r.seed + '. Keep (Enter) goes on from it');
+    if (await lay(r, true) === 'layer') say('The layer ' + r.place.name + ' has the result with seed ' + r.seed + (original() ? '. The next run starts from the original again; Keep goes on from this' : ''));
   }
   const isIn = (r) => inPlace() && attempt.key === r.key;
 
   // The result is settled for: the next run starts from the picture as it shows, and the spots are done with (docs/bloom-spots.md).
   function keep() {
     if (!original()) return;
+    // What is kept is what shows: not hidden, nor left out by Compare (UX review 2026-12-13-5, M6).
+    Ed.settle();
+    placing = true;
+    try {
+      Ed.reveal(attempt.layer);
+    } finally {
+      placing = false;
+    }
     const name = ed.state.doc.layers.find((l) => l.id === attempt.layer).name, hid = attempt.hid;
     attempt.kept = true;
     if (attempt.spots) Spots.clear();
@@ -541,17 +560,23 @@
     if (waiting && mayLay()) {
       const r = waiting;
       waiting = null;
-      setTimeout(() => lay(r, false));
+      setTimeout(async () => {
+        const where = await lay(r, false);
+        if (where === 'layer') say('The result that waited is the layer ' + r.place.name + '. The next run starts from the original again; Keep goes on from this');
+        else if (where === 'row') say('The result that waited is under the picture. ' + gone(r));
+      });
     }
-    if (attempt && attempt.spots && attempt.result && !attempt.kept && spotCount() && !Ed.busy() && !inPlace() && !atBase()) {
-      attempt.kept = true;
-      Spots.clear();
+    // Once for each attempt: spots set out later are for the next one.
+    if (attempt && attempt.spots && attempt.result && !attempt.kept && !attempt.cleared && spotCount() && !Ed.busy() && !inPlace() && !atBase()) {
+      attempt.cleared = true;
+      Spots.clear('The spots are gone: the picture has gone on from their result');
     }
     render();
   }
   Ed.onChange(changed);
-  // A view moved with the pointer is no change in Edit, but a result that came meanwhile waits for it.
-  window.addEventListener('pointerup', () => { if (waiting) setTimeout(changed); });
+  // A view moved with the pointer is no change in Edit, and neither is the Layer name box left, but a result that came meanwhile waits
+  // for both.
+  for (const type of ['pointerup', 'focusout']) window.addEventListener(type, () => { if (waiting) setTimeout(changed); });
 
   function renderResults() {
     // There from the start of the first run, not from its result: the row takes 72 px of the view, and the picture, which follows the
@@ -583,7 +608,10 @@
       img.alt = r.place.name + ', seed ' + r.seed;
       img.src = r.picture;
       b.append(img);
-      b.addEventListener('click', () => pick(r));
+      b.addEventListener('click', (ev) => {
+        letGo(ev);
+        pick(r);
+      });
       row.append(b);
     }
     if (had >= 0 && row.children[had]) row.children[had].focus();

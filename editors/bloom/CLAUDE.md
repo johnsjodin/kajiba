@@ -192,7 +192,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   Masken är markeringen, annars det som är målat på det översta synliga lagret som heter Mask. **Ett resultat är ett lager direkt**,
   och nästa körning utgår från originalet igen och byter innehållet i samma lager och samma ångrasteg (`Undo.amend`), tills John
   trycker Keep eller ändrar något i bilden (John, 2026-12-13: "Originalet"). `attempt` i `refine.js` är försöket: bilden före och efter
-  resultatet, jämförda med `BloomRefineForm.same` (lagren och deras sparade pixlar, så att ett ångrat drag räknas som orört); det som
+  resultatet (knappen säger då `again`), jämförda med `BloomRefineForm.same` (lagren och deras sparade pixlar, så att ett ångrat drag räknas som orört); det som
   går in är `original()`s dokument. Ett resultat som kommer sedan bilden ändrats stannar i raden. Ett resultatlager har `over`, lagret
   det lades på, så att ett nytt aldrig hamnar under ett äldre (`overFor`). Händelserna bär jobbets `kind`, så Create och Refine
   hör var sina. `tests/refine.e2e.test.js`. Knappar i en `.kajiba-dialog` får `kajiba.css` kontrollhöjd: ett kort eller en

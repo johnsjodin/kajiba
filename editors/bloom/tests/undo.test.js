@@ -58,6 +58,8 @@ test('the state shown can be amended: still one step, and what could be redone i
   assert.equal(Undo.canRedo(out), false);
   assert.ok(Undo.dropped(h, out).includes(b), 'the pixels it had are let go');
   assert.deepEqual(labels(h), ['one', 'two', 'three'], 'the history given is left as it was');
+  const earlier = Undo.amend(h, entry('two again', a, other), 1);
+  assert.deepEqual([labels(earlier), earlier.index], [['one', 'two again'], 1], 'an earlier state, and what came after it goes');
   assert.deepEqual(labels(Undo.amend(Undo.push(Undo.create(MB, 10), entry('only', a)), entry('first', b))), ['first']);
 });
 
