@@ -225,13 +225,13 @@
     return c;
   }
 
-  // One part made again on `pic` (a canvas at the picture's size): the mask grown, blurred, the part round it with the padding at the
+  // One part made again on `pic` (a canvas at the picture's size): the mask (D.pack's) grown, blurred, the part round it with the padding at the
   // model's size, inpainted by the workflow, and put back cut by the blurred mask. Spots give p.start (Refine's Start from) and
   // p.softOn and p.soft (Soft inpainting) too. ask(request) runs the job (as `job`; its kind is the caller's). Returns the piece put
   // back (a canvas at the picture's size, clear round it), or null when it was cancelled or the grown mask has nothing.
-  async function redo(pic, data, p, base, r, ask = (request) => job({ ...request, kind: 'detailer' })) {
+  async function redo(pic, packed, p, base, r, ask = (request) => job({ ...request, kind: 'detailer' })) {
     const R = window.BloomRefineForm, W = pic.width, H = pic.height;
-    const grown = D.growWithin(data, W, H, p.grow);
+    const grown = D.growWithin(D.unpack(packed, W, H), W, H, p.grow);
     const bounds = D.measure(grown, W, H);
     if (!bounds) return null;
     const sharp = canvasOf(W, H);
@@ -313,14 +313,14 @@
         for (const [index, url] of found.pictures.entries()) {
           const data = await pixelsOf(url, W, H);
           const box = D.measure(data, W, H);
-          if (box) masks.push({ index, box, data }); // the first is black: nothing found makes no error in ComfyUI
+          if (box) masks.push({ index, box, mask: D.pack(data, W, box) }); // the first is black: nothing found makes no error in ComfyUI
         }
         const chosen = D.choose(masks, p.order, p.top);
         let changed = false, whole = true;
         for (const [k, m] of chosen.entries()) {
           if (running.cancelled) { whole = false; break; }
           hooks.say(head + ': ' + name + ' ' + (k + 1) + ' of ' + chosen.length);
-          if (await redo(pic, m.data, p, base, r)) {
+          if (await redo(pic, m.mask, p, base, r)) {
             changed = true;
             now = pic.toDataURL('image/png');
             hooks.show(now);

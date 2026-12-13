@@ -12,7 +12,7 @@
   const Ed = ed.refine, Sp = ed.spots;
 
   // The spots, in the order they are made again: S.spot's fields, and key (which spot an answer is for), ask (the last finding asked
-  // of it), mask (RGBA, the picture's size), tint (a canvas of it in the accent colour) and edge (its outline, tintOf).
+  // of it), mask (D.pack's), and at (where they are drawn), tint (a canvas of it in the accent colour) and edge (its outline, tintOf).
   let spots = [];
   let chosen = -1;   // the spot Shift+click and Alt+click change, and Delete takes away
   let editing = -1;  // the spot whose line is open
@@ -46,18 +46,24 @@
   // The mask in the accent colour, clear elsewhere (tint, drawn half see-through over the picture), and its outline (edge, drawn
   // solid): the accent on the thing's border and a dark line just outside it, so that the thing shows on skin and warm colours too
   // (docs/bloom-spots.md: a tinted face with a thin edge; UX review 2026-12-11, L6).
-  function tintOf(mask, w, h) {
-    const tint = canvasOf(w, h), edge = canvasOf(w, h);
+  // Both are the size of the mask's box and the line round it, at `at` in the picture (w × h).
+  function tintOf({ box, data }, w, h) {
+    const left = Math.max(0, box.x - 1), top = Math.max(0, box.y - 1);
+    const at = { x: left, y: top, width: Math.min(w, box.x + box.width + 1) - left, height: Math.min(h, box.y + box.height + 1) - top };
+    const tint = canvasOf(at.width, at.height), edge = canvasOf(at.width, at.height);
     const tctx = tint.getContext('2d'), ectx = edge.getContext('2d');
-    const fill = tctx.createImageData(w, h), line = ectx.createImageData(w, h);
+    const fill = tctx.createImageData(at.width, at.height), line = ectx.createImageData(at.width, at.height);
     const probe = canvasOf(1, 1).getContext('2d', { willReadFrequently: true });
     probe.fillStyle = colour('--accent', '#f59a50');
     probe.fillRect(0, 0, 1, 1);
     const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
-    const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && mask[(y * w + x) * 4] > 127;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4, inside = mask[i] > 127;
+    const on = (x, y) => {
+      const bx = left + x - box.x, by = top + y - box.y;
+      return bx >= 0 && by >= 0 && bx < box.width && by < box.height && data[by * box.width + bx] > 127;
+    };
+    for (let y = 0; y < at.height; y++) {
+      for (let x = 0; x < at.width; x++) {
+        const i = (y * at.width + x) * 4, inside = on(x, y);
         const border = inside ? !on(x - 1, y) || !on(x + 1, y) || !on(x, y - 1) || !on(x, y + 1)
           : on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1);
         if (inside) [fill.data[i], fill.data[i + 1], fill.data[i + 2], fill.data[i + 3]] = [r, g, b, 255];
@@ -67,7 +73,20 @@
     }
     tctx.putImageData(fill, 0, 0);
     ectx.putImageData(line, 0, 0);
-    return { tint, edge };
+    return { at, tint, edge };
+  }
+
+  // The picture as PNG, encoded once for as long as it is the same one: every click on it asks SAM 3 again. Not kept while a change is
+  // only shown (Ed.pending), which no step has recorded.
+  let encoded = null; // { from, doc, changes, width, height, url }
+  function pngOf(choice) {
+    const doc = ed.state.doc, changes = ed.upscale.changes();
+    if (encoded && !Ed.pending() && encoded.from === choice && encoded.doc === doc && encoded.changes === changes) return encoded;
+    const picture = pictureOf(choice);
+    if (!picture) return null;
+    const made = { from: choice, doc, changes, width: picture.width, height: picture.height, url: picture.toDataURL('image/png') };
+    encoded = Ed.pending() ? null : made;
+    return made;
   }
 
   // SAM 3 asked for a spot's mask; a later ask for the same spot, or the spot taken away, lets the answer go.
@@ -84,14 +103,14 @@
     const got = Gen.lists(), model = got && got.detect && got.detect[0];
     if (!Gen.ready()) return set({ state: 'error', why: 'ComfyUI is not ready: see the header' });
     if (!model) return set({ state: 'error', why: 'ComfyUI has no SAM 3 model: see Help, Spots' });
-    const picture = pictureOf(from());
+    const picture = pngOf(from());
     if (!picture) return set({ state: 'error', why: 'There is no picture' });
     const w = picture.width, h = picture.height;
     try {
-      const found = await job({ cancelled: false, id: null }, { kind: 'spot', images: { image: picture.toDataURL('image/png') }, values: S.values(spots[at()], model) });
+      const found = await job({ cancelled: false, id: null }, { kind: 'spot', images: { image: picture.url }, values: S.values(spots[at()], model) });
       if (found.cancelled || !found.pictures.length) return set({ state: 'error', why: 'SAM 3 gave no mask' });
-      const mask = await pixelsOf(found.pictures[0], w, h);
-      const bounds = D.measure(mask, w, h);
+      const pixels = await pixelsOf(found.pictures[0], w, h);
+      const bounds = D.measure(pixels, w, h), mask = bounds && D.pack(pixels, w, bounds);
       set(bounds ? { state: 'found', mask, bounds, ...tintOf(mask, w, h) } : { state: 'none', mask: null, bounds: null, tint: null, edge: null });
     } catch (err) {
       set({ state: 'error', why: String(err && err.message) });
@@ -179,7 +198,7 @@
     }
     spots.splice(i, 1);
     chosen = spots.length ? Math.min(chosen, spots.length - 1) : -1;
-    if (!spots.length) on = null;
+    if (!spots.length) on = encoded = null;
     say(spots.length ? 'Spot ' + (i + 1) + ' is taken away; ' + spots.length + ' left' : 'The spot is taken away');
     changed();
   }
@@ -193,7 +212,7 @@
     }
     spots = [];
     chosen = -1;
-    on = null;
+    on = encoded = null;
     // After what took their place has said its own (Select all says what it selected once the selection is set).
     if (why) Promise.resolve().then(() => say(why));
     changed();
@@ -261,17 +280,17 @@
       else if (openedAt !== at) Promise.resolve().then(close);
     }
     if (!spots.length) return;
-    const doc = ed.state.doc;
     const { zoom, x, y } = view;
     const toScreen = (p) => ({ x: x + p.x * zoom, y: y + p.y * zoom });
     g.save();
     g.imageSmoothingEnabled = zoom < 2;
     for (const [i, s] of spots.entries()) {
       if (!s.tint) continue;
+      const place = [x + s.at.x * zoom, y + s.at.y * zoom, s.at.width * zoom, s.at.height * zoom];
       g.globalAlpha = i === chosen ? 0.5 : 0.3;
-      g.drawImage(s.tint, x, y, doc.width * zoom, doc.height * zoom);
+      g.drawImage(s.tint, ...place);
       g.globalAlpha = 1;
-      g.drawImage(s.edge, x, y, doc.width * zoom, doc.height * zoom);
+      g.drawImage(s.edge, ...place);
     }
     g.globalAlpha = 1;
     const red = colour('--playhead', '#ff6b6b'), accent = colour('--accent', '#f59a50');

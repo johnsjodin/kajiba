@@ -6,6 +6,7 @@
 // run's seed, embeddings), from Bloom's library (main/library.js) and what ComfyUI says about its folders. No Electron; tested in node with a stand-in ComfyUI (tests/runner.test.js).
 'use strict';
 const path = require('path');
+const crypto = require('crypto');
 const Comfy = require('./comfy.js');
 const Workflow = require('./workflow.js');
 const Derive = require('./derive.js');
@@ -134,6 +135,10 @@ function create(options) {
   const saved = (file) => typeof file === 'string' && savedFiles.has(path.resolve(file));
   const queue = [];
   let socket = null, info = null, folders = null, current = null, nextId = 1;
+  // The names of the pictures in this ComfyUI's temp folder. A name says what is in it (jobWorkflow), so one that is there is not sent
+  // again: each click on a spot sent the whole picture, and a part of the Detailer every reference. ComfyUI empties temp when it
+  // starts; its websocket closes then, and a new one forgets the names (connect).
+  const uploaded = new Set();
   const library = options.library || { styles: () => [], wildcard: () => null };
 
   // Every event goes with the job's owner (the page that asked), which the runner only carries, and says the job's kind, so that
@@ -176,6 +181,7 @@ function create(options) {
   // The one websocket, opened on the first job and kept: ComfyUI sends progress and previews only to the client that asked.
   function connect() {
     if (socket && socket.readyState <= 1) return Promise.resolve(socket);
+    uploaded.clear(); // the old one closed: perhaps ComfyUI started anew
     return new Promise((resolve, reject) => {
       const ws = new WebSocket('ws://' + Comfy.HOST + ':' + port + '/ws?clientId=' + clientId);
       ws.binaryType = 'arraybuffer';
@@ -301,8 +307,10 @@ function create(options) {
         if (lacking.length) throw new Error('ComfyUI has not got ' + lacking.join(', '));
         await connect();
         for (const up of job.uploads) {
+          if (uploaded.has(up.name)) continue;
           const as = await Comfy.upload(port, up.name, up.png);
           if (as !== up.name) throw new Error('ComfyUI kept the picture as ' + as + ', not ' + up.name);
+          uploaded.add(up.name);
         }
         job.uploads = []; // the bytes are not kept while the runs go on
         emit(job, 'start', { runs: job.seeds.length, seed: job.seeds[0] });
@@ -325,30 +333,30 @@ function create(options) {
   }
 
   // The workflow and the pictures to upload for a job of `kind`: Generate's as it is; Refine and Inpaint made from it
-  // (main/derive.js), with the page's picture and mask under names of the job's own in ComfyUI's temp folder.
-  function jobWorkflow(request, id) {
+  // (main/derive.js), with the page's picture and mask in ComfyUI's temp folder, each under a name made of its bytes.
+  function jobWorkflow(request) {
     const kind = request.kind === undefined ? 'generate' : request.kind;
-    const name = (part) => clientId + '_' + id + '_' + part + '.png';
+    const upload = (part, png) => ({ name: clientId + '_' + crypto.createHash('sha256').update(png).digest('hex').slice(0, 32) + '_' + part + '.png', png });
     // Edit's Image > Upscale: the picture through an upscale model, with no workflow of the user's (main/derive.js upscale).
     if (kind === 'upscale') {
-      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      const image = upload('image', pngIn((request.images || {}).image, 'The picture'));
       return { workflow: Derive.upscale(image.name), uploads: [image] };
     }
     // Edit's Background with a model: the picture's mask from a background removal model (main/derive.js background).
     if (kind === 'background') {
-      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      const image = upload('image', pngIn((request.images || {}).image, 'The picture'));
       return { workflow: Derive.background(image.name), uploads: [image] };
     }
     // The Detailer's finder: a mask for each thing SAM 3 finds that the words name (main/derive.js detect).
     if (kind === 'detect') {
-      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      const image = upload('image', pngIn((request.images || {}).image, 'The picture'));
       // Its size from its IHDR (the first chunk of every PNG), for the black mask that comes first.
       return { workflow: Derive.detect(image.name, image.png.readUInt32BE(16), image.png.readUInt32BE(20)), uploads: [image] };
     }
     // A spot in Edit: the thing clicked on, as one mask (main/derive.js spot). It takes at least one click on the thing.
     if (kind === 'spot') {
       Workflow.valueFor('spot_plus', (request.values || {}).spot_plus);
-      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      const image = upload('image', pngIn((request.images || {}).image, 'The picture'));
       return { workflow: Derive.spot(image.name), uploads: [image] };
     }
     // A part the Detailer makes again (src/detailer.js), or a spot (src/spots.js), is an inpaint of a kind of its own: its events are
@@ -368,7 +376,7 @@ function create(options) {
     // refused; Refine, Inpaint, a Detailer part or a spot without one changes its own picture, which is then image 1.
     const needs = !refs.length && Derive.needsReferences(workflow);
     if (needs && kind === 'generate') throw new Error(workflow.name + ' changes a picture: put it in References as image 1, with From Edit');
-    const refUploads = refs.map((url, i) => ({ name: name('ref' + (i + 1)), png: pngIn(url, 'Reference ' + (i + 1), MAX_HELD) }));
+    const refUploads = refs.map((url, i) => upload('ref' + (i + 1), pngIn(url, 'Reference ' + (i + 1), MAX_HELD)));
     const withRefs = (w, own) => Derive.references(w, needs ? [own] : refUploads.map((up) => up.name));
     if (request.control !== undefined && kind !== 'generate') throw new Error('ControlNet goes with Create only');
     if (kind === 'generate') {
@@ -381,19 +389,19 @@ function create(options) {
       const ownUploads = boxes.map((o, i) => {
         const id = Own.idOf(o), there = Object.hasOwn(given, id);
         if (!there && used.includes(id)) throw new Error('Choose a picture for ' + o.label);
-        return { name: name('own' + (i + 1)), png: there ? pngIn(given[id], o.label, MAX_HELD) : Png.blank() };
+        return upload('own' + (i + 1), there ? pngIn(given[id], o.label, MAX_HELD) : Png.blank());
       });
       const ownPictures = Object.fromEntries(boxes.map((o, i) => [Own.idOf(o), Derive.temp(ownUploads[i].name)]));
       // ControlNet (main/derive.js control): its picture uploaded like the references, put on before Hires fix, so both passes take it.
       const c = request.control === undefined ? null : controlOf(request.control, workflow);
-      const cnUpload = c && { name: name('control'), png: pngIn(request.control.image, 'The control picture', MAX_HELD) };
+      const cnUpload = c && upload('control', pngIn(request.control.image, 'The control picture', MAX_HELD));
       const made = c ? Derive.control(withRefs(workflow), { ...c, image: cnUpload.name }) : withRefs(workflow);
       return { workflow: request.hires ? Derive.hires(made, hiresOf(request.hires)) : made, uploads: refUploads.concat(cnUpload ? [cnUpload] : [], ownUploads), control: c, ownPictures };
     }
     if (workflow.kind !== 'generate') throw new Error('Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind);
     const images = request.images || {};
-    const uploads = [{ name: name('image'), png: pngIn(images.image, 'The picture') }];
-    if (as === 'inpaint') uploads.push({ name: name('mask'), png: pngIn(images.mask, 'The mask') });
+    const uploads = [upload('image', pngIn(images.image, 'The picture'))];
+    if (as === 'inpaint') uploads.push(upload('mask', pngIn(images.mask, 'The mask')));
     const soft = request.soft === undefined ? 0 : Number(request.soft);
     if (!Number.isFinite(soft) || soft < 0 || soft > 1) throw new Error('Soft strength must be a number from 0 to 1');
     const derived = withRefs(Derive.derive(workflow, as, { image: uploads[0].name, mask: uploads[1] && uploads[1].name }, soft), uploads[0].name);
@@ -408,7 +416,7 @@ function create(options) {
   // when it is asked for, so that a project taken away since stops only what would write in it.
   function run(request, owner = null, folderOf = options.root) {
     const id = nextId++;
-    const { workflow, uploads, control, ownPictures } = jobWorkflow(request, id);
+    const { workflow, uploads, control, ownPictures } = jobWorkflow(request);
     const values = { ...(request.values || {}) };
     const count = request.count === undefined ? 1 : Number(request.count);
     if (!Number.isInteger(count) || count < 1 || count > MAX_COUNT) throw new Error('Count must be a whole number from 1 to ' + MAX_COUNT);

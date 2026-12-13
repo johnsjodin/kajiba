@@ -4,6 +4,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('../src/detail-form.js');
 
+test('a mask packed to its box comes back the same, also one that reaches the picture\'s edges', () => {
+  const W = 9, H = 7;
+  for (const [x0, y0, x1, y1] of [[2, 3, 5, 4], [0, 0, 8, 6], [8, 6, 8, 6], [0, 2, 3, 6]]) {
+    const m = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < W * H; i++) {
+      const x = i % W, y = (i - x) / W, inside = x >= x0 && x <= x1 && y >= y0 && y <= y1 && !(x === x0 + 1 && y === y0 + 1); // a hole in it
+      m.set(inside ? [255, 255, 255, 255] : [0, 0, 0, 255], i * 4);
+    }
+    const box = D.measure(m, W, H), kept = D.pack(m, W, box);
+    assert.equal(kept.data.length, (x1 - x0 + 1) * (y1 - y0 + 1), 'a byte a pixel of the box');
+    assert.deepEqual(D.unpack(kept, W, H), m);
+  }
+});
+
 // A w × h mask, white where fn(x, y).
 const mask = (w, h, fn) => {
   const out = new Uint8ClampedArray(w * h * 4);

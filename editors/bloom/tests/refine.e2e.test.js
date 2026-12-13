@@ -499,8 +499,9 @@ test('Refine in tiles refines the upscaled picture tile by tile with one seed, a
   assert.deepEqual(seeds, [7, 7, 7, 7, 7, 7], 'one seed, Create\'s, for every tile');
   assert.ok(tiles.every((g) => JSON.stringify(g).includes('sharp fur')), 'Refine\'s prompt');
   assert.ok(tiles.every((g) => Object.values(g).some((n) => n.inputs && n.inputs.denoise === 0.3)), 'Refine\'s Strength');
-  const uploads = asked().filter((l) => /_image\.png temp/.test(l)).map((l) => l.split(' ').pop());
-  assert.deepEqual(uploads, ['128x96', '128x128', '128x128', '128x128', '128x128', '128x128', '128x128'], 'each tile at the workflow\'s size');
+  // By the picture each graph loads: tiles of one grey are the same picture, sent once (main/runner.js uploaded).
+  const sizes = new Map(asked().filter((l) => /_image\.png temp/.test(l)).map((l) => [l.split(' ')[1] + ' [temp]', l.split(' ').pop()]));
+  assert.deepEqual(graphs.map((g) => sizes.get(g.kajiba_image.inputs.image)), ['128x96', '128x128', '128x128', '128x128', '128x128', '128x128', '128x128'], 'each tile at the workflow\'s size');
 
   // The upscaled layer, and over it Refined, the picture's size and shape.
   assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.width, window.ImageEditor.state.doc.height]), [256, 192]);
@@ -576,6 +577,8 @@ test('Spots: a click finds the thing with SAM 3 and opens a line at the pointer;
   assert.deepEqual([list.length, list[0].plus, list[0].minus], [1, [{ x: 20, y: 20 }, { x: 40, y: 30 }], [{ x: 18, y: 14 }]]);
   assert.deepEqual(samAsked(asked).pop().kajiba_detect.inputs.negative_coords, '[{"x":18,"y":14}]');
   assert.equal(await page.isHidden('#spot-box'), true, 'Shift and Alt open no line');
+  const pictures = () => asked().filter((l) => l.startsWith('UPLOAD ')).length;
+  assert.equal(pictures(), 1, 'three clicks on the same picture send it once');
 
   // A new spot: Escape takes it away.
   await clickAt(page, 100, 70);
