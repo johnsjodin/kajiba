@@ -34,9 +34,13 @@ test('stepped: up and down by the step, within min and max, without float noise'
 });
 
 test('what a box refuses is said with the numbers it takes; a wrong number is one outside them, or not whole where it must be', () => {
-  assert.equal(N.refusal('-', '0', '1'), 'This box takes a number from 0 to 1, so "-" was left out');
-  assert.equal(N.refusal(' e ', '1', null), 'This box takes a number from 1, so "e" was left out');
-  assert.equal(N.refusal('x'.repeat(40), null, null), 'This box takes a number of any size, so "xxxxxxxxxxxx" was left out');
+  assert.equal(N.refusal('-', { name: 'Strength', min: '0', max: '1' }), 'Strength takes a number from 0 to 1, so "-" was left out');
+  assert.equal(N.refusal(' e ', { name: 'Steps', min: '1', whole: true }), 'Steps takes a whole number from 1, so "e" was left out');
+  assert.equal(N.refusal('x'.repeat(40)), 'This box takes a number of any size, so "xxxxxxxxxxxx..." was left out');
+  // What the box does take, but not there.
+  assert.equal(N.refusal(',', { name: 'CFG', min: '0' }), 'CFG has a point already, so "," was left out');
+  assert.equal(N.refusal('-', { name: 'Seed', min: '-1' }), 'A minus goes first in Seed, so "-" was left out');
+  assert.equal(N.takes({ name: 'Steps', min: '1', max: '1000', whole: true }), 'Steps takes a whole number from 1 to 1000');
   assert.equal(N.range('-1', String(2 ** 53 - 1)), 'from -1', 'a max nobody reads is not said');
   const bounds = { min: '0', max: '1' };
   for (const ok of ['', '0', '1', '.5', '1.']) assert.equal(N.wrong(ok, bounds), false, ok);

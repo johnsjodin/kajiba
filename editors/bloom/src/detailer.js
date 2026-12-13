@@ -119,12 +119,7 @@
 
   // More shows the pass's other boxes in place of the first ones, so that the group is no taller than Hires fix's (John, 2026-12-11:
   // "Delad grupp").
-  function showMore(more) {
-    $('gen-ad-more').setAttribute('aria-pressed', String(more));
-    $('gen-ad-basic').hidden = more;
-    $('gen-ad-extra').hidden = !more;
-  }
-  $('gen-ad-more').addEventListener('click', () => showMore($('gen-ad-more').getAttribute('aria-pressed') !== 'true'));
+  const showMore = window.BloomGenerate.moreOf($('gen-ad-more'), $('gen-ad-basic'), $('gen-ad-extra'));
 
   // The box an error is about, as Create's: a red line under it and the focus, with the pass shown and its folds open.
   let invalid = null;

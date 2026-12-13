@@ -149,6 +149,9 @@
     close.addEventListener('click', () => box.close());
     const heading = el('h2', { id: 'kajiba-settings-title', textContent: 'Settings', tabIndex: -1 });
     box = el('dialog', { className: 'kajiba-dialog kajiba-settings', id: 'kajiba-settings' }, heading, tabs, ...panels, status, el('div', { className: 'kajiba-dialog-buttons' }, close));
+    // What a number box here refuses is said here: the page's own line is behind the window (shared/number-box.js).
+    root.NumberBox.hear(box, say, () => status.textContent);
+    box.addEventListener('numberrefused', (ev) => ev.stopPropagation());
     box.setAttribute('aria-labelledby', 'kajiba-settings-title');
     // The editor's keys do nothing while the box is open, and a list's own Escape closes only the list.
     box.addEventListener('keydown', (ev) => ev.stopPropagation());

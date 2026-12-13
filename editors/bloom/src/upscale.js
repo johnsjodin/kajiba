@@ -26,6 +26,7 @@
     if (typeof kept.tiles === 'boolean') $('upscale-tiles').checked = kept.tiles;
     if (typeof kept.overlap === 'string') $('upscale-overlap').value = kept.overlap;
   } catch { /* none kept */ }
+  window.NumberBox.check($('upscale-overlap'));
   function remember() {
     const kept = { model, tiles: $('upscale-tiles').checked, overlap: $('upscale-overlap').value };
     try { localStorage.setItem(STORE, JSON.stringify(kept)); } catch { /* full or off */ }

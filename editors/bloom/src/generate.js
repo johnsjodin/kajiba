@@ -53,7 +53,7 @@
   };
 
   // Something a number box would not take (shared/number-box.js).
-  window.addEventListener('numberrefused', (ev) => { if (document.body.dataset.mode === 'generate') say(ev.detail); });
+  window.NumberBox.hear(window, (text) => { if (document.body.dataset.mode === 'generate') say(text); }, () => $('status').textContent);
 
   // --- The engine, in the header ---------------------------------------------------------------------------------------------
 
@@ -1345,6 +1345,18 @@
     const off = !$('gen-hr-on').checked;
     for (const box of $('gen-hires').querySelectorAll('input, select, textarea')) if (box.id !== 'gen-hr-on') box.disabled = off;
   }
+  // A More button, Hires fix's and the Detailer's (src/detailer.js): it shows the other boxes in place of the first ones, so that the
+  // group stays low (John, 2026-12-11: "Delad grupp"; 2026-12-13: "Hires fix får knappen"). Gives what shows the one part or the other.
+  function moreOf(button, basic, extra) {
+    const show = (more) => {
+      button.setAttribute('aria-pressed', String(more));
+      basic.hidden = more;
+      extra.hidden = !more;
+    };
+    button.addEventListener('click', () => show(button.getAttribute('aria-pressed') !== 'true'));
+    return show;
+  }
+  const showHiresMore = moreOf($('gen-hr-more'), $('gen-hr-basic'), $('gen-hr-extra'));
   for (const id of ['gen-hr-prompt', 'gen-hr-negative']) $(id).addEventListener('input', renderHires);
   for (const id of ['gen-hr-scale', 'gen-hr-width', 'gen-hr-height']) { $(id).addEventListener('input', renderHires); $(id).addEventListener('step', renderHires); }
   $('gen-second').addEventListener('change', () => { renderHires(); if (lists) { renderMissing(); renderGo(); } });
@@ -1378,7 +1390,14 @@
   $('gen-hr-on').addEventListener('change', () => showTab('hires'));
   $('gen-ad-on').addEventListener('change', () => showTab('detail'));
   $('gen-cn-on').addEventListener('change', () => showTab('control'));
-  const setSize = (width, height) => { $('gen-w').value = String(width); $('gen-h').value = String(height); renderSize(); remember(); };
+  const setSize = (width, height) => {
+    for (const [id, side] of [['gen-w', width], ['gen-h', height]]) {
+      $(id).value = String(side);
+      window.NumberBox.check($(id));
+    }
+    renderSize();
+    remember();
+  };
   // The last number each size box held when no one was typing in it: when it got the focus, and when it was left or stepped (L17).
   // Not at each key, since "1344" to "13" by Backspace passes "134".
   const held = { width: null, height: null };
@@ -1561,9 +1580,12 @@
       box = $({ width: 'gen-w', height: 'gen-h' }[field] || 'gen-' + field.replace(/_/g, '-')); // hr_scale: gen-hr-scale
     }
     if (!box) return;
-    if ($('gen-hires').contains(box)) showTab('hires');
+    if ($('gen-hires').contains(box)) {
+      showTab('hires');
+      showHiresMore($('gen-hr-extra').contains(box));
+    }
     if ($('gen-control').contains(box)) showTab('control');
-    for (let fold = box.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true; // Hires fix's More
+    for (let fold = box.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true;
     invalid = box;
     box.setAttribute('aria-invalid', 'true');
     box.addEventListener('input', () => { if (invalid === box) unmark(); }, { once: true });
@@ -1892,6 +1914,7 @@
     lists: () => lists,
     say,
     showTab,
+    moreOf,
     // The LoRAs ComfyUI has for the workflow, with their info (Enhance's trigger words, Tag Autocomplete's <lora:, the gallery).
     loras: () => loraEntries,
     // For the gallery (src/gallery.js): the rows, the model chosen, how often each LoRA was picked, and what its cards do.

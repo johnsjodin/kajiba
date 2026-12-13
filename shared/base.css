@@ -71,7 +71,7 @@ a.button {
 button { cursor: pointer; white-space: nowrap; border-bottom: 1px solid var(--control-border); }
 button.ic-only, .menu-item, .pick-list button { border-bottom: 0; }
 button:hover:not(:disabled), a.button:hover { background: var(--hover); }
-button:disabled, select:disabled, input:disabled { opacity: 0.45; }
+:is(button, select, input, textarea):disabled { opacity: 0.45; }
 /* Over every editor's own cursor: a box nothing can be typed in has no text cursor. */
 :is(button, select, input, textarea):disabled { cursor: default !important; }
 /* What is chosen or pressed, and the one main action, are filled with the accent. */

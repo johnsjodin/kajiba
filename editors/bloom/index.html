@@ -261,15 +261,14 @@
         <div id="gen-hires" class="tab-body" role="tabpanel" aria-labelledby="gen-tab-hires">
         <div class="row">
           <label title="How the first picture is made larger before the second pass. Latent is fast and soft and wants a higher denoise (about 0.5); a model (ESRGAN) is sharper and works at a lower one (about 0.3). The models are those in ComfyUI's upscale_models folder">Upscaler <select id="gen-hr-upscaler" title="How the first picture is made larger before the second pass: a latent method, or an upscale model from ComfyUI's upscale_models folder"></select></label>
+          <button id="gen-hr-more" class="ic-only ic-sliders" aria-pressed="false" aria-controls="gen-hr-extra" title="More: the second pass's own size, CFG, sampler, scheduler and prompt, in place of the boxes below">More</button>
         </div>
-        <div class="row stack">
+        <div class="row stack" id="gen-hr-basic">
           <label title="How much larger: 2 doubles the width and the height, 1 to 4">Upscale by <input id="gen-hr-scale" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="4" step="0.05" value="2" title="How much larger: 2 doubles the width and the height, 1 to 4"></label>
           <label title="How much of the larger picture is made again: 0 keeps it, 1 makes it anew (Forge's Denoising strength)">Denoise <input id="gen-hr-denoise" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.6" title="How much of the larger picture is made again: 0 keeps it, 1 makes it anew"></label>
           <label title="Steps for the second pass. 0 takes the first pass's">Steps <input id="gen-hr-steps" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1000" step="1" value="0" title="Steps for the second pass, 0 to 1000. 0 takes the first pass's"></label>
         </div>
-        <details class="sub" id="gen-hires-more">
-          <summary title="The second pass's own size, CFG, sampler, scheduler and prompt">More</summary>
-          <div class="group-body">
+        <div id="gen-hr-extra" class="gen-ad-view" hidden>
             <div class="row stack">
               <label title="Make it this wide instead of Upscale by. 0 uses Upscale by; with Height to 0, the shape is kept">Width to <input id="gen-hr-width" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this wide instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
               <label title="Make it this tall instead of Upscale by. 0 uses Upscale by; with Width to 0, the shape is kept">Height to <input id="gen-hr-height" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this tall instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
@@ -283,8 +282,7 @@
             </div>
             <label class="gen-hr-text" data-key="prompt" title="A prompt for the second pass only, sent as it is written (no styles or wildcards). Empty takes the first pass's prompt">Prompt <textarea id="gen-hr-prompt" rows="2" spellcheck="false" data-tags placeholder="Empty: the same prompt" title="A prompt for the second pass only, sent as it is written. Empty takes the first pass's"></textarea></label>
             <label class="gen-hr-text" data-key="negative" title="A negative for the second pass only, sent as it is written. Empty takes the first pass's negative">Negative <textarea id="gen-hr-negative" rows="1" spellcheck="false" data-tags placeholder="Empty: the same" title="A negative for the second pass only, sent as it is written. Empty takes the first pass's"></textarea></label>
-          </div>
-        </details>
+        </div>
         </div>
         <div id="gen-detail" class="tab-body" role="tabpanel" aria-labelledby="gen-tab-detail" hidden>
         <div class="row gen-ad-head">

@@ -785,6 +785,13 @@ test('Undo after outpainting gives Refine\'s boxes and the Soft edge back, but n
   assert.deepEqual(await boxes(), ['fill', 'whole', '1', '16']);
   await undo();
   assert.deepEqual(await boxes(), was);
+  // Redo makes it ready again: the boxes and the new canvas selected, with the focus left alone (UX review 2026-12-13, M3).
+  await page.keyboard.press('Control+y');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.width === 192 && document.getElementById('ref-run').textContent === 'Inpaint');
+  assert.deepEqual(await boxes(), ['fill', 'whole', '1', '16']);
+  assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.sel.feather, document.activeElement.tagName]), [16, 'BODY']);
+  await undo();
+  assert.deepEqual(await boxes(), was, 'and Undo gives them back again');
   await outpaint();
   await page.fill('#ref-strength', '0.9');
   await undo();

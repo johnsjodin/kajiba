@@ -55,8 +55,14 @@ test('number boxes: a point, no letters, the arrows step', async (t) => {
       // What is refused is said in the status line, which is one line with all of it in its hover text.
       await fresh(id, '1e');
       const status = await page.evaluate(() => { const s = document.getElementById('status'); return { text: s.textContent, title: s.title, error: s.classList.contains('error') }; });
-      assert.match(status.text, /^This box takes a number from -?[\d.]+( to -?[\d.]+)?, so "e" was left out$/);
+      assert.match(status.text, /^[A-Z][^.]* takes a (whole )?number from -?[\d.]+( to -?[\d.]+)?, so "e" was left out$/);
       assert.deepEqual([status.title, status.error], [status.text, false]);
+      assert.doesNotMatch(status.text, /^This box/, 'the box is named');
+      // A space over a number that is marked takes nothing away.
+      await fresh(id, '12');
+      await page.evaluate((box) => document.getElementById(box).select(), id);
+      await page.keyboard.type(' ');
+      assert.equal(await value(id), '12');
     });
   }
 
@@ -204,6 +210,9 @@ test('number boxes: a point, no letters, the arrows step', async (t) => {
     await fresh('gen-ad-padding', '12.5');
     await page.keyboard.press('Tab');
     assert.equal(await mark('gen-ad-padding'), 'true', 'a whole number only');
+    assert.equal(await page.textContent('#status'), 'Padding takes a whole number from 0 to 1024', 'and why is said');
+    await page.click('.spin:has(#gen-ad-padding) .spin-up');
+    assert.deepEqual([await value('gen-ad-padding'), await mark('gen-ad-padding')], ['20.5', 'true'], 'an arrow beside it leaves the mark when the number is still wrong');
     await page.focus('#gen-ad-padding');
     await page.keyboard.press('ArrowUp');
     await page.fill('#gen-ad-padding', '32');

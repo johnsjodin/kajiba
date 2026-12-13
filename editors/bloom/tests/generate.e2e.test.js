@@ -254,7 +254,10 @@ test('a Size button with a half-typed Width reckons with the last width the box 
   await page.fill('#gen-h', '1216');
   await page.focus('#gen-prompt');
   await page.fill('#gen-w', '10');
+  await page.focus('#gen-prompt');
+  assert.deepEqual([await text(page, 'status'), await page.getAttribute('#gen-w', 'aria-invalid')], ['Width takes a whole number from 64 to 8192', 'true']);
   await page.click('#gen-r-16-9');
+  assert.deepEqual([await text(page, 'status'), await page.getAttribute('#gen-w', 'aria-invalid')], ['', null], 'right again: neither marked nor said');
   assert.deepEqual(await size(), ['1344', '768'], 'from 832 × 1216, not 1024 × 1216 (1472 × 832)');
   await page.fill('#gen-w', '');
   await page.click('#gen-r-16-9');
@@ -622,7 +625,10 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
   await page.click('#gen-second > summary');
   assert.equal(await page.evaluate(() => document.getElementById('gen-hr-out').closest('summary').parentElement.id + ' ' + document.getElementById('gen-hr-out').checkVisibility()), 'gen-second true');
   await page.click('#gen-second > summary');
-  await page.click('#gen-hires-more > summary');
+  // More shows the other boxes in place of the first, as the Detailer's does.
+  assert.deepEqual([await page.isVisible('#gen-hr-scale'), await page.isVisible('#gen-hr-width')], [true, false]);
+  await page.click('#gen-hr-more');
+  assert.deepEqual([await page.isVisible('#gen-hr-scale'), await page.isVisible('#gen-hr-width'), await page.getAttribute('#gen-hr-more', 'aria-pressed')], [false, true, 'true']);
   await page.fill('#gen-hr-width', '1600');
   assert.equal(await text(page, 'gen-hr-out'), 'to 1600 × 1200');
   // Emptied, it is 0 again: Upscale by's size (UX review 2026-12-11, L18). A wrong one says why there is no size.
@@ -639,6 +645,15 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
   await page.fill('#gen-hr-prompt', ' ');
   assert.equal(await text(page, 'gen-hr-out'), 'to 2048 × 1536');
   await page.selectOption('#gen-hr-upscaler', 'model:4x_NMKD-Superscale-SP_178000_G.pth');
+  await page.click('#gen-hr-more');
+  // A wrong box under More is shown as Generate says so.
+  await page.evaluate(() => { document.getElementById('gen-hr-width').value = '9000'; });
+  await page.fill('#gen-prompt', 'a fox');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.activeElement.id === 'gen-hr-width');
+  assert.equal(await page.isVisible('#gen-hr-width'), true);
+  await page.fill('#gen-hr-width', '0');
+  await page.click('#gen-hr-more');
   await page.fill('#gen-hr-denoise', '0.35');
   await page.fill('#gen-prompt', 'a fox');
   await page.fill('#gen-seed', '5');
@@ -665,6 +680,7 @@ test('the tabs of Hires fix and the Detailer, and of Background, are one tab sto
   const { page, errors } = await open(t);
   const tabs = (list) => page.evaluate((ids) => ids.map((id) => { const b = document.getElementById(id); return b.tabIndex + (b.getAttribute('aria-selected') === 'true' ? ' shown' : '') + (document.activeElement === b ? ' focus' : ''); }), list);
   const second = ['gen-tab-hires', 'gen-tab-detail'];
+  assert.deepEqual(await tabs(second), ['0 shown', '-1'], 'before any is clicked');
   await page.click('#gen-second > summary');
   await page.click('#gen-tab-hires');
   assert.deepEqual(await tabs(second), ['0 shown focus', '-1']);

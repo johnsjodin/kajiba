@@ -158,8 +158,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   editors regel för knappar med id (`#modebar button`) väger tyngre än pilarnas: undanta `.spin > button`. En pil som klickas tar
   inget fokus, så en ruta som använder talet först när den lämnas behöver en egen väg (Composes `keepSoon`). `tests/number-box.e2e.test.js`
   håller regeln i alla lägen, och mäter att varje pil sitter i rutans kant.
-  Ett tecken rutan inte tar (ett minus, ett e) får den att blinka och ger händelsen `numberrefused` med en mening, som varje editor
-  visar i statusraden. En ruta som en körning nekar (Creates och Refines) står i något med `data-bounds`: då märks ett tal utanför
+  Ett tecken rutan inte tar (ett minus, ett e) får den att blinka och ger händelsen `numberrefused` med en mening som nämner rutan;
+  varje editor visar den i statusraden med `NumberBox.hear`, som tömmer raden när rutan är rätt igen. En ruta som en körning nekar (Creates och Refines) står i något med `data-bounds`: då märks ett tal utanför
   min och max, eller med decimaler där rutan har `data-whole`, när rutan lämnas. Gränserna i HTML är reglernas
   (`editors/bloom/tests/number-bounds.test.js`), och kod som skriver i en sådan ruta anropar `NumberBox.check`. Rutor som rättar
   sitt tal själva har inget `data-bounds`.

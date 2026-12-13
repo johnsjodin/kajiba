@@ -31,6 +31,7 @@
     if (typeof kept.softOn === 'boolean') $('ref-soft-on').checked = kept.softOn;
     if (R.choiceOf(kept.model)) model = kept.model;
   } catch { /* none kept */ }
+  for (const id of Object.keys(BOXES)) window.NumberBox.check($(id));
   function remember() {
     const kept = { softOn: $('ref-soft-on').checked, model };
     for (const [id, key] of Object.entries(BOXES)) kept[key] = $(id).value;
@@ -524,7 +525,7 @@
     // Canvas > Nothing, selected for Inpaint (src/app.js, etapp 5d): the new canvas is made anew from the colours around it, with the
     // whole picture made so that the model sees what it joins, and Strength 1. The group opens with the focus in its prompt.
     // Returns what gives the boxes back as they were (Undo), each one still as it was set here.
-    outpaint() {
+    outpaint(focus = true) {
       const set = { 'ref-start': 'fill', 'ref-area': 'whole', 'ref-strength': '1' }, was = {};
       const write = (id, value) => {
         $(id).value = value;
@@ -536,7 +537,7 @@
       }
       $('grp-refine').open = true;
       render();
-      $('ref-prompt').focus();
+      if (focus) $('ref-prompt').focus();
       return () => { for (const [id, value] of Object.entries(set)) if ($(id).value === value) write(id, was[id]); };
     },
     takePrompt(text) {

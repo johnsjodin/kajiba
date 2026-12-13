@@ -2,6 +2,7 @@
 // Bloom's queue (main/runner.js) against a stand-in ComfyUI (tests/helpers/fake-comfy.js) on a port of its own.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -340,6 +341,8 @@ test('a picture ComfyUI has in temp is not sent again, another is, and a new con
   await spot(pngUrl(96, 64), 5);
   assert.deepEqual(sent().map((l) => l[3]), ['96x64', '48x64']);
   assert.notEqual(sent()[0][1], sent()[1][1], 'each under a name of its own');
+  const plain = crypto.createHash('sha256').update(Buffer.from(pngUrl(96, 64).split(',')[1], 'base64')).digest('hex').slice(0, 32);
+  assert.equal(asked().includes(plain), false, 'and the name is no fingerprint of the picture: it is kept in the picture made');
   // As when ComfyUI starts anew, with an empty temp folder: the connection closes.
   runner.close();
   await spot(pngUrl(96, 64), 4);

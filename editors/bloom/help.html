@@ -739,6 +739,9 @@
   <dt data-for="gen-hr-upscaler">Upscaler</dt>
   <dd>How the first picture is made larger before the second pass. Latent makes the model's own result larger, which is fast and soft and wants a Denoise of about 0.5 or more; the names are Forge's, and Latent alone is bilinear. It starts as Latent, except for MOSS, which starts as Latent (nearest-exact): with bilinear its second pass often came out broken (ears, a double nose). A model (ESRGAN and its kin, from ComfyUI's <code>upscale_models</code> folder) makes the picture larger in pixels first, which is sharper and works at a lower Denoise, about 0.3. A model that is not on this computer is marked, and Generate waits.</dd>
 
+  <dt data-for="gen-hr-more">More</dt>
+  <dd>The button beside Upscaler: shows the second pass's own size, CFG, sampler, scheduler and prompt in place of the three boxes below it; click it again for those. The button is lit while they show, and what is set in them counts whichever are shown.</dd>
+
   <dt data-for="gen-hr-scale">Upscale by</dt>
   <dd>How much larger, 1 to 4: 2 doubles the width and the height. Each side is rounded to the nearest 16 pixels, as in Forge.</dd>
 
@@ -750,7 +753,7 @@
 
   <dt data-for="gen-hr-width gen-hr-height">Width to, Height to</dt>
   <dd>Under More: the size to end at, in place of Upscale by. With one of them 0 the picture keeps its shape; with both, the picture fills that size and what is outside its shape is cut off, as Forge's Resize width to and height to. Both 0 use Upscale by.
-    <p class="example"><b>Example:</b> at 1024 × 768, type 1600 in Width to: the heading ends with <i>to 1600 × 1200</i>.</p></dd>
+    <p class="example"><b>Example:</b> at 1024 × 768 with Hires fix ticked, click More and type 1600 in Width to: the heading ends with <i>to 1600 × 1200</i>.</p></dd>
 
   <dt data-for="gen-hr-cfg">CFG</dt>
   <dd>Under More: the second pass's CFG, 0 to 100. Empty takes the first pass's. Each workflow starts with Forge's hires CFG for its family.</dd>
@@ -816,7 +819,7 @@
 
   <dt data-for="gen-cn-module gen-cn-type">Preprocessor, Type</dt>
   <dd>Preprocessor is what is made of the picture first. Canny finds its edges, for a photo, a painting or a render. Depth makes a depth map of it with Depth Anything 3 (near is light), for the shape and the space without the lines; set Type to depth with a Union model. It is in the list when ComfyUI has the model in its <i>geometry_estimation</i> folder. None sends the picture as it is, for one that is a control already: a line drawing, a depth map, a pose. Type says what the control is, for a Union model; Auto lets the model tell, and a type said is surer.
-    <p class="example"><b>Example:</b> open a photo of a face in Edit. In Create pick <i>Illustrious: text to image</i>, tick ControlNet, click <span class="ui">From Edit</span>, and set Preprocessor to Depth, Type to depth, Weight to 0.8 and End to 0.8. Write <i>1girl, black bob hair, red coat, snowy street at night</i> and Generate: the head and the shoulders are where the photo has them, and the prompt makes the clothes, the light and what is behind.</p></dd>
+    <p class="example"><b>Example:</b> open a photo of a face in Edit. In Create pick <i>Illustrious: text to image</i>, open the group Hires fix, Detailer, ControlNet, tick ControlNet, click <span class="ui">From Edit</span>, and set Preprocessor to Depth, Type to depth, Weight to 0.8 and End to 0.8. Write <i>1girl, black bob hair, red coat, snowy street at night</i> and Generate: the head and the shoulders are where the photo has them, and the prompt makes the clothes, the light and what is behind.</p></dd>
 
   <dt data-for="gen-cn-weight gen-cn-start gen-cn-end">Weight, Start, End</dt>
   <dd>Weight is how hard the picture steers, 0 to 2. Start and End are when in the steps it steers, 0 to 1: an End of 0.6 lets the model make the last steps free, so the details are its own while the shape is the picture's.</dd>

@@ -395,8 +395,6 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 #gen-settings .row.stack { align-items: flex-end; gap: 10px; }
 #gen-settings .row.stack label { flex-direction: column; align-items: stretch; gap: 0; font-size: 12px; line-height: 14px; }
 #gen-settings .row.stack label > .spin, #gen-settings .row.stack label input { flex: none; width: 100%; }
-#gen-hires details.sub { width: 100%; }
-#gen-hires details.sub > .group-body { display: flex; flex-direction: column; gap: 6px; }
 /* The same label column as Upscaler, Sampler and Scheduler above (UX review 2026-12-10, L9). */
 label.gen-hr-text { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: start; width: 100%; font-size: 13px; line-height: 28px; color: var(--muted); }
 label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resize: none; padding: 4px 8px; background: var(--field); color: var(--text); border: 0;

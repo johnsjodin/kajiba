@@ -139,6 +139,9 @@ function create(options) {
   // again: each click on a spot sent the whole picture, and a part of the Detailer every reference. ComfyUI empties temp when it
   // starts; its websocket closes then, and a new one forgets the names (connect).
   const uploaded = new Set();
+  // The names go into the saved picture's own text (ComfyUI writes the whole graph there), so they say nothing about the pictures sent:
+  // a bare fingerprint would tie two shared pictures made from one private reference together (security review 2026-12-13).
+  const nameKey = crypto.randomBytes(32);
   const library = options.library || { styles: () => [], wildcard: () => null };
 
   // Every event goes with the job's owner (the page that asked), which the runner only carries, and says the job's kind, so that
@@ -333,10 +336,10 @@ function create(options) {
   }
 
   // The workflow and the pictures to upload for a job of `kind`: Generate's as it is; Refine and Inpaint made from it
-  // (main/derive.js), with the page's picture and mask in ComfyUI's temp folder, each under a name made of its bytes.
+  // (main/derive.js), with the page's picture and mask in ComfyUI's temp folder, each under a name made of its bytes and this run of Kajiba's key.
   function jobWorkflow(request) {
     const kind = request.kind === undefined ? 'generate' : request.kind;
-    const upload = (part, png) => ({ name: clientId + '_' + crypto.createHash('sha256').update(png).digest('hex').slice(0, 32) + '_' + part + '.png', png });
+    const upload = (part, png) => ({ name: clientId + '_' + crypto.createHmac('sha256', nameKey).update(png).digest('hex').slice(0, 32) + '_' + part + '.png', png });
     // Edit's Image > Upscale: the picture through an upscale model, with no workflow of the user's (main/derive.js upscale).
     if (kind === 'upscale') {
       const image = upload('image', pngIn((request.images || {}).image, 'The picture'));
