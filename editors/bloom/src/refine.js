@@ -1,8 +1,9 @@
 // Edit's Refine and inpaint (Kajiba's docs/bloom-generate.md, varv 4 and etapp 2): ComfyUI makes the picture again with Create's
 // workflow, model, LoRAs and sampling (John, 2026-12-09: "Ja, samma"). Without a mask it refines all of the picture (Forge's
-// img2img); with a selection, or a visible layer called Mask, it inpaints that part. The result shows over the layer it was made
-// from (ImageEditor.refine.show) until Apply makes it a layer. The rules are src/refine-form.js; Edit's side is ImageEditor.refine
-// in src/app.js, Create's is BloomGenerate in src/generate.js.
+// img2img); with a selection, or a visible layer called Mask, it inpaints that part. A result is a layer as soon as it is made
+// (John, 2026-12-13), and until it is kept or the picture is changed, the next run is a new attempt: it starts from the original
+// again and its result takes the same layer (`attempt` below). The rules are src/refine-form.js; Edit's side is ImageEditor.refine in
+// src/app.js, Create's is BloomGenerate in src/generate.js.
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -19,8 +20,13 @@
 
   let job = null;          // the job running: { id, runs, started, seen, cancelling, place }
   let lastDone = 0;        // the highest job id that has ended: a late event of an ended job is let go
-  const results = [];      // the results, newest last: { file, seed, picture (ComfyUI's, a data URL), place (the job's: where it goes) }
-  let shown = null;        // the result shown over the picture, with canvas: the layer it would be
+  const results = [];      // the results, newest last: { file, key, seed, picture (ComfyUI's, a data URL), place (the job's: where it goes) }
+  // What the runs since the last Keep, or the last change to the picture, are attempts at: { base: the picture they start from (Ed's
+  // standing) with its document, rings: the selection they had, spots: whether they were of spots, kept }, and once a result is a
+  // layer { layer: its id, result: the picture with it, key: the result in it }.
+  let attempt = null;
+  let placing = false;     // a result is being made a layer: the change is Refine's own
+  let waiting = null;      // a result that came while a stroke or a change only shown was under way: a layer once that has ended
 
   // The Model box's choice, as its value ('' is Same as Create): kept here, since the box has no choices until ComfyUI's lists come.
   let model = '';
@@ -103,13 +109,41 @@
     return below ? below.id : doc.active;
   }
 
-  // What the button does now: { kind, mask } or null with no picture. Spots (src/spots.js) come first: there is no selection with them.
   const Spots = window.BloomSpots || null;
+  const spotCount = () => (Spots ? Spots.count() : 0);
+  const ringsNow = () => (ed.state.sel ? ed.state.sel.rings : null);
+
+  // Whether the attempt's result is in its layer with the picture otherwise untouched: a click on a thumbnail swaps it.
+  const inPlace = () => !!attempt && !attempt.kept && !!attempt.result && !!ed.state.doc && R.same(Ed.standing(), attempt.result, attempt.layer);
+  // Whether the picture is still, or again (Undo), the one the attempt starts from, without its layer.
+  const atBase = () => !!attempt && !attempt.kept && !!ed.state.doc && R.same(Ed.standing(), attempt.base);
+
+  // The document the next run starts from when it is a new attempt, the one before the result became a layer; null when it starts from
+  // the picture as it is. Another mask (a selection, spots), or another layer with From on Active layer, is another thing to make, so
+  // it builds on the result.
+  function original() {
+    if (!inPlace() || !Ed.free() || ringsNow() !== attempt.rings || !!spotCount() !== attempt.spots) return null;
+    const active = ed.state.doc.active, base = attempt.base.doc;
+    if ($('ref-from').value === 'active' && active !== attempt.layer && active !== base.active) return null;
+    return base;
+  }
+
+  // What the button does now: { kind, mask, doc, again } or null with no picture; doc is what goes in, again whether it is a new
+  // attempt. Spots (src/spots.js) come first: there is no selection with them.
   function now() {
-    if (!ed.state.doc) return null;
-    if (Spots && Spots.count()) return { kind: 'spots', mask: null, count: Spots.count() };
-    const mask = Ed.mask();
-    return { kind: mask ? 'inpaint' : 'refine', mask };
+    const from = original(), doc = from || ed.state.doc;
+    if (!doc) return null;
+    const count = spotCount();
+    if (count) return { kind: 'spots', mask: null, count, doc, again: !!from };
+    const mask = Ed.mask(doc);
+    return { kind: mask ? 'inpaint' : 'refine', mask, doc, again: !!from };
+  }
+
+  // A run begins: one more attempt at the same original, or the first at the picture as it is.
+  function begin(again) {
+    if (!again) attempt = { base: { ...Ed.standing(), doc: ed.state.doc }, rings: ringsNow(), spots: !!spotCount(), kept: false, layer: null, result: null, key: null };
+    waiting = null;
+    return attempt;
   }
 
   // Why nothing can run now, or null.
@@ -136,6 +170,7 @@
     const note = !at ? ['', '']
       : at.kind === 'spots' ? ['Spots', 'Inpaint: each spot is made again with its line (an empty line takes the Prompt below), one after another. Click a spot\'s badge and press Delete, or make a selection, to do without them']
       : at.kind === 'inpaint' && at.mask.from === 'selection' ? ['Selection', 'Inpaint: only the selection is made again; the rest stays as it is. Deselect to refine all of the picture']
+      : at.kind === 'inpaint' && at.again ? [at.mask.name, 'Inpaint: only what is painted on ' + at.mask.name + ' is made again. Keep the result to refine all of the picture']
       : at.kind === 'inpaint' ? [at.mask.name, 'Inpaint: only what is painted on ' + at.mask.name + ' is made again. Hide that layer to refine all of the picture']
       : $('ref-from').value === 'active' ? ['Layer', 'Refine: all of the active layer is made again. Select a part, or paint it on a Mask layer, to inpaint only that']
       : ['Picture', 'Refine: all of the picture is made again. Select a part, or paint it on a Mask layer, to inpaint only that'];
@@ -151,10 +186,12 @@
     $('ref-soft').disabled = (!inpaint && !spotted) || !$('ref-soft-on').checked;
     $('ref-inpaint').title = inpaint || spotted ? '' : 'For Inpaint: select a part, or paint it on a Mask layer';
     const label = spotted ? BloomSpotForm.name(at.count) : at && at.kind === 'inpaint' ? 'Inpaint' : 'Refine';
-    run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : label;
+    // "again" says that it starts from the original, not from the result: seen on the button, not only in its hover text (UX review
+    // 2026-12-13-5, M3).
+    run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : label + (at && at.again ? ' again' : '');
     run.className = job ? 'ic-text ic-stop' : 'primary ic-text ic-sparkle';
     run.disabled = job ? !!job.cancelling : !at || !!why;
-    run.title = job ? 'Stop (Escape). The pictures made so far are kept' : !at ? 'Open a picture first' : why || label + ' with ComfyUI (Ctrl+Enter). The result shows on the picture; Apply makes it a layer';
+    run.title = job ? 'Stop (Escape). The pictures made so far are kept' : !at ? 'Open a picture first' : why || label + ' with ComfyUI (Ctrl+Enter). The result becomes a layer';
     // Hidden while it runs, keeping its room, so that the button keeps its width (UX review 2026-12-09-2, M4).
     $('ref-count').closest('label').style.visibility = job ? 'hidden' : '';
     // Which workflow it takes is said in the hover text of the group's heading and of the button (not a line of its own: the group
@@ -169,10 +206,9 @@
     $('ref-pictures').dataset.count = refs || '';
     $('ref-pictures').title = PICTURES + (refs ? '. Now ' + (refs > 1 ? 'image 1 to image ' + refs + ' go' : 'image 1 goes') + ' with Refine and Inpaint'
       : there && w ? '. ' + (there > 1 ? 'Those there now do' : 'The one there now does') + ' not go: ' + w.name + ' takes none' : '');
-    if (!job && at && !why) run.title += '. ' + uses;
+    if (!job && at && !why) run.title += (at.again ? '. It starts from the original again, and the new result takes the place of the one in the layer; Keep goes on from that one instead' : '') + '. ' + uses;
     renderResults();
   }
-  Ed.onChange(render);
   Gen.onChange(render);
   if (Spots) Spots.onChange(render);
   if (window.BloomPictures) window.BloomPictures.onChange(render);
@@ -214,17 +250,18 @@
 
   async function run() {
     if (job) return cancel();
-    const at = now();
-    if (!at) return;
+    if (!ed.state.doc) return;
     if (Ed.busy()) return say('Finish what is under way in Edit first', true);
     const why = blocked();
     if (why) return say(why, true);
+    Ed.settle(); // a change only shown is part of what is made again
+    const at = now();
     const own = chosen();
     const gen = generateRequest();
     if (gen.error) return say((own ? 'Create\'s settings for ' + own.workflow : 'Create\'s settings') + ': ' + gen.error, true);
-    if (at.kind === 'spots') return runSpots(gen.request);
-    const doc = ed.state.doc, W = doc.width, H = doc.height;
-    const picture = Ed.picture($('ref-from').value);
+    if (at.kind === 'spots') return runSpots(gen.request, at);
+    const doc = at.doc, W = doc.width, H = doc.height;
+    const picture = Ed.picture($('ref-from').value, doc);
     if (!picture) return fail('The active layer is the Mask layer: make the picture\'s layer active, or take From What shows', null);
     const scale = R.number('scale', $('ref-scale').value);
     if (scale.error) return fail(scale.error, 'scale');
@@ -271,7 +308,7 @@
     // Where each result goes: the part's place, cut to the mask (inpaint) or to the picture's own shape (refine).
     const place = {
       W, H, box, above: aboveFor(doc), cut: maskCanvas || picture, name: at.kind === 'inpaint' ? 'Inpainted' : 'Refined',
-      fromMaskLayer: at.kind === 'inpaint' && at.mask.from === 'layer', serial: Ed.serial(),
+      fromMaskLayer: at.kind === 'inpaint' && at.mask.from === 'layer', serial: Ed.serial(), attempt: begin(at.again),
     };
     const mine = (job = { id: null, runs: made.request.count, started: Date.now(), seen: null, place });
     $('ref-progress').textContent = 'Starting';
@@ -285,12 +322,19 @@
       renderRun();
     }
   }
-  $('ref-run').addEventListener('click', run);
+  // A button clicked with the mouse gives the focus back, so that Enter is Keep once the result is there, and not one more run (UX
+  // review 2026-12-13-5, M1). One pressed from the keyboard keeps it.
+  const letGo = (ev) => { if (ev.detail) ev.currentTarget.blur(); };
+  $('ref-run').addEventListener('click', (ev) => {
+    letGo(ev);
+    run();
+  });
 
   // Spots (src/spots.js): each made again with its line, Count versions, each a result as the whole picture with the spots changed.
-  // Not saved in output (Edit's parts are not, main/runner.js); Apply makes the result shown a layer and the spots go.
+  // Not saved in output (Edit's parts are not, main/runner.js). The spots stay for the next attempt, and go when the result is kept or
+  // the picture is changed.
   let spotted = 0;
-  async function runSpots(base) {
+  async function runSpots(base, at) {
     const boxes = { strength: 'ref-strength', padding: 'ref-pad', count: 'ref-count' };
     const got = {};
     for (const [field, id] of Object.entries(boxes)) {
@@ -304,8 +348,8 @@
     }
     unmark();
     say('');
-    const doc = ed.state.doc, W = doc.width, H = doc.height;
-    const place = { W, H, box: { x: 0, y: 0, width: W, height: H }, above: aboveFor(doc), name: 'Spots', fromMaskLayer: false, spots: true, serial: Ed.serial() };
+    const doc = at.doc, W = doc.width, H = doc.height;
+    const place = { W, H, box: { x: 0, y: 0, width: W, height: H }, above: aboveFor(doc), name: 'Spots', fromMaskLayer: false, serial: Ed.serial(), attempt: begin(at.again) };
     const mine = (job = { id: null, runs: got.count, started: Date.now(), seen: null, place, spots: true, made: 0 });
     $('ref-progress').textContent = 'Starting';
     renderRun();
@@ -313,7 +357,7 @@
     try {
       cancelled = await Spots.run(base, {
         prompt: $('ref-prompt').value, strength: $('ref-strength').value, padding: got.padding, start: $('ref-start').value,
-        softOn: $('ref-soft-on').checked, soft: $('ref-soft').value, count: got.count, from: $('ref-from').value,
+        softOn: $('ref-soft-on').checked, soft: $('ref-soft').value, count: got.count, from: $('ref-from').value, doc,
       }, {
         say: (text) => { if (!mine.cancelling) $('ref-progress').textContent = text; },
         progress: (e) => {
@@ -323,16 +367,31 @@
         },
         result: (r) => {
           mine.made++;
-          addResult({ file: null, key: 'spots-' + ++spotted, seed: r.seed, picture: r.picture, place: { ...place, cut: r.cut } });
+          mine.laid = addResult({ file: null, key: 'spots-' + ++spotted, seed: r.seed, picture: r.picture, place: { ...place, cut: r.cut } });
         },
       });
-      const made = mine.made ? mine.made + (mine.made === 1 ? ' result' : ' results') : 'no result';
-      say(cancelled ? 'Cancelled: ' + made + ' kept' : 'Spots: ' + made + ' under the picture. Apply (Enter) makes the one shown a layer');
+      ended(mine, cancelled);
     } catch (err) {
       say(String(err && err.message), true);
     }
     if (job === mine) job = null;
     renderRun();
+  }
+
+  // Why a result stayed in the row.
+  const gone = (r) => (r.place.attempt === attempt && attempt.kept ? 'You kept the one before' : 'The picture has changed since the run began') + ': click a result to make it a layer';
+  // How a run ended, in the status line (UX review 2026-12-09-2, L), once its last result has its place.
+  async function ended(mine, cancelled) {
+    const made = mine.made ? mine.made + (mine.made === 1 ? ' result' : ' results') : 'no result';
+    const where = await mine.laid;
+    if (job) return; // another has begun
+    const start = cancelled ? 'Cancelled: ' + made : mine.place.name + ': ' + made;
+    const one = mine.made === 1 ? 'which' : 'the last of which';
+    if (where === 'layer') say(start + (mine.made === 1 ? ', in the layer ' : ', the last one in the layer ') + mine.place.name + '. The next run starts from the original again; Keep goes on from this');
+    else if (where === 'waits') say(start + ', ' + one + ' waits until what is under way in Edit is done');
+    else if (where === 'row') say(start + ' under the picture. ' + gone(mine));
+    else if (where === 'misfit') say(start + '. ' + misfit(mine));
+    else if (!mine.made) say(start);
   }
 
   async function cancel() {
@@ -388,16 +447,13 @@
     }
     if (e.type === 'result') {
       mine.made = (mine.made || 0) + 1;
-      addResult({ file: e.file, key: e.file, seed: e.seed, picture: e.picture, place: mine.place });
+      mine.laid = addResult({ file: e.file, key: e.file, seed: e.seed, picture: e.picture, place: mine.place });
     }
     if (e.type === 'done' || e.type === 'cancelled' || e.type === 'error') {
       lastDone = Math.max(lastDone, e.id);
       if (job === mine) job = null;
-      // The status line says how it ended (UX review 2026-12-09-2, L).
-      const made = mine.made ? mine.made + (mine.made === 1 ? ' result' : ' results') : 'no result';
       if (e.type === 'error') say(e.message, true);
-      else if (e.type === 'cancelled') say('Cancelled: ' + made + ' kept');
-      else say(mine.place.name + ': ' + made + ' under the picture. Apply (Enter) makes the one shown a layer');
+      else ended(mine, e.type === 'cancelled');
       renderRun();
     }
   });
@@ -405,52 +461,139 @@
   function addResult(r) {
     results.push(r);
     if (results.length > MAX_THUMBS) results.shift();
-    show(r);
+    renderResults();
+    return lay(r, false);
   }
 
-  // A result shown over the layer it was made from, when the picture still has its size; null takes it off. Only the result shown
-  // is a layer-sized canvas (twelve of them at 4096 × 4096 would be 800 MB); the thumbnails keep ComfyUI's picture.
-  let showing = 0;
-  async function show(r) {
-    const doc = ed.state.doc, ask = ++showing;
-    if (r && (!doc || r.place.serial !== Ed.serial())) {
-      say('This was made from another picture, so it cannot be shown on this one', true);
-      r = null;
-    } else if (r && (doc.width !== r.place.W || doc.height !== r.place.H)) {
-      say('The picture has changed size since this was made, so it cannot be shown on it', true);
-      r = null;
-    }
-    let canvas = null;
-    if (r) {
-      try {
-        canvas = await layerOf(r.picture, r.place);
-      } catch (err) {
-        say(String(err.message), true);
-        r = null;
-      }
-    }
-    if (ask !== showing) return; // another was asked for meanwhile
-    shown = r ? { ...r, canvas } : null;
-    Ed.show(canvas, r ? r.place.above : null);
-    renderResults();
+  // Why a result cannot be a layer of the picture there is, or null.
+  function misfit(r) {
+    const doc = ed.state.doc;
+    if (!doc || r.place.serial !== Ed.serial()) return 'This was made from another picture, so it cannot be put on this one';
+    if (doc.width !== r.place.W || doc.height !== r.place.H) return 'The picture has changed size since this was made, so it cannot be put on it';
+    return null;
   }
+
+  // A result in its layer: in the attempt's, in place of the one there, or in a new one. One that just came (not asked for with a
+  // click) is put there only when the picture has not gone on without it: never over something painted meanwhile, nor over a result
+  // kept. Returns 'layer', 'waits' (a stroke or a change only shown is under way), 'row' (only in the row), 'misfit' (the same, and it
+  // cannot be otherwise), or null (another was asked for meanwhile, or it could not be done: the status line says why). Only the layer
+  // is a canvas of the picture's size (twelve of them at 4096 × 4096 would be 800 MB); the thumbnails keep ComfyUI's picture.
+  let asked = 0;
+  // Nothing under way, and no name half typed in the Layer name box, which the new layer would be given.
+  const mayLay = () => Ed.free() && document.activeElement !== $('layer-name');
+  async function lay(r, clicked) {
+    const ask = ++asked;
+    waiting = null;
+    let canvas = null;
+    try {
+      if (!misfit(r)) canvas = await layerOf(r.picture, r.place);
+    } catch (err) {
+      say(String(err.message), true);
+      return null;
+    }
+    if (ask !== asked) return null;
+    const why = misfit(r);
+    if (why) {
+      if (clicked) say(why, true);
+      return clicked ? null : 'misfit';
+    }
+    if (!clicked && r.place.attempt !== attempt) return 'row';
+    if (!clicked && !mayLay()) {
+      waiting = r;
+      return 'waits';
+    }
+    if (!Ed.settle()) {
+      say('Finish what is under way in Edit first', true);
+      return null;
+    }
+    const swap = inPlace();
+    if (!swap && !atBase()) {
+      if (!clicked) return 'row';
+      begin(false);
+    }
+    const a = attempt, hides = !swap && r.place.fromMaskLayer;
+    // Put back with a click: the next attempt has the mask there is now.
+    if (clicked && !swap) Object.assign(a, { rings: ringsNow(), spots: !!spotCount() });
+    placing = true;
+    try {
+      if (swap) Ed.swap(a.layer, canvas, r.place.name);
+      else a.layer = Ed.add(canvas, r.place.name, r.place.above, hides);
+      a.result = Ed.standing();
+      a.key = r.key;
+      a.hid = hides || (swap && a.hid);
+    } finally {
+      placing = false;
+    }
+    changed();
+    return 'layer';
+  }
+
+  // A thumbnail clicked.
+  async function pick(r) {
+    if (isIn(r)) return;
+    if (await lay(r, true) === 'layer') say('The layer ' + r.place.name + ' has the result with seed ' + r.seed + (original() ? '. The next run starts from the original again; Keep goes on from this' : ''));
+  }
+  const isIn = (r) => inPlace() && attempt.key === r.key;
+
+  // The result is settled for: the next run starts from the picture as it shows, and the spots are done with (docs/bloom-spots.md).
+  function keep() {
+    if (!original()) return;
+    // What is kept is what shows: not hidden, nor left out by Compare (UX review 2026-12-13-5, M6).
+    Ed.settle();
+    placing = true;
+    try {
+      Ed.reveal(attempt.layer);
+    } finally {
+      placing = false;
+    }
+    const name = ed.state.doc.layers.find((l) => l.id === attempt.layer).name, hid = attempt.hid;
+    attempt.kept = true;
+    if (attempt.spots) Spots.clear();
+    say('Kept the layer ' + name + ': the next run starts from what shows' + (hid ? '. The Mask layer is hidden; tick it to inpaint with it again' : ''));
+    render();
+  }
+
+  // After anything changes in Edit: a result that waited gets its layer, and the spots go once the picture has gone on from their
+  // result. Not within the change itself, which may have more to do.
+  function changed() {
+    if (placing) return;
+    if (waiting && mayLay()) {
+      const r = waiting;
+      waiting = null;
+      setTimeout(async () => {
+        const where = await lay(r, false);
+        if (where === 'layer') say('The result that waited is the layer ' + r.place.name + '. The next run starts from the original again; Keep goes on from this');
+        else if (where === 'row') say('The result that waited is under the picture. ' + gone(r));
+      });
+    }
+    // Once for each attempt: spots set out later are for the next one.
+    if (attempt && attempt.spots && attempt.result && !attempt.kept && !attempt.cleared && spotCount() && !Ed.busy() && !inPlace() && !atBase()) {
+      attempt.cleared = true;
+      Spots.clear('The spots are gone: the picture has gone on from their result');
+    }
+    render();
+  }
+  Ed.onChange(changed);
+  // A view moved with the pointer is no change in Edit, and neither is the Layer name box left, but a result that came meanwhile waits
+  // for both.
+  for (const type of ['pointerup', 'focusout']) window.addEventListener(type, () => { if (waiting) setTimeout(changed); });
 
   function renderResults() {
     // There from the start of the first run, not from its result: the row takes 72 px of the view, and the picture, which follows the
     // view's size, changed zoom just as the result came to be compared with it (2026-12-09-2).
     $('ref-results').hidden = !results.length && !job;
-    $('ref-apply').disabled = !shown || Ed.busy();
-    $('ref-hide').disabled = !shown;
+    $('ref-keep').disabled = !original();
+    const key = inPlace() ? attempt.key : null;
+    const within = results.find((r) => r.key === key) || null;
     // Spots' results are not saved (Export saves the picture).
-    $('ref-saved').hidden = !shown || !shown.file;
-    if (shown && shown.file) {
-      $('ref-saved-open').textContent = 'Saved in ' + shown.file.split(/[\\/]/).slice(-3, -1).join('\\');
-      $('ref-saved').title = 'Every picture is saved with its settings in the file, as Forge saves them: ' + shown.file;
+    $('ref-saved').hidden = !within || !within.file;
+    if (within && within.file) {
+      $('ref-saved-open').textContent = 'Saved in ' + within.file.split(/[\\/]/).slice(-3, -1).join('\\');
+      $('ref-saved').title = 'Every picture is saved with its settings in the file, as Forge saves them: ' + within.file;
     }
     const row = $('ref-thumbs');
-    const isShown = (r) => !!shown && shown.key === r.key;
     if (row.children.length === results.length && [...row.children].every((b, i) => b.dataset.key === results[i].key)) {
-      for (const [i, b] of [...row.children].entries()) b.setAttribute('aria-current', String(isShown(results[i])));
+      for (const [i, b] of [...row.children].entries()) b.setAttribute('aria-current', String(results[i].key === key));
       return;
     }
     const had = [...row.children].indexOf(document.activeElement);
@@ -459,46 +602,32 @@
       const b = document.createElement('button');
       b.className = 'ref-thumb';
       b.dataset.key = r.key;
-      b.title = r.place.name + ', seed ' + r.seed + '. Click to show it on the picture';
-      b.setAttribute('aria-current', String(isShown(r)));
+      b.title = r.place.name + ', seed ' + r.seed + '. Click to have it in the layer';
+      b.setAttribute('aria-current', String(r.key === key));
       const img = document.createElement('img');
       img.alt = r.place.name + ', seed ' + r.seed;
       img.src = r.picture;
       b.append(img);
-      b.addEventListener('click', () => show(r));
+      b.addEventListener('click', (ev) => {
+        letGo(ev);
+        pick(r);
+      });
       row.append(b);
     }
     if (had >= 0 && row.children[had]) row.children[had].focus();
   }
 
-  // A change to the picture took the result off (ImageEditor.refine: commit, undo, redo); the row keeps it.
-  Ed.onDrop(() => {
-    showing++;
-    shown = null;
-    renderResults();
-  });
-
-  function apply() {
-    if (!shown || shown.place.serial !== Ed.serial()) return;
-    const r = shown;
-    const hidden = Ed.apply(r.canvas, r.place.name, r.place.above, r.place.fromMaskLayer);
-    if (!hidden) return;
-    show(null);
-    // The spots are done with once their result is a layer (docs/bloom-spots.md).
-    if (r.place.spots && Spots) Spots.clear();
-    say('Applied: the result is the layer ' + r.place.name + (hidden.length ? '. ' + hidden.join(', ') + ' is hidden; tick it to inpaint with it again' : ''));
-  }
-  $('ref-apply').addEventListener('click', apply);
-  $('ref-hide').addEventListener('click', () => show(null));
+  $('ref-keep').addEventListener('click', keep);
   $('ref-saved-open').addEventListener('click', () => {
-    if (shown && shown.file) comfy.reveal(shown.file).catch((err) => say(String(err && err.message), true));
+    const r = results.find(isIn);
+    if (r && r.file) comfy.reveal(r.file).catch((err) => say(String(err && err.message), true));
   });
 
   // Ctrl+Enter refines or inpaints while Edit shows (src/keys.js: the key is Create's Generate there). It only starts, so a key
   // pressed twice never stops the run. Escape stops a run before it drops anything in Edit (the selection is the mask), so it is
   // heard first (capture) and goes no further; with a menu open it closes the menu as always.
-  // With a result shown and nothing else of Edit's pending, Enter applies it and Escape hides it, as for every other change that is
-  // only shown (UX review 2026-12-09-2, L). Ctrl+Enter that cannot run says why, as in Create; with a menu open it does nothing.
+  // With a result in its layer and nothing of Edit's pending, Enter keeps it. Ctrl+Enter that cannot run says why, as in Create; with
+  // a menu open it does nothing.
   window.addEventListener('keydown', (ev) => {
     if (document.body.dataset.mode === 'generate' || document.querySelector('dialog[open]')) return;
     const menu = !!document.querySelector('#menus details[open]');
@@ -516,10 +645,9 @@
     } else if (act === 'cancel' && !menu && job) {
       stop();
       cancel();
-    } else if ((act === 'cancel' || act === 'apply') && !menu && shown && !Ed.pending() && !(ev.target instanceof Element && ev.target.closest('input, select, textarea, button'))) {
+    } else if (act === 'apply' && !menu && !Ed.pending() && !(ev.target instanceof Element && ev.target.closest('input, select, textarea, button')) && original()) {
       stop();
-      if (act === 'apply') apply();
-      else show(null);
+      keep();
     }
   }, true);
 
@@ -551,6 +679,10 @@
     // Image > Upscale's Refine in tiles (src/upscale.js, Forge's SD upscale) refines with this group's Model, Prompt, Strength and
     // From, one picture a tile. Why it cannot now, or null.
     blocked: () => (job ? 'Refine is running' : blocked()),
+    // The document the next run starts from (a new attempt: the one before the result), which Spots finds its things in.
+    original: () => original() || ed.state.doc,
+    // Whether a result made of the spots lies in its layer: Spots then draws only its badges, so that the tint does not cover it.
+    judging: () => !!attempt && attempt.spots && inPlace(),
     busy: () => !!job,
     // What it is made from: 'active' or 'shown' (From), and the layer the result goes over.
     from: () => $('ref-from').value,

@@ -49,6 +49,20 @@ test('a new state drops what could be redone', () => {
   assert.equal(Undo.canRedo(out), false);
 });
 
+test('the state shown can be amended: still one step, and what could be redone is dropped', () => {
+  const { h, a, b } = filled();
+  const other = snap('other');
+  const out = Undo.amend(Undo.undo(h), entry('two again', a, other));
+  assert.deepEqual(labels(out), ['one', 'two again']);
+  assert.equal(out.index, 1);
+  assert.equal(Undo.canRedo(out), false);
+  assert.ok(Undo.dropped(h, out).includes(b), 'the pixels it had are let go');
+  assert.deepEqual(labels(h), ['one', 'two', 'three'], 'the history given is left as it was');
+  const earlier = Undo.amend(h, entry('two again', a, other), 1);
+  assert.deepEqual([labels(earlier), earlier.index], [['one', 'two again'], 1], 'an earlier state, and what came after it goes');
+  assert.deepEqual(labels(Undo.amend(Undo.push(Undo.create(MB, 10), entry('only', a)), entry('first', b))), ['first']);
+});
+
 test('shared snapshots are counted once', () => {
   const { h } = filled();
   assert.equal(Undo.bytes(h), 12 * MB);

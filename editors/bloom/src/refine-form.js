@@ -206,7 +206,37 @@
     return { width, height, overlap: over, tiles: out };
   }
 
-  const api = { NUMBERS, number, scaled, fitted, bounds, area, startFrom, request, modelChoices, choiceValue, choiceOf, tiles };
+  // --- A result is a layer at once (John, 2026-12-13) ---
+  // Edit's picture as it stands is { serial, width, height, layers, snaps }: which picture is open, its size, the layers (bottom
+  // first) and each one's recorded pixels, a Map by layer id whose values are compared by identity (src/app.js, refine.standing).
+
+  // Whether the picture `a` is `b`: nothing painted, moved, shown or hidden since, or all of it undone. Whether the layer `loose` is
+  // ticked does not count (the result's own: unticking it compares before and after).
+  function same(a, b, loose = null) {
+    if (a.serial !== b.serial || a.width !== b.width || a.height !== b.height || a.layers.length !== b.layers.length) return false;
+    return a.layers.every((l, i) => {
+      const m = b.layers[i];
+      return a.snaps.get(l.id) === b.snaps.get(m.id) && l.id === m.id && l.name === m.name && l.opacity === m.opacity && l.blend === m.blend
+        && (l.visible === m.visible || l.id === loose);
+    });
+  }
+
+  // The layer a result goes right over: `above`, the one it was made from, or the topmost result already lying on that one (a
+  // result's layer has `over`, the layer it was put over), so that a new result is never hidden under an older one. Null when
+  // `above` is gone.
+  function overFor(layers, above) {
+    if (!layers.some((l) => l.id === above)) return null;
+    const stack = new Set([above]);
+    let top = above;
+    for (const l of layers) {
+      if (l.id !== above && !stack.has(l.over)) continue;
+      stack.add(l.id);
+      top = l.id;
+    }
+    return top;
+  }
+
+  const api = { same, overFor, NUMBERS, number, scaled, fitted, bounds, area, startFrom, request, modelChoices, choiceValue, choiceOf, tiles };
   root.BloomRefineForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

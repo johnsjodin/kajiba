@@ -45,6 +45,12 @@
     return { ...history, entries, index: entries.length - 1 };
   }
 
+  // `entry` in place of the state at `at` (the one shown now, or an earlier one): still one step. The states after it are dropped,
+  // as a new state drops what could be redone.
+  function amend(history, entry, at = history.index) {
+    return push({ ...history, index: at - 1 }, entry);
+  }
+
   const canUndo = (history) => history.index > 0;
   const canRedo = (history) => history.index < history.entries.length - 1;
 
@@ -66,7 +72,7 @@
     return Array.from(unique(before.entries).keys()).filter((key) => !kept.has(key));
   }
 
-  const api = { create, bytes, push, canUndo, canRedo, undo, redo, current, dropped };
+  const api = { create, bytes, push, amend, canUndo, canRedo, undo, redo, current, dropped };
   root.Undo = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
