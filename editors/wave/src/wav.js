@@ -64,6 +64,23 @@
     return buf;
   }
 
+  // The same file as encodeWav gives (with no loop), made a piece at a time with `pause()` awaited between them, so that the page goes
+  // on: 15 minutes of stereo held it up for a second (measured 2026-12-13). The samples are not to change meanwhile.
+  const HEAD = 44, PIECE = 1 << 17; // samples of each channel
+  async function encodeWavSlowly(chs, sampleRate, pause, piece = PIECE) {
+    const n = chs[0].length, frame = chs.length * 2, out = new Uint8Array(HEAD + n * frame);
+    for (let at = 0; at === 0 || at < n; at += piece) {
+      const part = new Uint8Array(encodeWav(chs.map((ch) => ch.subarray(at, at + piece)), sampleRate));
+      if (at === 0) out.set(part.subarray(0, HEAD));
+      out.set(part.subarray(HEAD), HEAD + at * frame);
+      await pause();
+    }
+    const v = new DataView(out.buffer);
+    v.setUint32(4, out.length - 8, true);
+    v.setUint32(40, n * frame, true);
+    return out;
+  }
+
   // Sample rate from a RIFF/WAVE header, or null if the file is not a WAV.
   function wavSampleRate(buf) {
     const v = new DataView(buf);
@@ -135,7 +152,7 @@
     throw new Error('there is no sound in it.');
   }
 
-  const api = { floatToInt16, isSame, encodeWav, wavSampleRate, openBytes, layoutOf };
+  const api = { floatToInt16, isSame, encodeWav, encodeWavSlowly, wavSampleRate, openBytes, layoutOf };
   root.WAV = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

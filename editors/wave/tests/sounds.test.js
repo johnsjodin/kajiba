@@ -315,3 +315,16 @@ test('when the sound shown goes, the one shown instead has a tab, at its place a
   assert.equal(Sounds.shownAfter([a, b, c, d], [a, b, c, d], Sounds.sound()), a, 'none was shown: the first');
   assert.equal(Sounds.shownAfter([a, b], [b], a), null, 'none has a tab');
 });
+
+test('a changed sound that is exported counts as saved, and is still in no project until that is saved or it is changed again', () => {
+  const opened = {}, changed = {}, sound = { doc: opened, savedDoc: opened };
+  const work = { sounds: [sound] };
+  Sounds.exported(sound, opened);
+  assert.equal(Sounds.onlyOut(work), false, 'opened and exported as it was: the file is there');
+  sound.doc = changed;
+  Sounds.exported(sound, changed);
+  Sounds.exported(sound, changed); // and once more
+  assert.deepEqual([Sounds.changed(sound), Sounds.onlyOut(work)], [false, true]);
+  sound.doc = opened;
+  assert.equal(Sounds.onlyOut(work), false);
+});

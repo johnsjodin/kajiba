@@ -141,6 +141,7 @@ test('a name every object has is refused as a node, its type, a control or the f
   for (const name of ['constructor', 'toString', 'hasOwnProperty']) {
     refused((w) => { w.graph[name] = w.graph['3']; }, /is not a node in the API form/);
     refused((w) => { w.graph['3'].class_type = name; }, /node 3 is not a node in the API form/);
+    refused((w) => { w.graph['3'].inputs.odd = [name, 0]; }, /node 3 takes something from a node that is not there/);
     refused((w) => { w.controls[name] = w.controls.seed; }, /a control Bloom does not know/);
     refused((w) => { w.family = name; }, /its family/);
     refused((w) => { w.loras = { model: [name, 0] }; }, /its LoRA place/);

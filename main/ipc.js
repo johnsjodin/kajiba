@@ -32,6 +32,7 @@ const Convert = require('./convert.js');
 const Log = require('./log.js');
 const Guess = require('./guess.js');
 const Draft = require('./draft.js');
+const Recovery = require('./recovery.js');
 const Saved = require('./saved-workflows.js');
 const Png = require('./png.js');
 const { isAppAddress } = require('./paths.js');
@@ -487,18 +488,45 @@ function register() {
 
   // Which of a project's files are missing or changed since they were fingerprinted.
   // A name may be one folder deep ("layers/eyes.png"), as a project's own files are.
-  handle('projects:check', (win, name, editor, entries) => {
-    return (entries || []).map((entry) => {
-      let file = null;
-      try {
-        file = Projects.fileIn(root(), name, editor, entry.name);
-      } catch (err) {
-        file = null; // not a name a project can hold: missing
-      }
-      const missing = !file || !fs.existsSync(file);
-      return { name: entry.name, ok: !missing && Files.matches(file, entry), missing };
-    });
+  const checked = (entries, fileOf) => (entries || []).map((entry) => {
+    let file = null;
+    try {
+      file = fileOf(entry.name);
+    } catch (err) {
+      file = null; // not a name a project can hold: missing
+    }
+    const missing = !file || !fs.existsSync(file);
+    return { name: entry.name, ok: !missing && Files.matches(file, entry), missing };
   });
+  handle('projects:check', (win, name, editor, entries) => checked(entries, (rel) => Projects.fileIn(root(), name, editor, rel)));
+
+  // ---- the copy of unsaved work, in case of a crash (main/recovery.js) ----
+
+  const recovery = Recovery.create({ dir: path.join(settingsDir, 'recovery'), trash });
+  // A page that has gone keeps its copy no longer: one it did not drop is left, and the start page offers it.
+  app.on('web-contents-created', (e, contents) => {
+    const leave = () => recovery.leave(contents);
+    contents.on('did-navigate', leave);
+    contents.on('destroyed', leave);
+    contents.on('render-process-gone', leave);
+  });
+  handle('recovery:write', (win, editor, rel, data) => { recovery.write(win.webContents, editor, rel, toBytes(data)); });
+  // The files elsewhere that the copy needs are those this page may read: opening the copy lets a page read them again.
+  handle('recovery:save', (win, editor, { label, project, data, files, paths }) => {
+    recovery.save(win.webContents, editor, { label, project, root: root(), data, files, paths: (paths || []).map((file) => (access.canRead(file) ? file : null)) });
+  });
+  handle('recovery:drop', (win, leaving, lost) => recovery.drop(win.webContents, leaving === true, lost === true));
+  handle('recovery:list', () => recovery.list());
+  handle('recovery:take', (win, id) => {
+    const said = recovery.take(win.webContents, id), paths = said.paths || [];
+    for (const file of paths) if (file) access.grantFile(file);
+    return { data: said.data, saved: said.saved, paths, project: recovery.homeOf(said, root()), was: said.project };
+  });
+  handle('recovery:back', (win) => { recovery.leave(win.webContents); });
+  handle('recovery:discard', (win, id) => recovery.discard(id));
+  handle('recovery:names', (win) => recovery.names(win.webContents));
+  handle('recovery:check', (win, entries) => checked(entries, (rel) => recovery.file(win.webContents, rel)));
+  handle('recovery:read', (win, rel) => new Uint8Array(fs.readFileSync(recovery.file(win.webContents, rel))));
 
   // The error logs: a page reads any of them (Help, Error log), and writes its editor's own, never ComfyUI's.
   handle('log:read', (win, kind) => ({ text: Log.read(logDir, String(kind)), folder: logDir }));
@@ -785,7 +813,7 @@ function register() {
   });
   // A page stops its own jobs and no other's.
   handle('comfy:cancel', (win, id) => runner.cancel(Number(id), win.webContents));
-  return { engine, runner };
+  return { engine, runner, recovery };
 }
 
 module.exports = { register };

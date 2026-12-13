@@ -52,6 +52,7 @@
       <ul>
         <li><a href="#flow-generate">From a prompt to a picture in Edit</a></li>
         <li><a href="#flow-project">From the image generator to a project</a></li>
+        <li><a href="#flow-crash">If Kajiba or the computer stops</a></li>
         <li><a href="#flow-face">Brighten a dark face</a></li>
         <li><a href="#flow-tilt">Tilt a head</a></li>
         <li><a href="#flow-outline">One outline for every expression</a></li>
@@ -456,7 +457,7 @@
 
   <dt data-for="ref-keep">Keep</dt>
   <dd>Under the picture, beside the results. A result becomes a layer by itself, <i>Refined</i>, <i>Inpainted</i> or <i>Spots</i> (only what the spots changed), right over the layer that was active when it ran (under the Mask layer when that was active), as one Undo step. The layers under it stay as they were, so <kbd>H</kbd> or the layer's tick box compares before and after, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes the layer away. After an Inpaint from the Mask layer that layer is unticked in the same step, so that the paint does not cover the result.
-    <p>With several results there is still one layer: click a picture in the row to have that one in it instead. The row keeps the last twelve, also after Undo, and every result is saved but those of spots (Export saves the picture).</p>
+    <p>With several results there is still one layer: click a picture in the row to have that one in it instead. One chosen while a run goes on stays there, and the results that come after it wait in the row. A line in the row stands between results made from different pictures. The row keeps the last twelve, also after Undo, and every result is saved but those of spots (Export saves the picture).</p>
     <p>The next run <b>starts from the original again</b>, the picture as it was before the result, with the same mask or spots, and its result takes the old one's place in the layer. The button then reads <i>Refine again</i> (or <i>Inpaint again</i>): change the prompt, Strength or the model and press it until it is right. It <b>builds on the result</b> instead, in a new layer over it, once you have changed the picture (a brush stroke, a layer added, light and colour), selected something else, or pressed <span class="ui">Keep</span> (<kbd>Enter</kbd>, when no button or box has the keyboard). To try another mask on the original, take the layer away with <kbd>Ctrl</kbd>+<kbd>Z</kbd> first.</p>
     <p>Once it builds on the result, the spots are gone, and the Mask layer stays unticked, so the button is Refine; tick that layer to inpaint with the same paint.</p>
     <p>If you change the picture during a run, its results stay in the row, so that nothing you did is covered: click one to make it a layer. A result from another picture, or from before the picture changed size, cannot be put on it.</p>
@@ -998,6 +999,17 @@
 <p>Without a project picked, the first Save project asks for one, and Export asks where to write the file.</p>
 </section>
 
+<section class="flow" id="flow-crash">
+<h3>If Kajiba or the computer stops</h3>
+<p>While there is work that is in no project, Kajiba keeps a copy of it, made when you have stopped for a few seconds and at least every half minute while you go on. The copy has every layer, but not the undo steps, the selection, or a change that is only shown and not applied yet.</p>
+<ol>
+  <li>Start Kajiba again. A row at the top of the start page says which editor had unsaved work, when the copy was made and what is in it. With more than one, <i>Next</i> shows the others.</li>
+  <li>Click <i>Open copy</i>. The work is back, still not saved.</li>
+  <li>Click <span class="ui">Save project</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>). It goes to the project it was open in, or asks where if that one has been saved later or is gone.</li>
+</ol>
+<p><i>Throw away</i> puts the copy in the Recycle Bin, and so does <i>Don't save</i> when you leave a copy you have opened. Otherwise the copy goes when you save the project or leave the editor. An export does not save the project, so the copy stays until you leave.</p>
+</section>
+
 <section class="flow" id="flow-face">
 <h3>Brighten a dark face</h3>
 <p>The portrait is good, but the face came out darker than the rest.</p>
@@ -1150,7 +1162,7 @@
   <tr><td><kbd>Escape</kbd></td><td>Stop Refine, Upscale or Background's With a model while it runs (Upscale also from the Image menu). Otherwise drop the first of these that there is: a change that is only shown, the crop rectangle, the selection. After that it closes an open menu. In Create, it first closes Tag autocomplete's list, then stops Enhance while it asks.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Select all, deselect.</td></tr>
   <tr><td><kbd>Delete</kbd></td><td>Rub out what is selected on the active layer, or take the spot chosen away. <kbd>Backspace</kbd> does the same. Not while a button, box, slider or checkbox has the keyboard: click in the picture first. In a spot's line opened from its badge, <kbd>Delete</kbd> takes the spot away until you write in it.</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> also redoes.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> also redoes. In a box you write in they are the box's own first, and the picture's when the box has nothing to take back.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td>Open a picture file, open a project.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Save the project, save as another or a new project.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Export the finished picture.</td></tr>

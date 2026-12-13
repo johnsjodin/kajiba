@@ -310,7 +310,8 @@ function create(options) {
       const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras }, ...(job.control ? { control: job.control } : {}), ...(Object.keys(job.own).length ? { own: job.own } : {}) };
       // A part of Edit's image (Upscale's layers, Refine in tiles' tiles), not a picture of its own: not saved in output (no file).
       // With the Detailer it is held, under a number of its own, until the page gives the detailed picture back (keep).
-      const held = job.hold ? nextHeld++ : null;
+      // A page that went away while it was made has nobody to give it back: it is not held.
+      const held = job.hold && !job.left ? nextHeld++ : null;
       if (held !== null) holding.set(held, { png, record, seed: own, version, owner: job.owner, folder: job.folder, job: job.id, tried: false });
       const file = job.layer || job.hold ? null : Output.save(job.folder, png, record, own, version);
       if (file) savedFiles.add(path.resolve(file));
@@ -514,7 +515,11 @@ function create(options) {
 
   // Stops every job of an owner (a page that went away), and lets go of the pictures it held for the Detailer.
   function cancelAll(owner) {
-    for (const job of queue.concat(current ? [current] : [], ...resting)) if (job.owner === owner) cancel(job.id, owner);
+    for (const job of queue.concat(current ? [current] : [], ...resting)) {
+      if (job.owner !== owner) continue;
+      job.left = true;
+      cancel(job.id, owner);
+    }
     for (const [n, h] of holding) if (h.owner === owner) holding.delete(n);
   }
 

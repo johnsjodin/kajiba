@@ -216,6 +216,64 @@ test('first start: the start page offers the ComfyUI it finds, Use it keeps it a
   assert.deepEqual(errors, []);
 });
 
+test('work that was not saved: the newest copy first, Next for the others, a double click throws away one, and the page still fits', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-recover-row-')), userData = path.join(work, 'user'), projects = path.join(work, 'projects');
+  for (let i = 0; i < 6; i++) fs.mkdirSync(path.join(projects, 'Project ' + i), { recursive: true });
+  const long = 'a'.repeat(80), hour = 3600000;
+  const copy = (editor, folder, label, age, text) => {
+    const dir = path.join(userData, 'recovery', editor + '-x' + age + '-1', folder);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'project.json'), text || JSON.stringify({ saved: Date.now() - age * hour, pid: 1, label, project: label === long ? long : null, data: '{}' }));
+  };
+  copy('wave', 'audio', 'laugh.wav', 900);
+  copy('cut', 'video', long, 800);
+  copy('bloom', 'image', '', 0, '{"saved":'); // cannot be read
+  const { page, errors, close } = await launch({ userData, settings: { projectsRoot: projects }, comfyLook: [path.join(work, 'none')] });
+  t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
+  await page.waitForSelector('#recover-row:not([hidden])');
+  await page.waitForSelector('#comfy-row:not([hidden])');
+  await page.waitForSelector('#project-list .project');
+  const said = () => page.textContent('#recover-said');
+  const shows = (editor) => page.waitForFunction((e) => document.getElementById('recover-row').dataset.editor === e, editor);
+  assert.equal(await said(), 'Bloom closed with unsaved work (1 of 3), but the copy of it cannot be read.');
+  assert.deepEqual([await page.isDisabled('#btn-recover-open'), await page.isDisabled('#btn-recover-away')], [true, false]);
+  await page.click('#btn-recover-next');
+  await shows('cut');
+  assert.match(await said(), /^Cut closed with unsaved work \(2 of 3\)\. Copy from \d+ [A-Z][a-z]{2} \d{4}, \d\d:\d\d: a{80}, in the project a{80}\.$/);
+  assert.equal(await page.getAttribute('#recover-said', 'title'), await said());
+  assert.equal(await page.isDisabled('#btn-recover-open'), false);
+  const fits = () => page.evaluate(() => [document.documentElement.scrollHeight <= innerHeight, document.documentElement.scrollWidth <= innerWidth]);
+  assert.deepEqual(await fits(), [true, true]);
+  for (const id of ['btn-recover-next', 'btn-recover-away', 'btn-recover-open']) {
+    assert.equal(await page.evaluate((one) => { const b = document.getElementById(one).getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.bottom - 3).id; }, id), id, id + ' can be clicked');
+  }
+  const placed = () => page.evaluate(() => ['btn-recover-away', 'comfy-row'].map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return [b.x, b.y]; }));
+  const before = await placed();
+  await page.click('#btn-recover-next');
+  await shows('wave');
+  await page.click('#btn-recover-next'); // and round
+  await shows('bloom');
+  // A double click throws away one, not the next unread.
+  await page.dblclick('#btn-recover-away', { delay: 30 });
+  await shows('cut');
+  assert.match(await said(), /\(1 of 2\)/);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'recover-said');
+  await page.focus('#btn-recover-away');
+  await page.keyboard.press('Enter');
+  await shows('wave');
+  assert.match(await said(), /^Wave closed with unsaved work\. Copy from [^:]+:\d\d: laugh\.wav\.$/);
+  assert.equal(await page.isHidden('#btn-recover-next'), true);
+  assert.deepEqual(await placed(), before, 'nothing moves');
+  assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none', 'the keyboard\'s focus is seen');
+  // The last one: the row stays, so that nothing comes up under the pointer.
+  await page.click('#btn-recover-away');
+  await page.waitForFunction(() => /^Thrown away/.test(document.getElementById('recover-said').textContent));
+  assert.deepEqual([await page.isHidden('#btn-recover-away'), await page.isHidden('#btn-recover-open')], [true, true]);
+  assert.deepEqual((await placed())[1], before[1]);
+  assert.equal(fs.readdirSync(path.join(userData, 'recycled')).length, 3);
+  assert.deepEqual(errors, []);
+});
+
 test('first start with no ComfyUI found: Choose folder, a wrong one said, a right one kept, and the way to download it', async (t) => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-comfy-none-'));
   const port = await freePort();

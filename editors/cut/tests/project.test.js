@@ -365,3 +365,15 @@ test('changed: a sequence is unsaved from its first change until it is saved, op
   assert.strictEqual(Project.changed(at(one), at(one, 16, { x: 0, y: 0, w: 2, h: 2 })), true, 'the crop');
   assert.strictEqual(Project.changed(at(one, 16, { x: 0, y: 0, w: 2, h: 2 }), at(one, 16, { x: 0, y: 0, w: 2, h: 2 })), false, 'the same crop');
 });
+
+test('the copy in case of a crash names each video by its place, so that two of the same name are two, and counts the clips it cannot have', () => {
+  const at = (folder, frames, long = 'walk.mp4') => ({ ...source(long, frames), path: folder + long, size: frames, sha256: hash(folder) });
+  const one = at('C:/one/', 10), two = at('C:/two/', 20), long = at('C:/three/', 5, 'x'.repeat(200) + '.mp4'), none = { ...source('pasted.mp4', 4), path: null, sha256: null };
+  const clips = [clipOf(two, { first: 3 }), clipOf(one), clipOf(none), clipOf(two), clipOf(long)];
+  const { saved, files, without } = Project.copyOf({ clips, fps: 24, crop: { x: 2, y: 4, w: 100, h: 50 } });
+  assert.deepEqual([files.map((f) => f.path), without], [[two.path, one.path, long.path], 1]);
+  const back = Project.parse(JSON.parse(JSON.stringify(saved)));
+  assert.deepEqual([back.clips.map((c) => [c.file, c.first, c.last]), back.fps, back.crop.w], [[['1', 3, 19], ['2', 0, 9], ['1', 0, 19], ['3', 0, 4]], 24, 100]);
+  assert.deepEqual(Project.prints(back).map((p) => p.name), ['1', '2', '3'], 'in the order of files');
+  assert.deepEqual(Project.copyOf({ clips: [clipOf(none)], fps: 24, crop: null }), { saved: null, files: [], without: 1 });
+});

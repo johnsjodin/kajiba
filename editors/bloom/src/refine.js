@@ -308,7 +308,7 @@
     // Where each result goes: the part's place, cut to the mask (inpaint) or to the picture's own shape (refine).
     const place = {
       W, H, box, above: aboveFor(doc), cut: maskCanvas || picture, name: at.kind === 'inpaint' ? 'Inpainted' : 'Refined',
-      fromMaskLayer: at.kind === 'inpaint' && at.mask.from === 'layer', serial: Ed.serial(), attempt: begin(at.again),
+      fromMaskLayer: at.kind === 'inpaint' && at.mask.from === 'layer', serial: Ed.serial(), attempt: begin(at.again), run: { picked: false },
     };
     const mine = (job = { id: null, runs: made.request.count, started: Date.now(), seen: null, place });
     $('ref-progress').textContent = 'Starting';
@@ -349,7 +349,7 @@
     unmark();
     say('');
     const doc = at.doc, W = doc.width, H = doc.height;
-    const place = { W, H, box: { x: 0, y: 0, width: W, height: H }, above: aboveFor(doc), name: 'Spots', fromMaskLayer: false, serial: Ed.serial(), attempt: begin(at.again) };
+    const place = { W, H, box: { x: 0, y: 0, width: W, height: H }, above: aboveFor(doc), name: 'Spots', fromMaskLayer: false, serial: Ed.serial(), attempt: begin(at.again), run: { picked: false } };
     const mine = (job = { id: null, runs: got.count, started: Date.now(), seen: null, place, spots: true, made: 0 });
     $('ref-progress').textContent = 'Starting';
     renderRun();
@@ -379,7 +379,8 @@
   }
 
   // Why a result stayed in the row.
-  const gone = (r) => (r.place.attempt === attempt && attempt.kept ? 'You kept the one before' : 'The picture has changed since the run began') + ': click a result to make it a layer';
+  const gone = (r) => (r.place.run.picked ? 'The one you chose stays in the layer: click a result to have that one in it'
+    : (r.place.attempt === attempt && attempt.kept ? 'You kept the one before' : 'The picture has changed since the run began') + ': click a result to make it a layer');
   // How a run ended, in the status line (UX review 2026-12-09-2, L), once its last result has its place.
   async function ended(mine, cancelled) {
     const made = mine.made ? mine.made + (mine.made === 1 ? ' result' : ' results') : 'no result';
@@ -458,7 +459,9 @@
     }
   });
 
+  let numbered = 0; // a result's number, which tells two with the same seed apart
   function addResult(r) {
+    r.number = ++numbered;
     results.push(r);
     if (results.length > MAX_THUMBS) results.shift();
     renderResults();
@@ -482,6 +485,8 @@
   // Nothing under way, and no name half typed in the Layer name box, which the new layer would be given.
   const mayLay = () => Ed.free() && document.activeElement !== $('layer-name');
   async function lay(r, clicked) {
+    // A thumbnail clicked while the run goes on is the one wanted: what comes after it stays in the row (UX review 2026-12-13-5, L2).
+    if (!clicked && r.place.run.picked) return 'row';
     const ask = ++asked;
     waiting = null;
     let canvas = null;
@@ -491,7 +496,7 @@
       say(String(err.message), true);
       return null;
     }
-    if (ask !== asked) return null;
+    if (ask !== asked) return !clicked && r.place.run.picked ? 'row' : null;
     const why = misfit(r);
     if (why) {
       if (clicked) say(why, true);
@@ -530,8 +535,9 @@
 
   // A thumbnail clicked.
   async function pick(r) {
+    if (job) job.place.run.picked = true;
     if (isIn(r)) return;
-    if (await lay(r, true) === 'layer') say('The layer ' + r.place.name + ' has the result with seed ' + r.seed + (original() ? '. The next run starts from the original again; Keep goes on from this' : ''));
+    if (await lay(r, true) === 'layer') say('The layer ' + r.place.name + ' has result ' + r.number + ', seed ' + r.seed + (original() ? '. The next run starts from the original again; Keep goes on from this' : ''));
   }
   const isIn = (r) => inPlace() && attempt.key === r.key;
 
@@ -578,10 +584,13 @@
   // for both.
   for (const type of ['pointerup', 'focusout']) window.addEventListener(type, () => { if (waiting) setTimeout(changed); });
 
+  let begun = false;
   function renderResults() {
     // There from the start of the first run, not from its result: the row takes 72 px of the view, and the picture, which follows the
-    // view's size, changed zoom just as the result came to be compared with it (2026-12-09-2).
-    $('ref-results').hidden = !results.length && !job;
+    // view's size, changed zoom just as the result came to be compared with it (2026-12-09-2). It stays when that run is cancelled
+    // with nothing made, or the zoom would change once more (UX review 2026-12-13, L9).
+    begun = begun || !!job;
+    $('ref-results').hidden = !begun;
     $('ref-keep').disabled = !original();
     const key = inPlace() ? attempt.key : null;
     const within = results.find((r) => r.key === key) || null;
@@ -598,14 +607,18 @@
     }
     const had = [...row.children].indexOf(document.activeElement);
     row.textContent = '';
-    for (const r of results) {
+    for (const [i, r] of results.entries()) {
       const b = document.createElement('button');
-      b.className = 'ref-thumb';
+      // A line before the first one made from another picture than those before it.
+      const another = i > 0 && results[i - 1].place.attempt !== r.place.attempt;
+      b.className = 'ref-thumb' + (another ? ' from-another' : '');
       b.dataset.key = r.key;
-      b.title = r.place.name + ', seed ' + r.seed + '. Click to have it in the layer';
+      b.dataset.number = r.number;
+      const name = 'Result ' + r.number + ': ' + r.place.name + ', seed ' + r.seed;
+      b.title = name + (another ? '. Made from another picture than those before it' : '') + '. Click to have it in the layer';
       b.setAttribute('aria-current', String(r.key === key));
       const img = document.createElement('img');
-      img.alt = r.place.name + ', seed ' + r.seed;
+      img.alt = name;
       img.src = r.picture;
       b.append(img);
       b.addEventListener('click', (ev) => {
@@ -651,6 +664,16 @@
     }
   }, true);
 
+  // Refine opened by the app, not by a click on its heading: the other groups close, the lowest first, until the panel has room for it
+  // without scrolling. Selection, which holds the outpainting's Soft edge, goes last.
+  function makeRoom() {
+    const panel = $('tools');
+    for (const group of [...panel.querySelectorAll(':scope > details[open]')].reverse()) {
+      if (panel.scrollHeight <= panel.clientHeight) return;
+      if (group.id !== 'grp-refine') group.open = false;
+    }
+  }
+
   // A picture sent from Create brings its prompt (src/generate.js, Send to Edit).
   window.BloomRefine = {
     // Drawn again when Upscale starts or ends (src/upscale.js), which waits for nothing of Edit's.
@@ -669,6 +692,7 @@
         write(id, value);
       }
       $('grp-refine').open = true;
+      makeRoom();
       render();
       if (focus) $('ref-prompt').focus();
       return () => { for (const [id, value] of Object.entries(set)) if ($(id).value === value) write(id, was[id]); };

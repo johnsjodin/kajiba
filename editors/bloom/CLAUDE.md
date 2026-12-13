@@ -201,7 +201,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
-  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `own-form.js`, `control-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `generate.js`,
+  `batch.js`, `keys.js`, `../../shared/recover.js` och `copies.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `own-form.js`, `control-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `generate.js`,
   `ref-form.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `pictures-form.js`, `pictures.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js`, `smith.js`, `tags.js`, `enhance.js`,
   `tag-complete.js`, `gallery-form.js`, `gallery.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
@@ -367,7 +367,9 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   före första punkten.
 - **Varning vid stängning** (Kajibas ruta, `KajibaLeave`, svitens regel; i `fake-dom.js` en attrapp
   som bara lägger `beforeunload`): `unsaved()` jämför historikens nuvarande steg med det som senast
-  öppnades, sparades i projektet, exporterades eller kopierades ut (`state.savedEntry`).
+  öppnades, sparades i projektet, exporterades eller kopierades ut (`state.savedEntry`; `outEntry` när det bara exporterats, så att
+  kopian vid en krasch står kvar). Kopian är `src/copies.js`: en PNG per lager, skriven bara när lagret ändrats, på en egen tråd
+  (`copies-worker.js`).
 - **JPEG har ingen genomskinlighet** och läggs på vitt. WebP med kvalitet 100 är förlustfri.
 - Ett lagers canvas och dess ögonblicksbild kan skilja ±1 på halvgenomskinliga pixlar (kopiering
   mellan canvasar avrundar): jämför mot ögonblicksbilden. En helt genomskinlig pixel behåller ingen

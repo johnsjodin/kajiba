@@ -202,6 +202,7 @@
     KajibaProject.setCurrent(name);
     for (const { sound, doc, here, entry, edit, note } of saving) {
       sound.savedDoc = doc;
+      sound.outDoc = null;
       sound.stored = { project: name, doc, edit, shape: here && here.shape, told: note };
       // From now on the source is the copy in the project, which stays where it is.
       if (entry && sound.source.path) sound.source = { path: KajibaPrints.join(folder, entry.name), entry };
@@ -240,7 +241,7 @@
     const opened = await busy('Could not open the project ' + name, async () => {
       setStatus('Opening the project ' + name + '...');
       const raw = await KajibaProject.load(name, EDITOR);
-      if (raw) return { ...(await read(name, WaveProject.read(raw))), seen: JSON.stringify(raw) };
+      if (raw) return { ...(await read(name, WaveProject.read(raw), await inProject(name))), seen: JSON.stringify(raw) };
       KajibaProject.setCurrent(name);
       state.work.home = name;
       setStatus('The project ' + name + ' has nothing from Wave yet. Save project saves what is open here there.');
@@ -260,10 +261,10 @@
 
   // The song of a saved project put in a work. Gives a problem, or null. A song that cannot be read is not
   // opened, and its file stays what the project has until another one is saved.
-  async function readSong(name, work, file) {
+  async function readSong(name, work, file, from) {
     work.storedSong = { project: name, song: null, file };
     try {
-      const data = await P.readFile(name, EDITOR, file.name);
+      const data = await from.read(file.name);
       const now = { name: file.name, size: data.byteLength, sha256: await KajibaPrints.sha256(data, crypto.subtle) };
       const song = WaveSong.read(JSON.parse(new TextDecoder().decode(data)));
       // One that has changed since it was saved is from now on what was opened.
@@ -279,11 +280,16 @@
 
   // The sounds and the song of a saved project, read into a new work. A sound whose files are gone is in the
   // list but has no sound; only when there is nothing else is nothing opened.
-  async function read(name, saved) {
+  // `from`: where the files are, the project's audio folder or the copy kept in case of a crash (copies.js).
+  const inProject = async (name) => {
     const folder = await P.folder(name, EDITOR);
+    return { folder, check: (prints) => P.check(name, EDITOR, prints), list: () => kajiba.files.list(folder), read: (file) => P.readFile(name, EDITOR, file) };
+  };
+  async function read(name, saved, from) {
+    const { folder } = from;
     const prints = WaveProject.toCheck(saved.sounds.flatMap((s) => [s.edit, s.source]));
-    const checks = WaveProject.checked(prints, await P.check(name, EDITOR, prints));
-    const listing = await kajiba.files.list(folder);
+    const checks = WaveProject.checked(prints, await from.check(prints));
+    const listing = await from.list();
     const problems = [];
     const work = newWork();
     for (const one of saved.sounds) {
@@ -293,7 +299,7 @@
       if (plan.open) {
         const file = plan.open === 'edit' ? one.edit : one.source;
         try {
-          const data = await P.readFile(name, EDITOR, file.name);
+          const data = await from.read(file.name);
           const { chs, sr } = await soundOf({ path: KajibaPrints.join(folder, file.name), name: file.name, data });
           if (!WaveSounds.hasRoom(work.sounds, chs)) throw new Error('there is no room for more sound in memory');
           // The loop points are the edited sound's, not its source's.
@@ -314,7 +320,7 @@
         stored: { project: name, doc: plan.open === 'edit' ? doc : null, edit, shape: { sampleRate, channels, samples, loop } },
       }));
     }
-    const wrong = saved.song ? await readSong(name, work, saved.song) : null;
+    const wrong = saved.song ? await readSong(name, work, saved.song, from) : null;
     if (wrong) problems.unshift(wrong);
     if ((work.sounds.length || wrong) && !WaveSounds.hasSong(work) && work.sounds.every((s) => !s.doc)) throw new Error(problems.slice(0, 2).join('; ') + (problems.length > 2 ? '; and ' + (problems.length - 2) + ' more' : '') + '.');
     const { song, next } = WaveParts.beside(work.song, saved.nextId, WaveSounds.LAST_ID / 2);
@@ -346,5 +352,5 @@
     setStatus(window.Session.closedSaid(name));
   }
 
-  Object.assign(App, { saveProject, openProject, closeProject });
+  Object.assign(App, { saveProject, openProject, closeProject, busyWhile: busy, readWork: read, textOf });
 })();

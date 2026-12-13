@@ -172,6 +172,14 @@
     return song !== savedSong || sounds.some(changed) || (!!project && mark(sounds) !== marked);
   }
 
+  // A sound exported as it is now (`doc`) counts as saved. One that was changed is then in a file and in no project (`outDoc`), so a
+  // crash would still take it with its name and its place in the list.
+  function exported(sound, doc) {
+    if (sound.savedDoc !== doc) sound.outDoc = doc;
+    sound.savedDoc = doc;
+  }
+  const onlyOut = ({ sounds }) => sounds.some((s) => !!s.outDoc && s.doc === s.outDoc);
+
   // Whether nothing has been done in a work since it was opened: no change, no sound opened or closed, no
   // save, also when it has been undone. Only then does undo go back to what was open before it: otherwise one
   // Ctrl+Z too many would swap the whole project.
@@ -249,7 +257,7 @@
     return free.filter((s) => undo.get(s) !== s.history.undo).map((s) => ({ sound: s, history: { ...s.history, undo: undo.get(s) } }));
   }
 
-  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, SONG_UNDO, bytesOf, hasRoom, hasRoomFor, refusal, settle, tabbed, emptyWords, untabbed, shownAfter, sound, work, freeName, nameParts, middleCut, next, mark, changed, unkept, hasSong, unsaved, untouched, openOver, closeOver, projectFirst, goBack, goForward, forgetProjects, fitUndo };
+  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, SONG_UNDO, bytesOf, hasRoom, hasRoomFor, refusal, settle, tabbed, emptyWords, untabbed, shownAfter, sound, work, freeName, nameParts, middleCut, next, mark, changed, unkept, hasSong, unsaved, exported, onlyOut, untouched, openOver, closeOver, projectFirst, goBack, goForward, forgetProjects, fitUndo };
   root.WaveSounds = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

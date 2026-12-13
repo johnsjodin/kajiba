@@ -7,9 +7,10 @@
 // the window (the main process hands the close to the page, kajiba.window). Anything else that
 // unloads the page (a test's page.goto) still meets beforeunload and the main process's quiet box.
 //
-//   KajibaLeave.attach({ unsaved, save })
+//   KajibaLeave.attach({ unsaved, save, copies })
 //     unsaved()  true while there is work to lose
 //     save()     the editor's Save project; awaited, then unsaved() says whether it worked
+//     copies     the copy kept in case of a crash (shared/recover.js): it goes when the page is left this way
 //   KajibaLeave.settle({ unsaved, save, title, saveTitle, discardTitle, cancelTitle })
 //     asks in the same box before something else that loses unsaved work (Wave's Open project). Resolves
 //     to whether to go on: there is nothing to lose, Don't save, or a Save that worked.
@@ -76,13 +77,21 @@
     return !unsaved();
   }
 
-  function attach({ unsaved, save }) {
+  function attach({ unsaved, save, copies }) {
     let leaving = false;
-    const mayLeave = () => settle({ unsaved, save });
+    async function mayLeave() {
+      if (!(await settle({ unsaved, save }))) return false;
+      await copies.end();
+      return true;
+    }
 
     // The safety net for anything that unloads the page some other way.
     root.addEventListener('beforeunload', (ev) => {
-      if (leaving || !unsaved()) return;
+      if (leaving) return;
+      if (!unsaved()) {
+        copies.gone();
+        return;
+      }
       ev.preventDefault();
       ev.returnValue = '';
     });

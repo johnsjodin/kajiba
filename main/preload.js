@@ -56,6 +56,22 @@ contextBridge.exposeInMainWorld('kajiba', {
     export: call('projects:export'),
     exportFolder: call('projects:exportFolder'),
   },
+  // The copy of unsaved work kept in case of a crash (main/recovery.js, shared/recover.js). write, save and drop are the page's own
+  // copy; list gives those that are left ({ id, editor, label, project, saved }), take makes one the page's own and gives what it
+  // holds ({ data, project, saved, paths }), back puts it back when it could not be opened, and discard throws one away (the Recycle
+  // Bin). names, check and read are of the page's copy, as the projects' own.
+  recovery: {
+    write: call('recovery:write'),
+    save: call('recovery:save'),
+    drop: call('recovery:drop'),
+    list: call('recovery:list'),
+    take: call('recovery:take'),
+    back: call('recovery:back'),
+    discard: call('recovery:discard'),
+    names: call('recovery:names'),
+    check: call('recovery:check'),
+    read: call('recovery:read'),
+  },
   // Wave's own presets, by their kind (a synth, a sampler or drums) and name.
   presets: {
     list: call('presets:list'),

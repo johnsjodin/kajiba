@@ -32,7 +32,7 @@ async function setUp(t, ...more) {
   for (let i = 0; i < 100 && !(await Comfy.probe(port, 200)); i++) await new Promise((r) => setTimeout(r, 30));
   const events = [], logged = [];
   const runner = Runner.create({
-    port, root: () => path.join(root, 'output'), version: () => '0.44.0-fake', send: (e, owner) => events.push({ ...e, owner }), random: () => 0.5, log: (text) => logged.push(text),
+    port, root: () => path.join(root, 'output'), version: () => '0.44.0-fake', send: (e, owner) => { events.push({ ...e, owner }); if (own.heard) own.heard(e); }, random: () => 0.5, log: (text) => logged.push(text),
     workflow: own.workflow || ((name) => { if (name !== KREA.name) throw new Error('No workflow called ' + name); return KREA; }), library: own.library, mostHeld: own.mostHeld,
   });
   t.after(() => { runner.close(); fake.kill(); fs.rmSync(root, { recursive: true, force: true }); });
@@ -494,7 +494,8 @@ test('a job saves in the folder it was asked for, and a held picture there too w
 });
 
 test('with the Detailer Create\'s picture is held, its parts are not saved, and keep saves the picture the page made, once', async (t) => {
-  const { events, runner, until, root } = await setUp(t);
+  const heard = {}; // what the page does at an event, in the same moment
+  const { events, runner, until, root } = await setUp(t, { heard: (e) => heard.now && heard.now(e) });
   const owner = { name: 'page' };
   const files = () => (fs.existsSync(path.join(root, 'output')) ? fs.readdirSync(path.join(root, 'output')).flatMap((d) => fs.readdirSync(path.join(root, 'output', d))) : []);
   runner.run({ workflow: KREA.name, hold: true, values: { prompt: 'two women at a cafe', seed: 3, steps: 2, width: 64, height: 48 } }, owner);
@@ -539,6 +540,19 @@ test('with the Detailer Create\'s picture is held, its parts are not saved, and 
   const again = events.find((e) => e.type === 'result').held;
   runner.cancelAll(owner);
   assert.throws(() => runner.keep(again, null, [], owner), /Bloom holds no such picture/);
+  // One that is done just as the page goes is not held either: nobody is left to give it back (code review 2026-12-13). The page
+  // goes at the last step itself: looked for every 10 ms, the picture had come first on GitHub's machine.
+  events.length = 0;
+  let went = false;
+  heard.now = (e) => {
+    if (went || e.type !== 'progress' || e.value !== e.max) return;
+    went = true;
+    runner.cancelAll(owner);
+  };
+  runner.run({ workflow: KREA.name, hold: true, values: { prompt: 'x', seed: 5, steps: 2, width: 64, height: 48 } }, owner);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'cancelled'));
+  assert.equal(went, true);
+  assert.deepEqual(events.filter((e) => e.type === 'result' && e.held !== undefined), []);
 });
 
 test('the Detailer and the Model list have the checkpoints by what the files are, not by their names', async (t) => {
