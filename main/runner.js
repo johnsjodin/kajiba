@@ -558,7 +558,9 @@ function create(options) {
   async function loras(name) {
     const workflow = options.workflow(name);
     const files = listsFor(await objectInfo(), workflow).loras || [];
-    return Library.loraList((await comfyFolders()).loras, files, workflow.family);
+    const dirs = (await comfyFolders()).loras;
+    Library.noteFamilies(dirs, files, 'lora');
+    return Library.loraList(dirs, files, workflow.family);
   }
 
   // The LoRA files ComfyUI lists (for any workflow).
@@ -580,8 +582,9 @@ function create(options) {
 
   // The gallery's models: every model file a workflow takes, with its info and the workflows that take it (main/library.js).
   async function models() {
-    const takers = await modelTakers();
-    return Library.modelList((await comfyFolders()).models, Object.keys(takers)).map((e) => ({ ...e, workflows: takers[e.name] }));
+    const takers = await modelTakers(), dirs = (await comfyFolders()).models;
+    Library.noteFamilies(dirs, Object.keys(takers), 'checkpoint');
+    return Library.modelList(dirs, Object.keys(takers)).map((e) => ({ ...e, workflows: takers[e.name] }));
   }
 
   // A model's preview picture, for a name some workflow takes and no other.
@@ -621,6 +624,7 @@ function create(options) {
     const { models, isFinder } = await comfyFolders();
     const got = listsFor(info, workflow, isFinder);
     // Each model's family, so that the page lists the workflow's family's models (John, 2026-12-10).
+    Library.noteFamilies(models, got.model, 'checkpoint');
     const modelFamilies = got.model ? Library.modelFamilies(models, got.model, workflow.family) : {};
     // Hires fix's upscalers (main/derive.js hires): LatentUpscale's methods and the models in ComfyUI's upscale_models.
     const hires = { latent: Workflow.optionsOf(info, 'LatentUpscale', 'upscale_method'), models: Workflow.optionsOf(info, 'UpscaleModelLoader', 'model_name') };

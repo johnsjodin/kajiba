@@ -63,5 +63,7 @@ const fitting = (family) => (family ? Object.keys(FAMILIES).filter((w) => matche
 // Forge's presets (config.json: forge_preset, and the keys forge_checkpoint_<preset> ...): the family each is, or null.
 const PRESETS = { sd: 'sd1', xl: 'sdxl', krea: 'krea2', moss: 'moss', anima: 'anima', klein: 'klein', qwen21: 'qwen21' };
 const ofPreset = (preset) => (typeof preset === 'string' && Object.prototype.hasOwnProperty.call(PRESETS, preset) ? PRESETS[preset] : null);
+// Forge's preset for a family, or null: what it has in a LoRA's "sd version". Its xl is SDXL and its kinds alike.
+const presetOf = (family) => (isKin('xl', family) || family === 'xl' ? 'xl' : Object.keys(PRESETS).find((p) => PRESETS[p] === family) || null);
 
-module.exports = { FAMILIES, LABELS, PARENTS, ofBase, ofArchitecture, ofLora, matches, sure, label, fitting, ofPreset };
+module.exports = { FAMILIES, LABELS, PARENTS, ofBase, ofArchitecture, ofLora, matches, sure, label, fitting, ofPreset, presetOf };

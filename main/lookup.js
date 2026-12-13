@@ -174,4 +174,4 @@ function create(options) {
   return { one, known };
 }
 
-module.exports = { create, sha256, autov1, headerHash, readInfo, PREVIEW_EXTS };
+module.exports = { create, sha256, autov1, headerHash, readInfo, writeInfo, PREVIEW_EXTS };
