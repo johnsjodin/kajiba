@@ -10,6 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const Civitai = require('./civitai.js');
 const Safetensors = require('./safetensors.js');
+const FamilyNote = require('./family-note.js');
 
 // Forge looks for <stem>.<ext> and <stem>.preview.<ext> with these (ui_extra_networks.py): one there is never replaced.
 const PREVIEW_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'jxl', 'avif', 'heif', 'gif', 'mp4', 'webm'];
@@ -70,6 +71,12 @@ function writeAtomic(at, bytes) {
   fs.renameSync(at + '.tmp', at);
 }
 const writeInfo = (file, data) => writeAtomic(jsonOf(file), JSON.stringify(data, null, 4));
+// What a lookup found, put in the .json as it is now: a hash and Civitai can take minutes, and Forge, a person or Bloom's own note
+// (main/family-note.js) may have written in it since the lookup began.
+function writeFound(file, fields, record) {
+  const data = readInfo(file);
+  writeInfo(file, Civitai.merge(Civitai.isEmpty('sd version', fields['sd version']) ? data : FamilyNote.without(data), fields, record));
+}
 
 const hasPreview = (file) => {
   const stem = file.replace(/\.[^.\\/]+$/, '');
@@ -114,9 +121,9 @@ function create(options) {
   // Looks one file up and writes its .json; { status: 'found' | 'not_found' | 'linked' }. Throws a sentence when Civitai could not
   // answer (err.kind 'unavailable' or 'rate'), and the .json is left as it was.
   async function one(file, kind) {
-    const data = readInfo(file);
+    const previous = Civitai.recordOf(readInfo(file));
     const stat = fs.statSync(file, { bigint: true });
-    const time = Civitai.fileTime(stat), previous = Civitai.recordOf(data);
+    const time = Civitai.fileTime(stat);
     const base = { checked: Civitai.isoTime(now()), file_mtime: time };
     let found;
     try {
@@ -125,13 +132,13 @@ function create(options) {
       if (err.kind !== 'missing') throw err;
       // John linked it by hand in LoRA Info, because its hash is not on Civitai: a changed file time does not undo that.
       if (previous && previous.status === 'linked') {
-        writeInfo(file, Civitai.merge(data, {}, { ...previous, ...base }));
+        writeFound(file, {}, { ...previous, ...base });
         return { status: 'linked' };
       }
-      writeInfo(file, Civitai.merge(data, {}, { status: 'not_found', ...base, ...err.tried }));
+      writeFound(file, {}, { status: 'not_found', ...base, ...err.tried });
       return { status: 'not_found' };
     }
-    return annotate(file, kind, found.version, found.tried, data, base);
+    return annotate(file, kind, found.version, found.tried, base);
   }
 
   // Writes what Civitai says of `version` beside a file just downloaded from it (stage 8b): no hash is read, for the download was
@@ -140,10 +147,11 @@ function create(options) {
     const stat = fs.statSync(file, { bigint: true });
     const base = { checked: Civitai.isoTime(now()), file_mtime: Civitai.fileTime(stat) };
     const tried = /^[0-9a-f]{64}$/i.test(sha || '') ? { sha256: sha.toLowerCase() } : {};
-    return annotate(file, kind, version, tried, readInfo(file), base);
+    readInfo(file); // one that does not read stops it before Civitai is asked
+    return annotate(file, kind, version, tried, base);
   }
 
-  async function annotate(file, kind, version, tried, data, base) {
+  async function annotate(file, kind, version, tried, base) {
     let model = null;
     try {
       model = await api.model(version.modelId);
@@ -167,7 +175,7 @@ function create(options) {
         }
       }
     }
-    writeInfo(file, Civitai.merge(data, fields, full));
+    writeFound(file, fields, full);
     return { status: 'found' };
   }
 

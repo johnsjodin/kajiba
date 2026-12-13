@@ -4,7 +4,8 @@
 //   kajiba: { family, size, rules, sd_version }
 // size: the file's, so that another file put under the name is read anew. rules: RULES when it was read; count it up when the rules of
 // tensor-family.js change, and every file is read again. sd_version: what Bloom wrote in Forge's "sd version", which was empty; only
-// there as Bloom's, so that a person's own choice in Forge goes before it and is never changed.
+// there as Bloom's, so that a person's own choice in Forge goes before it and is never changed, and Civitai's word replaces it
+// (main/lookup.js writeFound).
 'use strict';
 const Civitai = require('./civitai.js');
 const Families = require('./families.js');
