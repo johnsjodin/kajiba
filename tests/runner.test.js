@@ -539,6 +539,13 @@ test('with the Detailer Create\'s picture is held, its parts are not saved, and 
   const again = events.find((e) => e.type === 'result').held;
   runner.cancelAll(owner);
   assert.throws(() => runner.keep(again, null, [], owner), /Bloom holds no such picture/);
+  // One that is done just as the page goes is not held either: nobody is left to give it back (code review 2026-12-13).
+  events.length = 0;
+  runner.run({ workflow: KREA.name, hold: true, values: { prompt: 'x', seed: 5, steps: 2, width: 64, height: 48 } }, owner);
+  await until(() => events.some((e) => e.type === 'progress' && e.value === e.max));
+  runner.cancelAll(owner);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'cancelled'));
+  assert.deepEqual(events.filter((e) => e.type === 'result' && e.held !== undefined), []);
 });
 
 test('the Detailer and the Model list have the checkpoints by what the files are, not by their names', async (t) => {

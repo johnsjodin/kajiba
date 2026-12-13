@@ -231,8 +231,9 @@
     for (const id of Array.from(state.pix.keys())) {
       if (!Layers.get(s.doc, id)) state.pix.delete(id);
     }
-    // The layer being worked on stays the active one when the step has it too.
-    state.doc = was ? Layers.setActive(s.doc, was.active) : s.doc;
+    // The layer being worked on stays the active one when the step has it too. One that the step brings back (Redo of a Refine, Undo
+    // of a Delete) is the active one, as when it was added: H compares it, and a stroke goes on it (UX review 2026-12-13-5, L4).
+    state.doc = was && Layers.get(was, s.doc.active) ? Layers.setActive(s.doc, was.active) : s.doc;
     state.name = s.name;
     state.source = s.source || null;
     state.snaps = new Map(s.snaps);
@@ -3585,6 +3586,25 @@
     return (el instanceof HTMLInputElement && el.type === 'text') || el instanceof HTMLSelectElement || (!!el && el.tagName === 'TEXTAREA');
   }
 
+  // Ctrl+Z (and Ctrl+Y) in a box with nothing of its own to take back is the picture's: after outpainting the focus is in the empty
+  // prompt, and the key did nothing (UX review 2026-12-13, L8). The browser says what it takes back with a beforeinput
+  // event, before the next task. It has one history for the whole page: with nothing left in this box it went on with the one typed in
+  // before it, out of sight, and moved the focus there (measured 2026-12-13: Strength, from the empty prompt), so that is stopped.
+  // A key held down stops at the box's own, so that it never runs on into the picture's steps.
+  function orPicture(ev, fn) {
+    const box = ev.target;
+    let took = false;
+    const heard = (e) => {
+      if (e.target === box) took = true;
+      else e.preventDefault();
+    };
+    window.addEventListener('beforeinput', heard, true);
+    setTimeout(() => {
+      window.removeEventListener('beforeinput', heard, true);
+      if (!took && !ev.repeat) fn();
+    });
+  }
+
   function nudgeBrush(factor) {
     const size = brushSize();
     const next = Math.round(Values.number(size * factor, 1, 500, size));
@@ -3635,8 +3655,8 @@
     if (act === 'saveProject') return go(() => saveProject(false));
     if (act === 'saveProjectAs') return go(() => saveProject(true));
     if (act === 'export') return go(exportImage);
-    if (act === 'redo' && !text) return go(redo);
-    if (act === 'undo' && !text) return go(undo);
+    if (act === 'redo') return text ? orPicture(ev, redo) : go(redo);
+    if (act === 'undo') return text ? orPicture(ev, undo) : go(undo);
     if (act === 'copy' && !typing(ev) && !String(window.getSelection())) return go(copyImage);
     if (act === 'selectAll' && !typing(ev)) return go(selectAll);
     if (act === 'invert' && !typing(ev)) return go(invertLayer);

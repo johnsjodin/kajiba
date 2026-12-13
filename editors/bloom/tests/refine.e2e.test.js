@@ -268,6 +268,40 @@ test('a result made while the picture was changed stays in the row, and one that
 });
 
 // UX review 2026-12-09-2: the row under the picture came with the first result and changed the zoom just as it was to be compared.
+// UX review 2026-12-13-5: L2, L3, L4 and L8.
+test('a thumbnail chosen while a run goes on stays, each has a name of its own, and Redo makes the result\'s layer the active one', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--step 60');
+  await page.click('#ref-run');
+  await done(page, 1);
+  const active = () => page.evaluate(() => { const { doc } = window.ImageEditor.state; return doc.layers.find((l) => l.id === doc.active).name; });
+  assert.equal(await active(), 'Refined');
+  await blur(page);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual([await layers(page), await active()], [['grey'], 'grey']);
+  await page.keyboard.press('Control+y');
+  assert.deepEqual([await layers(page), await active()], [['grey', 'Refined'], 'Refined']);
+
+  await page.fill('#ref-count', '3');
+  await page.click('#ref-run');
+  await page.waitForFunction(() => document.querySelectorAll('.ref-thumb').length === 2);
+  await page.click('.ref-thumb:first-child');
+  await page.waitForFunction(() => document.querySelectorAll('.ref-thumb').length === 4 && document.getElementById('ref-run').textContent === 'Refine again');
+  await status(page, 'The one you chose stays in the layer');
+  assert.equal(await current(page), 0);
+  const names = await page.$$eval('.ref-thumb img', (imgs) => imgs.map((i) => i.alt));
+  assert.deepEqual(names.map((n) => n.split(':')[0]), ['Result 1', 'Result 2', 'Result 3', 'Result 4']);
+  assert.equal(await page.$$eval('.ref-thumb.from-another', (b) => b.length), 0, 'all from the same original');
+
+  // Kept, so the next is made from another picture: a line before it. The next run takes its last result again.
+  await page.click('#ref-keep');
+  await page.fill('#ref-count', '1');
+  await page.click('#ref-run');
+  await done(page, 5);
+  assert.deepEqual(await page.$$eval('.ref-thumb', (bs) => bs.map((b) => b.classList.contains('from-another'))), [false, false, false, false, true]);
+  assert.equal(await current(page), 4);
+  assert.deepEqual(errors, []);
+});
+
 test('the picture has the zoom it was run at when the first result comes', { skip }, async (t) => {
   const { page, errors } = await open(t, '--step 60');
   await page.evaluate(async () => {
@@ -284,6 +318,11 @@ test('the picture has the zoom it was run at when the first result comes', { ski
   assert.equal(await page.isVisible('#ref-results'), true, 'the row from the start of the run');
   assert.equal(await page.evaluate(() => document.querySelectorAll('.ref-thumb').length), 0);
   const running = await zoom();
+  // Cancelled with nothing made: the row stays, so that the zoom does not change once more (L9).
+  await page.click('#ref-run');
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Refine');
+  assert.deepEqual([await zoom(), await page.evaluate(() => document.querySelectorAll('.ref-thumb').length), await page.isVisible('#ref-results')], [running, 0, true]);
+  await page.click('#ref-run');
   await done(page, 1);
   assert.equal(await zoom(), running);
   assert.deepEqual(errors, []);
@@ -950,7 +989,25 @@ test('Undo after outpainting gives Refine\'s boxes and the Soft edge back, but n
   assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.sel.feather, document.activeElement.tagName]), [16, 'BODY']);
   await undo();
   assert.deepEqual(await boxes(), was, 'and Undo gives them back again');
+  // Ctrl+Z in the prompt, which has the focus, is the picture's once the prompt has nothing to take back (L8): first the words, then
+  // the canvas. Ctrl+Y brings it back the same way.
   await outpaint();
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'ref-prompt');
+  await page.keyboard.type('wall');
+  await page.keyboard.press('Control+z');
+  assert.deepEqual([await page.inputValue('#ref-prompt'), await page.evaluate(() => window.ImageEditor.state.doc.width)], ['', 192]);
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.width === 128);
+  // Strength was typed in before: the browser's own Ctrl+Z took that back from here, and moved the focus to it.
+  assert.deepEqual([await boxes(), was[2]], [was, '0.45']);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'ref-prompt', 'the focus stays');
+  // Refine opened by outpainting makes room for itself: no scrolling, and Selection, which the Soft edge is in, is still open.
+  await page.evaluate(() => { for (const g of document.querySelectorAll('#tools > details')) g.open = true; });
+  await outpaint();
+  assert.deepEqual(await page.evaluate(() => {
+    const panel = document.getElementById('tools');
+    return [panel.scrollHeight <= panel.clientHeight, document.getElementById('grp-refine').open, document.getElementById('grp-selection').open];
+  }), [true, true, true]);
   await page.fill('#ref-strength', '0.9');
   await undo();
   assert.deepEqual(await boxes(), [was[0], was[1], '0.9', was[3]], 'the one changed by hand stays');

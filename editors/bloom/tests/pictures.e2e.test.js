@@ -109,6 +109,7 @@ test('References: pasted, dropped and From Edit are image 1 and on, made with a 
   await page.selectOption('#gen-from-size', '0');
   await page.click('#gen-from-more');
   assert.deepEqual([await page.isVisible('#gen-from-size'), await page.isVisible('#gen-from-steps')], [false, true]);
+  assert.match(await page.evaluate(() => document.getElementById('gen-from-count').textContent), /^Size As image 1: 1456 × 720/, 'the size is said while its list is away');
   await page.fill('#gen-from-steps', '0');
   await page.keyboard.press('Control+Enter');
   assert.equal(await status(page), 'Steps must be from 1 to 1000');

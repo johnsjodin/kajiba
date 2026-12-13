@@ -47,6 +47,8 @@ const MAX_OVER = 4096; // the most steps a schedule takes (ComfyUI's Flux2Schedu
 const isBuiltIn = (v) => v in {};
 const isId = (v) => typeof v === 'string' && /^[A-Za-z0-9_:.-]{1,64}$/.test(v) && !isBuiltIn(v);
 const isLink = (v) => Array.isArray(v) && v.length === 2 && isId(String(v[0])) && Number.isInteger(v[1]) && v[1] >= 0;
+// A link to a name every object has, which isLink says no to and which would then pass for a value.
+const isBuiltInLink = (v) => Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && isBuiltIn(v[0]) && Number.isInteger(v[1]);
 const field = (v) => v && typeof v === 'object' && isId(String(v.node)) && typeof v.input === 'string';
 
 // The workflow in `text` (a file's), checked, or an error saying what is wrong with it.
@@ -64,6 +66,7 @@ function read(text, from = 'the workflow') {
   if (!w.graph || typeof w.graph !== 'object' || !Object.keys(w.graph).length) bad('it has no graph');
   for (const [id, node] of Object.entries(w.graph)) {
     if (!isId(id) || !node || typeof node.class_type !== 'string' || isBuiltIn(node.class_type) || !node.inputs || typeof node.inputs !== 'object') bad('node ' + id + ' is not a node in the API form');
+    if (Object.values(node.inputs).some(isBuiltInLink)) bad('node ' + id + ' takes something from a node that is not there');
   }
   const has = (f) => Object.prototype.hasOwnProperty.call(w.graph, String(f.node)) && Object.prototype.hasOwnProperty.call(w.graph[f.node].inputs, f.input);
   const controls = {};
