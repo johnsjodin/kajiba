@@ -41,4 +41,6 @@ test('the gallery\'s Family filter: the families a LoRA belongs with, none when 
   assert.deepEqual(F.fitting('illustrious'), ['illustrious']);
   assert.deepEqual(F.fitting('krea2'), ['krea2']);
   assert.equal(F.fitting(null), null);
+  assert.deepEqual(F.fitting('xl'), ['illustrious', 'pony', 'sdxl'], 'SDXL, of a kind not known');
+  assert.deepEqual(F.fitting('nopicture'), [], 'only under All families');
 });

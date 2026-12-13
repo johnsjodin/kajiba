@@ -1,6 +1,6 @@
 // The header of a .safetensors file: JSON with every tensor's name and the trainer's own words, at the start of the file, so that
 // what a model is can be read without the gigabytes after it. Read by the lookup on Civitai (main/lookup.js) and by Bloom's lists
-// (main/library.js isFinder). No Electron; tests/lookup.test.js and tests/library.test.js.
+// (main/library.js isFinder and its families). No Electron; tests/lookup.test.js and tests/library.test.js.
 'use strict';
 const fs = require('fs');
 const path = require('path');

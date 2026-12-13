@@ -213,7 +213,7 @@ function finish(draft, choices) {
   if (!name) throw new Error('The workflow needs a name');
   if (name.length > MAX_NAME) throw new Error('The name can have at most ' + MAX_NAME + ' characters');
   const family = typeof c.family === 'string' ? c.family : draft.family;
-  if (family && !Object.prototype.hasOwnProperty.call(Families.LABELS, family)) throw new Error('Bloom knows no family called ' + family);
+  if (family && !Object.prototype.hasOwnProperty.call(Families.FAMILIES, family)) throw new Error('Bloom knows no family called ' + family);
   return {
     name, family, kind: draft.kind, source: { loaded: String(c.from || ''), when: String(c.when || '') },
     graph, controls, loras: c.loras === false ? null : draft.loras, outputs: draft.outputs, ...(own.length ? { own } : {}),
@@ -246,7 +246,7 @@ function shown(draft, lacking, foreign = []) {
   return {
     name: draft.name, family: draft.family, kind: draft.kind, loras: !!draft.loras, lorasOn: !!draft.loras && (!draft.before || draft.before.loras), before: draft.before ? draft.before.name : null, fields,
     own: draft.own.map(({ type, label, group, value, multiline, tip, on, lacks }) => ({ ...(lacks ? { lacks } : {}), type, label, group, value: type === 'text' || type === 'picture' ? '' : short(value), multiline: !!multiline, tip, on })),
-    families: Object.entries(Families.LABELS).map(([id, label]) => ({ id, label })), missing: lacking || { nodes: [], values: [] },
+    families: Object.keys(Families.FAMILIES).map((id) => ({ id, label: Families.label(id) })), missing: lacking || { nodes: [], values: [] },
     foreign: foreign.map(({ type, title, pack, output, online, missing }) => ({ type, title, pack, output, online, missing })),
   };
 }

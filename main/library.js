@@ -8,6 +8,8 @@ const Prompt = require('../editors/bloom/src/prompt.js');
 const Families = require('./families.js');
 const Civitai = require('./civitai.js');
 const Safetensors = require('./safetensors.js');
+const Gguf = require('./gguf.js');
+const TensorFamily = require('./tensor-family.js');
 
 const DEFAULT_FORGE = 'C:\\AI\\ForgeNeo';
 const STYLES = 'styles.csv';
@@ -210,9 +212,6 @@ function fieldsOf(info) {
 // The file itself, in one of `dirs`, or null.
 const fileOf = (dirs, name) => beside(dirs, name, [path.extname(String(name))]);
 
-// The family a GGUF file's own header says, for one its .json says none for (Civitai does not know every file), or null. The first
-// keys are read, general.architecture among them, from the file's first bytes.
-const GGUF_HEAD = 4096;
 // What read(file) says of each file, kept until the file changes: the lists are asked for each workflow at once, and a header is read
 // once. null for a file that is not there.
 function once(read) {
@@ -226,32 +225,19 @@ function once(read) {
     return said;
   };
 }
-const headFamily = once(familyInHead);
-const ggufFamily = (file) => (file && path.extname(file).toLowerCase() === '.gguf' ? headFamily(file) : null);
-function familyInHead(file) {
-  const b = Buffer.alloc(GGUF_HEAD);
+// The family a file's own header says, for one its .json says none for (Civitai does not know every file, and has "Qwen 2" for more
+// than one), or null: a GGUF file's architecture where that is one family, else the tensors (main/tensor-family.js).
+const headFamily = once((file) => {
+  const gguf = Gguf.read(file);
+  if (gguf) return Families.ofArchitecture(gguf.architecture) || TensorFamily.familyOf(gguf.tensors);
   try {
-    const fd = fs.openSync(file, 'r');
-    try { fs.readSync(fd, b, 0, GGUF_HEAD, 0); } finally { fs.closeSync(fd); }
-    if (b.toString('latin1', 0, 4) !== 'GGUF') return null;
-    let at = 24; // after the magic, the version, and the counts of tensors and keys
-    const text = () => {
-      const length = Number(b.readBigUInt64LE(at)), from = at + 8;
-      at = from + length;
-      if (at > GGUF_HEAD) throw new RangeError('past what was read');
-      return b.toString('utf8', from, at);
-    };
-    for (;;) {
-      const key = text(), type = b.readUInt32LE(at);
-      at += 4;
-      if (type === 8) {
-        const value = text();
-        if (key === 'general.architecture') return Families.ofArchitecture(value);
-      } else if (type >= 4 && type <= 6) at += 4; // uint32, int32, float32
-      else return null;
-    }
-  } catch { return null; } // not there any more, or a header that is not one
-}
+    const tensors = Object.entries(JSON.parse(Safetensors.header(file))).filter(([name]) => name !== '__metadata__');
+    return TensorFamily.familyOf(Object.fromEntries(tensors.map(([name, t]) => [name, t && t.shape])));
+  } catch {
+    return null; // a file of another kind, or a header that is not one
+  }
+});
+const fileFamily = (file) => (file ? headFamily(file) : null);
 
 // Whether a checkpoint finds things rather than makes pictures (SAM 3): in the Detailer's list, never in a Model list. A .safetensors
 // file says it itself, by the tensor ComfyUI knows SAM 3 by (comfy/model_detection.py); ComfyUI has no answer of its own about what
@@ -272,7 +258,7 @@ function isFinder(dirs, name) {
 function entryOf(dirs, name, now = Date.now()) {
   // The .json is read once, for the info and for `due` (optimizer review 2026-12-11: twice took half of the list's time).
   const file = fileOf(dirs, name), json = readJson(file && beside(dirs, name, ['.json'])), info = fieldsOf(json.data);
-  info.family = info.family || ggufFamily(file);
+  info.family = info.family || fileFamily(file);
   let added = 0, due = false;
   if (file) {
     try {
@@ -296,8 +282,12 @@ const loraList = (dirs, files, family) => (files || []).map((name) => {
 const modelList = (dirs, names) => (names || []).map((name) => entryOf(dirs, name));
 
 // The family of each model file ComfyUI lists for a workflow's model (checkpoint or diffusion model), from the .json beside it in one
-// of `dirs`, which Forge's Checkpoint Info writes as LoRA Info does, else a GGUF file's own header: { <name>: family or null }.
-const modelFamilies = (dirs, names) => Object.fromEntries((names || []).map((name) => [name, loraInfo(dirs, name).family || ggufFamily(fileOf(dirs, name))]));
+// of `dirs`, which Forge's Checkpoint Info writes as LoRA Info does, else the file's own header: { <name>: family or null }. One that
+// may be of the workflow's `family` (an SDXL model, for Illustrious) is not known, and so stays in its list.
+function modelFamilies(dirs, names, family = null) {
+  const of = (name) => Families.sure(loraInfo(dirs, name).family || fileFamily(fileOf(dirs, name)), family);
+  return Object.fromEntries((names || []).map((name) => [name, of(name)]));
+}
 
 // A LoRA's preview picture as a data URL, or null.
 function loraPicture(dirs, name) {
