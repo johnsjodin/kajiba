@@ -396,9 +396,12 @@ test('ControlNet: three pictures each with settings of their own, left out witho
   let sent = graph();
   assert.deepEqual([sent.kajiba_cn_1_apply.inputs.strength, sent.kajiba_cn_2_apply.inputs.strength, sent.kajiba_cn_2_apply.inputs.end_percent, sent.kajiba_cn_3_apply], [1, 0.5, 0.6, undefined]);
   assert.deepEqual([node(sent, 'KSampler').inputs.positive, sent.kajiba_cn_2_apply.inputs.positive], [['kajiba_cn_2_apply', 0], ['kajiba_cn_1_apply', 0]]);
-  // One taken out leaves its place and its settings; the others stay where they are, and so does the size of the third.
+  // One taken out leaves its place and its settings; the others stay where they are, and so does the size of the third. Their
+  // pictures are not read again.
   await page.click('#gen-from-open');
+  await page.evaluate(() => { window.__third = document.querySelector('#gen-from-control .from-card:nth-child(3) img'); });
   await page.click(card(2) + ' .from-out');
+  assert.equal(await page.evaluate(() => window.__third.isConnected), true);
   assert.equal(await status(page), 'Picture 2 is taken out');
   assert.deepEqual(await inPlace(), ['a.png', '', 'c.png']);
   assert.equal(await page.evaluate(() => !!document.activeElement.closest('.from-card') && document.activeElement.textContent), 'Pick a picture', 'the focus stays on the card');

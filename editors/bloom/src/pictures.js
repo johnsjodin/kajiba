@@ -25,7 +25,7 @@
       localStorage.setItem(CONTROL_STORE, JSON.stringify(control));
     } catch { /* full: kept for this time */ }
   }
-  // { url (a PNG data URL), name, full, width, height }: image 1 first; ControlNet's each in its place, null where there is none.
+  // { url (a PNG data URL), name, full, width, height, img (its element, once shown) }: image 1 first; ControlNet's each in its place, null where there is none.
   const pictures = { references: [], control: Array(C.UNITS).fill(null) };
   let lists = {}; // what ComfyUI offers for each workflow (Gen.allLists), read as the box opens
   let wanted = []; // the places PNG Info gave settings, whose pictures are to be added
@@ -187,7 +187,9 @@
     const p = pictures[tab][i], name = P.pictureName(tab, i);
     if (p) {
       const pick = el('button', 'from-pic', '', name + ': ' + p.full + ', ' + sizeSaid(p) + '. Click to pick another file');
-      pick.append(Object.assign(new Image(), { alt: name + ', ' + p.name, src: p.url }));
+      if (!p.img) p.img = Object.assign(new Image(), { src: p.url }); // the same one as the cards are drawn again: read once, not each time
+      p.img.alt = name + ', ' + p.name;
+      pick.append(p.img);
       pick.addEventListener('click', () => fromFile(i));
       return pick;
     }
