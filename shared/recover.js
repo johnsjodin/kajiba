@@ -62,6 +62,13 @@
         kept = null;
       } catch { /* it is still there, and still this page's */ }
     }
+    // The page goes away. A copy on its way is not waited for: what it still has to write is refused (main/recovery.js, drop).
+    async function letGo() {
+      if (!kept && !working) return;
+      going = true;
+      kept = null;
+      await api.drop(true, unsaved()).catch(() => {});
+    }
     const run = (job) => (working = job.finally(() => { working = null; }));
 
     function look(soon) {
@@ -87,15 +94,9 @@
       adopted() { kept = now(); },
       async end() {
         ended = true;
-        await working;
-        if (kept) await api.drop(true, unsaved()).catch(() => {});
+        await letGo();
       },
-      gone() {
-        if (!kept && !working) return;
-        going = true;
-        kept = null;
-        api.drop(true, unsaved()).catch(() => {});
-      },
+      gone() { letGo(); },
     };
   }
 

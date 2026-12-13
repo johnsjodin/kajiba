@@ -206,6 +206,15 @@ test('a page that goes away saved, in the middle of a copy: nothing is said, and
   assert.deepEqual(p.took(), ['back', 'write true']);
 });
 
+test('leaving does not wait for a copy on its way', async () => {
+  const p = await page();
+  p.hold = new Promise(() => {}); // it never comes through
+  await p.tick();
+  await p.tick();
+  await p.copies.end();
+  assert.deepEqual(p.took(), ['drop true true']);
+});
+
 test('newest first; thrown away goes to the Recycle Bin; a page reaches no other folder', async (t) => {
   const { work, binned, kajiba } = setUp(t);
   let at = 1000;

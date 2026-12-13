@@ -15,7 +15,7 @@
     if (!files.has(thing)) {
       const bytes = await bytesOf(), name = run + '-' + ++made + ext;
       await R.write(EDITOR, name, bytes);
-      files.set(thing, { name, size: bytes.length, sha256: await KajibaPrints.sha256(bytes, crypto.subtle) });
+      files.set(thing, { name, ...(await KajibaPrints.fingerprint(bytes, crypto.subtle)) });
     }
     return files.get(thing);
   }
