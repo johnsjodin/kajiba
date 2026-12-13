@@ -60,7 +60,7 @@
   const chip = $('gen-engine');
   function showEngine(state) {
     engine = state;
-    const said = BloomEngine.describe(state);
+    const said = window.KajibaEngine.describe(state);
     chip.hidden = !said;
     if (said) {
       chip.textContent = said.text;
@@ -1825,7 +1825,7 @@
     $('gen-saved').hidden = false;
     $('gen-saved-open').textContent = 'Saved in ' + parts.slice(-3, -1).join('\\');
     $('gen-saved').title = 'Every picture is saved with its settings in the file, as Forge saves them: ' + r.file;
-    $('gen-send').disabled = false;
+    $('gen-send').disabled = $('gen-to-cut').disabled = false;
     renderThumbs();
     renderSize();
   }
@@ -1871,6 +1871,26 @@
     else await ed.openUrl(r.picture, name, r.file);
     // Refine starts from the picture's own prompt, as it was made (styles, wildcards and tags in it).
     if (window.BloomRefine) window.BloomRefine.takePrompt(r.prompt);
+  });
+
+  // Send to Cut: the picture shown becomes the first frame in Cut's Create (editors/cut/src/create.js), in the same project. The page is
+  // left through a link, so that Edit's unsaved work is asked about first (shared/leave.js).
+  $('gen-to-cut').addEventListener('click', async () => {
+    if (!shown) return;
+    try {
+      await comfy.toCut(shown.file);
+    } catch (err) {
+      say('Could not send the picture to Cut: ' + err.message, true);
+      return;
+    }
+    sessionStorage.setItem('kajiba-to-cut', shown.file);
+    const url = new URL('../cut/index.html', location.href), project = window.KajibaProject.current(), link = document.createElement('a');
+    url.searchParams.set('create', '1');
+    if (project) url.searchParams.set('project', project);
+    link.href = url.href;
+    document.body.append(link);
+    link.click();
+    link.remove();
   });
 
   // Ctrl+Enter generates and Escape stops, while Generate shows (src/keys.js; Edit's keys are app.js's). Ctrl+Enter only starts:

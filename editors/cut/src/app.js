@@ -1,4 +1,4 @@
-/* global Seq, History, Settings, Crop, Colour, Project, Opening, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP, KajibaProject, KajibaLeave, KajibaRecover, KajibaPrints, Session, NumberBox */
+/* global Seq, History, Settings, Crop, Colour, Project, Opening, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP, KajibaProject, KajibaLeave, KajibaRecover, KajibaPrints, CutClipForm, CutCreate, Session, NumberBox */
 (function () {
   'use strict';
 
@@ -72,8 +72,8 @@
   const unsaved = () => Project.changed(state.mark, sequenceNow());
 
   // The sources that must stay in memory whatever happens to the undo steps,
-  // besides the sequence's: those of a project being opened.
-  const heldSources = () => (state.pending ? state.pending.sources : []).concat(state.loading);
+  // besides the sequence's: those of a project being opened, and the clips Create shows.
+  const heldSources = () => (state.pending ? state.pending.sources : []).concat(state.loading, CutCreate.sources());
 
   // Undo steps are { clips, pos, crop }. The clip lists are never changed in place, so a
   // step is just the old list. `live` is every source whose frames are in memory:
@@ -319,7 +319,7 @@
     const values = { 'crop-x': kept.x, 'crop-y': kept.y, 'crop-w': kept.w, 'crop-h': kept.h };
     for (const id of Object.keys(values)) {
       $(id).disabled = off;
-      $(id).value = total() ? String(values[id]) : ''; // always what is in use, also in the box just typed in
+      put(id, total() ? String(values[id]) : ''); // always what is in use, also in the box just typed in
     }
     $('btn-crop-reset').disabled = off || !cropNow();
     $('crop-info').textContent = !total() ? 'Drag in the picture to mark the part to keep.'
@@ -435,6 +435,18 @@
     }
   }
 
+  // A clip that Create finished draws everything again while one may be writing a number: that box is left alone.
+  let writing = null;
+  const put = (id, value) => { if ($(id) !== writing) $(id).value = value; };
+  function renderBehind() {
+    writing = document.activeElement;
+    try {
+      renderAll();
+    } finally {
+      writing = null;
+    }
+  }
+
   let trimShown = '';
 
   function renderTrim(at) {
@@ -452,8 +464,8 @@
       $(id).disabled = off;
       $(id).max = clip ? clip.frames : 1;
     }
-    $('trim-first').value = clip ? clip.first + 1 : '';
-    $('trim-last').value = clip ? clip.last + 1 : '';
+    put('trim-first', clip ? clip.first + 1 : '');
+    put('trim-last', clip ? clip.last + 1 : '');
     $('reverse').checked = !!clip && clip.reverse;
     $('reverse').disabled = off;
     for (const id of ['btn-start-here', 'btn-end-here', 'btn-trim-reset']) $(id).disabled = off;
@@ -512,7 +524,8 @@
       ? Project.build(state.pending.project, state.pending.sources.concat(state.clips.map((clip) => clip.source))).missing.join(', ')
       : '';
     const open = ', or use Open file in the File menu (Ctrl+O)';
-    $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here' + open : 'Drop video clips here' + open;
+    $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here' + open
+      : CutCreate.creating() ? 'Drop a picture here to make a clip from it, or use Open picture' : 'Drop video clips here' + open;
     // Where Save project and Export go.
     KajibaProject.showIn($('project-name'));
     $('file-name').textContent = needs ? state.pending.name + ' needs ' + needs
@@ -560,6 +573,22 @@
     if (focused >= 0 && list.children.length) {
       list.children[Math.min(focused, list.children.length - 1)].firstChild.focus();
     }
+    // A clip Create is making has its place last, in the list and beside the strip.
+    const coming = CutCreate.coming();
+    $('strip-coming').hidden = !coming;
+    strip.style.flexGrow = String(coming ? Math.max(n, 1) : 1);
+    $('strip-coming').style.flex = coming + ' 1 0';
+    if (coming) {
+      const item = document.createElement('li');
+      item.className = 'coming';
+      const name = document.createElement('span');
+      name.textContent = (state.clips.length + 1) + '. Being made';
+      const info = document.createElement('span');
+      info.className = 'clip-info';
+      info.textContent = coming + ' frames';
+      item.append(name, info);
+      list.appendChild(item);
+    }
 
     const at = here();
     const none = !at || state.busy;
@@ -596,6 +625,7 @@
     renderCrop();
     renderFrame();
     drawThumbs();
+    CutCreate.render();
     refocus(had);
   }
 
@@ -809,6 +839,8 @@
     setStatus('Left ' + name + ' unopened');
   }
 
+  const wholeClip = (source) => ({ source, frames: source.frames.length, first: 0, last: source.frames.length - 1, reverse: false });
+
   // Adds video files as clips: { name, path, bytes } each. A project file among
   // them (.json) is opened instead: a Video Editor project waits for the videos
   // that come with it or after it, and Cut's own project.json in the projects
@@ -857,7 +889,7 @@
           notes.push(file.name + ' is ' + source.width + ' × ' + source.height + ' and is scaled to fit ' + width + ' × ' + height);
         }
         notes.push(...readNotes(source));
-        state.clips = state.clips.concat({ source, frames: source.frames.length, first: 0, last: source.frames.length - 1, reverse: false });
+        state.clips = state.clips.concat(wholeClip(source));
         added++;
       } catch (err) {
         notes.push('Could not read ' + file.name + ': ' + err.message);
@@ -1736,11 +1768,13 @@
   window.addEventListener('drop', (ev) => {
     ev.preventDefault();
     wrap.classList.remove('dragover');
+    const files = CutCreate.takeDropped(Array.from(ev.dataTransfer.files)); // a picture is Create's
+    if (!files.length) return;
     if (state.busy) {
       setStatus('Busy with the job before. Add the files again when it is done.', true);
       return;
     }
-    dropFiles(Array.from(ev.dataTransfer.files));
+    dropFiles(files);
   });
 
   $('btn-play').addEventListener('click', () => (state.playing ? stop() : play()));
@@ -1905,13 +1939,15 @@
 
   // ---------- keyboard ----------
 
-  // A number box and a drop-down use the arrow keys, letters and Ctrl+Z themselves.
-  const typing = (ev) => NumberBox.is(ev.target)
+  const textBox = (ev) => ev.target instanceof HTMLTextAreaElement; // Create's What happens
+  const slider = (ev) => ev.target instanceof HTMLInputElement && ev.target.type === 'range';
+  // A number box, a drop-down, a slider and the text box use the arrow keys, letters and Ctrl+Z themselves.
+  const typing = (ev) => NumberBox.is(ev.target) || textBox(ev) || slider(ev)
     || ev.target instanceof HTMLSelectElement;
   // The controls that need Space for themselves.
   // The project box (a dialog) keeps every key, so a project's name can have spaces.
   const wantsSpace = (ev) => (ev.target instanceof HTMLInputElement && ev.target.type === 'checkbox')
-    || ev.target instanceof HTMLSelectElement || ev.target.tagName === 'SUMMARY'
+    || ev.target instanceof HTMLSelectElement || ev.target.tagName === 'SUMMARY' || textBox(ev)
     || (ev.target instanceof Element && !!ev.target.closest('dialog'));
 
   const numberBox = (ev) => NumberBox.is(ev.target);
@@ -1947,8 +1983,20 @@
       if (!state.busy) $(FILE_BUTTONS[action]).click();
       return;
     }
-    // Only a number box has an undo of its own to keep.
-    if ((action === 'undo' || action === 'redo') && !numberBox(ev)) {
+    if (action === 'generate') {
+      ev.preventDefault();
+      if (CutCreate.creating() && !ev.repeat) CutCreate.generate();
+      return;
+    }
+    if (action === 'cancel') {
+      // An open menu closes with Escape first.
+      if (!CutCreate.creating() || !CutCreate.making() || document.querySelector('#menus details[open]')) return;
+      ev.preventDefault();
+      CutCreate.cancel();
+      return;
+    }
+    // Only a number box and the text box have an undo of their own to keep.
+    if ((action === 'undo' || action === 'redo') && !numberBox(ev) && !textBox(ev)) {
       ev.preventDefault();
       if (action === 'redo') redo();
       else undo();
@@ -1963,6 +2011,7 @@
     }
     // A number box and a drop-down use the arrows, Home, End, Delete and letters themselves.
     if (typing(ev)) return;
+    if (CutCreate.creating() && (action === 'startHere' || action === 'endHere')) return; // Trim is not there to show it
     if (action === 'prevFrame') moveTo(ev, state.pos - 1);
     else if (action === 'nextFrame') moveTo(ev, state.pos + 1);
     else if (action === 'back') moveTo(ev, state.pos - BIG_STEP);
@@ -2011,7 +2060,54 @@
   // changed asks first: Save, Don't save, Cancel (shared/leave.js).
   // Another projects folder was chosen (shared/session.js, MOVED): undo does not go into a project any more.
   window.addEventListener(Session.MOVED, () => Session.forgetProjects(History.steps(history)));
-  KajibaLeave.attach({ unsaved, save: () => saveProject(false), copies });
+  KajibaLeave.attach({ unsaved, save: () => saveProject(false), copies, running: CutCreate.running });
+
+  // What Create (src/create.js) does with the sequence: reads a clip that was made, puts it last, or puts it in the place of another
+  // of its tries.
+  const startOf = (source) => Seq.starts(state.clips)[state.clips.findIndex((clip) => clip.source === source)];
+  const create = {
+    render: renderBehind, say: setStatus, stop, play, frameShown: framePng,
+    busy: () => state.busy,
+    playing: () => !!state.playing,
+    project: () => KajibaProject.current(),
+    hasClips: () => total() > 0,
+    sequence: () => (total() ? { ...size(), fps: fps(), cropped: !!cropNow() } : null),
+    uses: (source) => state.clips.some((clip) => clip.source === source),
+    settings: () => (here() ? state.clips[here().clip].source.settings : null),
+    async free() { while (state.busy) await new Promise((resolve) => setTimeout(resolve, 200)); },
+    async read(path, name) {
+      const source = await readVideo({ name, path, bytes: await window.kajiba.files.read(path) }, () => {});
+      live.add(source);
+      return source;
+    },
+    // `show`: go to it. Else what is played, shown and edited stays as it is.
+    append(source, show = true) {
+      const first = !state.clips.length;
+      if (show) stop();
+      remember();
+      if (first) setFps(source.fps);
+      state.clips = state.clips.concat(wholeClip(source));
+      // As a file that is opened, it is on disk; but a project that is open has not got it.
+      if (first && !KajibaProject.current()) markSaved();
+      if (show) state.pos = startOf(source);
+      renderBehind();
+    },
+    swap(tries, source) {
+      const clips = CutClipForm.swap(state.clips, tries, source);
+      if (!clips) {
+        this.append(source);
+        return;
+      }
+      stop();
+      if (!this.uses(source)) {
+        remember();
+        state.clips = clips;
+      }
+      state.pos = startOf(source);
+      renderAll();
+    },
+  };
+  CutCreate.attach(create);
 
   // For trying things from the console and in tests: load a clip without the file
   // dialog (also from a blob URL; it has no path on disk), and build the export
@@ -2044,5 +2140,5 @@
     if (asked) return openCopy(asked);
     const project = KajibaProject.current();
     return project ? openProject(project) : null;
-  });
+  }).then(() => CutCreate.fromBloom());
 })();

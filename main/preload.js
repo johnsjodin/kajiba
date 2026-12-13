@@ -139,11 +139,16 @@ contextBridge.exposeInMainWorld('kajiba', {
     saveWorkflow: call('comfy:saveWorkflow'),
     pngInfo: call('comfy:pngInfo'),
     run: call('comfy:run'),
+    // Cut's Create: what ComfyUI lacks of Wan's files, in words ({ missing }). A clip is a job of kind 'video' ({ values: { prompt,
+    // seed, width, height, frames }, images: { first, last }, loop, from, to, count }); its result is a file, which files.read gives.
+    clipFiles: call('comfy:clipFiles'),
     cancel: call('comfy:cancel'),
     // keep(held, picture or null, passes) saves a picture Create held for the Detailer; returns its file.
     keep: call('comfy:keep'),
     // reveal opens File Explorer at a picture a job saved, with it chosen.
     reveal: call('comfy:reveal'),
+    // toCut lets Cut read a picture a job saved (Bloom's Send to Cut).
+    toCut: call('comfy:toCut'),
     // openNodes opens Kajiba's own folder of node packs in File Explorer.
     openNodes: call('comfy:openNodes'),
     onJob(fn) { ipcRenderer.on('comfy:job', (ev, event) => fn(event)); },

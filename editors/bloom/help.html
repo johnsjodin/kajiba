@@ -899,6 +899,10 @@
   <dt data-for="gen-saved-open">Saved in</dt>
   <dd>Where the picture shown was saved, as a link: click it and File Explorer opens the folder with the picture chosen. Its hover text has the whole path.</dd>
 
+  <dt data-for="gen-to-cut">Send to Cut</dt>
+  <dd>The film strip beside Send to Edit: opens Cut's Create with the picture shown as the first frame of a clip, in the same project. Bloom closes, and asks first if Edit has work that is not saved. The picture stays where it was saved.
+    <p class="example"><b>Example:</b> a portrait came out well. Click <span class="ui">Send to Cut</span>, write <i>she blinks and smiles</i>, and press Generate there.</p></dd>
+
   <dt data-for="gen-send">Send to Edit</dt>
   <dd>Opens the picture shown in Edit, to paint, select and work in layers there. When Edit already has a picture, it comes as a new layer on top. The picture made stays where it was saved.</dd>
 </dl>
@@ -1205,8 +1209,8 @@
 <ol>
   <li><b>The picture.</b> Make the portrait in an image generator.</li>
   <li><b>Bloom.</b> Brighten the face, tidy small faults, and extend the canvas if the head is cut off. Export the picture into the project.</li>
-  <li><b>The clips.</b> In an image-to-video model, make one clip per movement from that picture: a blink, a smile, a laugh.</li>
-  <li><b><a href="../cut/help.html">Cut</a>.</b> Open the clips from the generator's folder, trim each to the good part, make loops with <span class="ui">Out and back</span>, match the colours where clips meet, save the project, and export a sprite sheet or an Ogg Theora video per animation. A frame for the next clip goes to the project's <code>image</code> folder with <span class="ui">PNG frame</span>.</li>
+  <li><b>The clips.</b> Make one clip per movement from that picture, a blink, a smile, a laugh: in Create in Cut, or in another image-to-video model.</li>
+  <li><b><a href="../cut/help.html">Cut</a>.</b> Open the clips, if another model made them, trim each to the good part, make loops with <span class="ui">Out and back</span>, match the colours where clips meet, save the project, and export a sprite sheet or an Ogg Theora video per animation. A frame for the next clip goes to the project's <code>image</code> folder with <span class="ui">PNG frame</span>.</li>
   <li><b><a href="../wave/help.html">Wave</a>.</b> Cut and clean the sounds that go with the animations: a laugh, a beep when she appears.</li>
   <li><b>The game.</b> Sprite sheets and sounds go into the game engine.</li>
 </ol>

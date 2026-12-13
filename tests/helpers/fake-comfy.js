@@ -3,7 +3,7 @@
 // the pictures, done, all on the websocket to the client that asked), /view, /upload/image, /interrupt, /queue, /free, /internal/folder_paths
 // (the LoRA folder is --loras, if given) and /embeddings (lazyneg and lazypos).
 // Started as a program: node fake-comfy.js --port 8189 [--delay ms] [--die] [--log file] [--step ms] [--error] [--loras dir] [--models dir]
-// [--refuse] [--nopicture] [--late] [--early]. With --log it writes one line per request, so a test can see what Kajiba asked. --error makes every
+// [--refuse] [--nopicture] [--late] [--early] [--wan] [--cache-none]. With --log it writes one line per request, so a test can see what Kajiba asked. --error makes every
 // prompt fail. --refuse answers a prompt as ComfyUI does when a value in a picture node's branch is not in its list: node_errors for
 // that node, and the rest run (2026-12-09, ComfyUI's Krea 2 template with a LoRA that was not there). --nopicture runs and gives none.
 'use strict';
@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const path = require('path');
 const zlib = require('zlib');
 const Png = require(path.join(__dirname, '..', '..', 'main', 'png.js'));
+const Workflow = require(path.join(__dirname, '..', '..', 'main', 'workflow.js'));
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -22,8 +23,11 @@ const opt = (name, fallback) => {
 const port = Number(opt('port', 8189)), delay = Number(opt('delay', 0)), log = opt('log', null), step = Number(opt('step', 20));
 const failing = !!opt('error', false), loraDir = opt('loras', null), modelDir = opt('models', null), checkpointDir = opt('checkpoints', null), refuse = !!opt('refuse', false), noPicture = !!opt('nopicture', false);
 // --late: an interrupt comes too late, and the run ends as if none came (Cancel at the last step). --early: the prompt runs before
-// the answer to POST /prompt goes out, as a prompt ComfyUI has all of cached can (codecheck 2026-12-09).
+// the answer to POST /prompt goes out, as a prompt ComfyUI has all of cached can (codecheck 2026-12-09). --wan: it has
+// Wan's nodes and files too (main/wan.js). --cache-none is ComfyUI's own option, only noted in the log.
 const late = !!opt('late', false), early = !!opt('early', false);
+
+if (log && args.includes('--cache-none')) fs.appendFileSync(log, 'LEAN\n');
 
 const combo = (names) => [names];
 // The LoRA lists with any other .safetensors that is in --loras now (one downloaded from the gallery, stage 8b), as ComfyUI reads
@@ -80,6 +84,18 @@ const INFO = {
   // A node from a pack, as ComfyUI says it (python_module: the folder it was loaded from), which writes a file of its own.
   'Text Save': { input: { required: {} }, output_node: true, python_module: 'custom_nodes.was-node-suite-comfyui' },
 };
+
+// Wan 2.2 for Cut's Create (main/wan.js), under the names the files have where they come from.
+if (opt('wan', false)) {
+  const add = (cls, input, ...names) => { INFO[cls].input.required[input] = combo(Workflow.optionsOf(INFO, cls, input).concat(names)); };
+  add('CLIPLoader', 'clip_name', 'umt5_xxl_fp8_e4m3fn_scaled.safetensors');
+  add('CLIPLoader', 'type', 'wan');
+  add('VAELoader', 'vae_name', 'wan_2.1_vae.safetensors');
+  add('LoraLoaderModelOnly', 'lora_name', 'wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors', 'wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors');
+  INFO.UnetLoaderGGUF = { input: { required: { unet_name: combo(['Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf', 'Wan2.2-I2V-A14B-LowNoise-Q5_K_M.gguf']) } } };
+  INFO.KSamplerAdvanced = { input: { required: { sampler_name: combo(['euler']), scheduler: combo(['simple']), add_noise: combo(['enable', 'disable']), return_with_leftover_noise: combo(['disable', 'enable']) } } };
+  for (const cls of ['WanImageToVideo', 'WanFirstLastFrameToVideo', 'ModelSamplingSD3']) INFO[cls] = { input: { required: {} } };
+}
 
 // A PNG in one colour, so that each picture is a real one: 2 × 2, or the size the graph's latent has, as ComfyUI's are. With a
 // shape, a mask through MaskToImage: white in the box [x0, y0, x1, y1] (parts of the width and height) and black elsewhere.
@@ -150,13 +166,17 @@ async function runAll() {
     const across = loaded ? (uploads.get(loaded.inputs.image) || [2, 2])[0] : 2;
     const found = words ? (/nothing/.test(words.inputs.text) ? ['none'] : ['none', 'first', 'second'])
       : clicked ? [clicked.y < 4 ? 'none' : clicked.x < across / 2 ? 'first' : 'second'] : null;
-    const batch = found ? found.length : repeat ? Number(repeat.inputs.amount) : latent ? Number(latent.inputs.batch_size) : 1;
+    // A clip (main/wan.js): two samplers, each counting its own two steps, and then the decoder, which counts too; a picture per frame.
+    const video = Object.values(p.graph).find((n) => /^Wan\w*ToVideo$/.test(n.class_type));
+    const halves = Object.keys(p.graph).filter((k) => p.graph[k].class_type === 'KSamplerAdvanced').sort((a, b) => p.graph[a].inputs.start_at_step - p.graph[b].inputs.start_at_step);
+    const beats = video ? halves.flatMap((node) => [[node, 1, 2], [node, 2, 2]]).concat([['kajiba_decode', 1, 1]]) : Array.from({ length: steps }, (_, i) => ['3', i + 1, steps]);
+    const batch = video ? video.inputs.length : found ? found.length : repeat ? Number(repeat.inputs.amount) : latent ? Number(latent.inputs.batch_size) : 1;
     let stopped = false;
-    for (let i = 1; i <= steps; i++) {
+    for (const [i, [node, value, max]] of beats.entries()) {
       await sleep(step);
       if (interrupted) { stopped = true; break; }
-      sendJson(client, 'progress', { value: i, max: steps, prompt_id: id, node: '3' });
-      if (i === 1) sendBytes(client, Buffer.concat([Buffer.from([0, 0, 0, 1, 0, 0, 0, 2]), picture([40, 40, 200])]));
+      sendJson(client, 'progress', { value, max, prompt_id: id, node });
+      if (i === 0) sendBytes(client, Buffer.concat([Buffer.from([0, 0, 0, 1, 0, 0, 0, 2]), picture([40, 40, 200])]));
     }
     if (stopped) sendJson(client, 'execution_interrupted', { prompt_id: id, node_id: '3' });
     else if (failing) {
@@ -171,7 +191,7 @@ async function runAll() {
         const hr = p.graph.kajiba_hr_width && p.graph.kajiba_hr_height && [Number(p.graph.kajiba_hr_width.inputs.value), Number(p.graph.kajiba_hr_height.inputs.value)];
         // Upscale (main/derive.js upscale): the size ImageScale ends at.
         const scale = Object.values(p.graph).find((n) => n.class_type === 'ImageScale' && typeof n.inputs.width === 'number');
-        const [w, h] = hr || (scale && [scale.inputs.width, scale.inputs.height])
+        const [w, h] = (video && [video.inputs.width, video.inputs.height]) || hr || (scale && [scale.inputs.width, scale.inputs.height])
           || (loaded || (!latent && ownPicture) ? uploads.get((loaded || ownPicture).inputs.image) || [0, 0] : [latent && Number(latent.inputs.width), latent && Number(latent.inputs.height)]);
         for (const image of images) sizes.set(image.filename, w > 0 && h > 0 ? [w, h] : [2, 2]);
         if (Object.values(p.graph).some((n) => n.class_type === 'RemoveBackground')) for (const image of images) masks.set(image.filename, 'half');

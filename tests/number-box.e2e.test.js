@@ -85,7 +85,7 @@ test('number boxes: a point, no letters, the arrows step', async (t) => {
   // John 2026-12-10: every number box without a slider has arrows, up and down ("Ja, alla tre": in Cut and Wave too).
   // [editor, its modes, at least so many boxes with arrows, boxes that have a slider, boxes that have arrows of their own beside them]
   const EDITORS = [
-    ['cut', [], 9, [], []],
+    ['cut', ['mode-create', 'mode-edit'], 13, [], []],
     ['wave', ['mode-compose', 'mode-sound', 'mode-mix', 'mode-edit'], 30, ['gain-db', 'len-percent', 'pitch-semitones'], ['new-note-rows']],
     ['bloom', ['mode-gen', 'mode-edit'], 30, ['gen-w', 'gen-h', 'gen-steps', 'gen-cfg'], []],
   ]; // each ends in Edit, which an editor remembers for the next test

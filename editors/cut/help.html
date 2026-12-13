@@ -39,10 +39,12 @@
         <li><a href="#ref-fade">Fade and colour</a></li>
         <li><a href="#ref-crop">Crop</a></li>
         <li><a href="#ref-export">Export</a></li>
+        <li><a href="#ref-create">Create</a></li>
       </ul>
     </li>
     <li><a href="#workflows">Workflows</a>
       <ul>
+        <li><a href="#flow-create">A clip from a picture</a></li>
         <li><a href="#flow-loop">A loop from one clip</a></li>
         <li><a href="#flow-chain">Two clips in a row</a></li>
         <li><a href="#flow-hold">Stay on the best moment</a></li>
@@ -63,7 +65,7 @@
 <main class="help-main">
 
 <h2 id="about">What this is</h2>
-<p>Cut joins short video clips into one sequence and takes single frames out of them. It is made for clips of a few seconds from image-to-video models: put clips in a row, cut away the frames you do not want, turn a clip backwards, slow it down, fade one clip into the next, and save the result as a video, an animated image or a sprite sheet for a game.</p>
+<p>Cut joins short video clips into one sequence and takes single frames out of them. It is made for clips of a few seconds from image-to-video models: put clips in a row, cut away the frames you do not want, turn a clip backwards, slow it down, fade one clip into the next, and save the result as a video, an animated image or a sprite sheet for a game. Its <a href="#ref-create">Create</a> makes such clips itself, from a picture.</p>
 <p>It has no sound, and it is not for long videos: every frame is kept in memory, so that stepping and playback are exact to the frame.</p>
 
 <h2 id="start">Getting started</h2>
@@ -140,7 +142,7 @@
   <dd>The last menu. Its first command opens this page in a window of its own (<kbd>F1</kbd>, from anywhere in Cut); pressing it again shows the same window.</dd>
 
   <dt data-for="btn-error-log">Error log</dt>
-  <dd>Today's errors, to read, or to copy into a message when something went wrong: every error Cut said in its status line, and any Cut did not catch. Each entry starts with its date and time, and the newest is last. The box starts empty every day, but nothing is thrown away: every day's errors are a file of their own on this computer, and the line under the text says in which folder. <i>Copy</i> puts the log on the clipboard. <kbd>Escape</kbd> closes the box.
+  <dd>Today's errors, to read, or to copy into a message when something went wrong. It has two tabs. <i>ComfyUI</i> holds what ComfyUI said when a clip failed or it could not start, in full. <i>Cut</i> holds every error Cut said in its status line, and any Cut did not catch. Each entry starts with its date and time, and the newest is last. The box starts empty every day, but nothing is thrown away: every day's errors are a file of their own on this computer, and the line under the text says in which folder. <i>Copy</i> puts the tab shown on the clipboard. <kbd>Escape</kbd> closes the box.
     <p class="example"><b>Example:</b> an export failed and the status line has moved on. Open <span class="ui">Help</span>, <span class="ui">Error log</span>, and the error is there with the time it came.</p></dd>
 </dl>
 
@@ -256,8 +258,68 @@
   <dd>Saves the whole sequence, every clip in the list with its trims and settings, in the chosen format (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). With a project, the file goes into the project's <code>video</code> folder without a question, under a new name if the name is taken; with no project, a save dialog asks where, once the file is made. The line at the bottom shows how far it has come. <span class="ui">PNG frame</span> always asks, starting in the project's <code>image</code> folder, where Bloom finds it.</dd>
 </dl>
 
+<h3 id="ref-create">Create</h3>
+<p><span class="ui">Create</span> makes a clip from a picture: the picture is its first frame, and Wan 2.2, a video model that runs in ComfyUI on this computer, works out what comes after. It stands where Edit's tools are; the clips, the picture and the strip stay as they are, and you can play and step while a clip is being made.</p>
+<dl class="ref">
+  <dt data-for="mode-edit mode-create">Edit, Create</dt>
+  <dd>Last in the top bar: what the right side shows. ComfyUI starts the first time Create is shown, and the top bar says how it goes: <i>Starting ComfyUI</i>, about 18 seconds, then <i>ComfyUI ready</i>. Pictures can be chosen and words written meanwhile.
+    <p>ComfyUI must have these files, in its model folders: Wan 2.2 I2V A14B, one high noise and one low noise; its two lightx2v 4-step LoRAs, also high and low; the text encoder umt5_xxl; and the VAE wan_2.1_vae. They are on Hugging Face, at <code>Comfy-Org/Wan_2.2_ComfyUI_Repackaged</code> and, the text encoder, <code>Comfy-Org/Wan_2.1_ComfyUI_repackaged</code>. A GGUF version of the two models works too, with the node pack ComfyUI-GGUF. What is missing is named under <span class="ui">Generate</span>. FFmpeg, which writes the clip, is needed as well.</p></dd>
+
+  <dt data-for="cg-engine-start">Start again</dt>
+  <dd>Beside <i>ComfyUI stopped</i> in the top bar, only when it has stopped: starts it once more. Everything in the boxes stays.</dd>
+
+  <dt data-for="cg-frame-shown">Frame shown</dt>
+  <dd>Takes the frame in the picture as the first frame, with the crop, the fade and the colour match. Greyed out when there are no clips.</dd>
+
+  <dt data-for="cg-open">Open picture</dt>
+  <dd>Takes a picture file as the first frame. A picture dropped on the page, or pasted, while Create is shown does the same, and so does <i>Send to Cut</i> in Bloom's Create. Both frames show as the clip will have them, with the edges cut off that do not fit its shape.</dd>
+
+  <dt data-for="cg-loop">Loop: end on the first frame</dt>
+  <dd>The clip comes back to the picture it began with, so that it can go round without a jump. Without it, Wan decides how the clip ends.
+    <p class="example"><b>Example:</b> a portrait, <i>she blinks and breathes calmly</i>, Loop ticked: an idle animation for a game.</p></dd>
+
+  <dt data-for="cg-prompt">What happens</dt>
+  <dd>What moves, and how, in plain words. How things look is in the picture already, so there is no need to describe that. Empty works too: Wan then finds a movement that fits.
+    <p class="example"><b>Example:</b> <i>She turns her head to the window and smiles. The curtain moves in the wind. The camera stays still.</i></p></dd>
+
+  <dt data-for="cg-w cg-h">Width, Height</dt>
+  <dd>The clip's size in pixels. <i>Small</i>, <i>Medium</i>, <i>Large</i> and <i>720p</i> set both, and so do the shapes under them, 16:9 to 9:16. The shape nearest the picture's own is chosen when you pick a picture. A size typed by hand goes to the nearest multiple of 16, which is what Wan takes. The lines under the boxes say what is cut off the picture, if anything, and what the sequence does to the clip: the first clip decides its size and frame rate, and a crop cuts every clip.
+    <p>Medium is good for most things. Small is quick, for finding a movement that works, but small things such as fingers more often go wrong. 720p takes several times as long as Large.</p></dd>
+
+  <dt data-for="cg-secs">Length</dt>
+  <dd>1 to 5 seconds, at 16 frames per second, with the number of frames beside it. Wan is made for up to 5 seconds.</dd>
+
+  <dt data-for="cg-seed">Seed</dt>
+  <dd>The number the chance starts from. <i>-1</i> takes a new one for each clip. The same seed with the same picture, words, size and length gives the same clip.</dd>
+
+  <dt data-for="cg-seed-new cg-seed-take">New seed, Seed of the clip</dt>
+  <dd>The dice puts -1 back. The arrow takes the seed of the current clip, if its settings say one.
+    <p class="example"><b>Example:</b> a Small clip moves just right. Take its seed, choose Medium, and make it again: the movement is often much the same, but a new size is never exactly the same clip.</p></dd>
+
+  <dt data-for="cg-run">Generate</dt>
+  <dd>Makes the clip (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). The line under it says how long it takes: at first as it took on the graphics card it was tried on, an RTX 3080 Ti with 16 GB in a laptop, and after your first clip as it goes on yours. While it runs the button is <span class="ui">Cancel</span> (<kbd>Escape</kbd>), the bar over the picture shows how far it has come, and a striped block shows where the clip will be. Clips that are done when you cancel stay. Pressed while ComfyUI starts, it waits for that. You can go on in Edit meanwhile, but leaving Cut stops the run; Cut asks first.
+    <p>The clip is saved as an MP4 with its words, seed, settings and the name of the picture in it: in the project's <code>video\output</code> folder, or with no project in <code>video</code> in the Pictures folder (see <span class="ui">Settings</span>), in a folder for the day. It goes last in the sequence by itself, and the playhead goes to it unless you are playing or in Edit. If another project has been opened meanwhile, it is only shown in the row over the strip.</p></dd>
+
+  <dt data-for="cg-count">Count</dt>
+  <dd>How many to make in one go, 1 to 9, each with the next seed. They come in the row over the strip, numbered, each showing how it ends. The first goes into the sequence; click another and it takes that one's place and plays, with whatever you had done to it in Edit (its trim, its speed) kept, except its colour match. The row shows the clips of the last run; older ones are in their folder.
+    <p class="example"><b>Example:</b> Count 4 on Small. Click through the four, keep the one that moves best.</p></dd>
+</dl>
+
 <h2 id="workflows">Workflows</h2>
 <p>Whole jobs from start to finish, each with the buttons in the order you press them.</p>
+
+<section class="flow" id="flow-create">
+<h3>A clip from a picture</h3>
+<p>You have a portrait and want her to move.</p>
+<ol>
+  <li>Click <span class="ui">Create</span> in the top bar. The first time, ComfyUI starts: go on meanwhile.</li>
+  <li>Click <span class="ui">Open picture</span> and pick the portrait. It shows under First frame, and the size takes its shape.</li>
+  <li>Write what should happen in <span class="ui">What happens</span>: <i>She looks up and smiles. The camera stays still.</i></li>
+  <li>Choose <i>Small</i>, set <span class="ui">Count</span> to 3, and click <span class="ui">Generate</span>.</li>
+  <li>When they are done, click each in the row over the strip. It plays in the sequence.</li>
+  <li>Click <span class="ui">Edit</span> to trim the one you kept, and export it.</li>
+</ol>
+</section>
 
 <section class="flow" id="flow-loop">
 <h3>A loop from one clip</h3>
@@ -380,6 +442,8 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Redo.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Copy the frame shown.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>In Create: make the clip.</td></tr>
+  <tr><td><kbd>Escape</kbd></td><td>In Create: stop making clips.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Open file.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td>Open project.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save project.</td></tr>
@@ -391,7 +455,7 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>Open Settings.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open the Help menu: this page, and the error log.</td></tr>
 </table>
-<p>While you type in a number box, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd> and the letters work in the box, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo the typing. In a list (Speed, Scale, Format) the arrows and letters pick an entry.</p>
+<p>While you type in a number box, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd> and the letters work in the box, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo the typing. <span class="ui">What happens</span> in Create keeps every key you write and move with. In a list (Speed, Scale, Format) the arrows and letters pick an entry.</p>
 <p>With the mouse: click or drag the strip to move through the sequence, click a clip in the list to go to it, and, with the Crop group open, drag in the picture to mark the part to keep. Rest the pointer on any button, box or heading to read what it does.</p>
 
 <h2 id="limits">Limits</h2>
@@ -411,8 +475,8 @@
 <ol>
   <li><b>The picture.</b> Make the portrait in an image generator.</li>
   <li><b><a href="../bloom/help.html">Bloom</a>.</b> Brighten the face, tidy small faults, and extend the canvas if the head is cut off. Export the picture into the project.</li>
-  <li><b>The clips.</b> In an image-to-video model, make one clip per movement from that picture: a blink, a smile, a laugh.</li>
-  <li><b>Cut.</b> Open the clips from the generator's folder, trim each to the good part, make loops with <span class="ui">Out and back</span>, match the colours where clips meet, save the project, and export a sprite sheet or an Ogg Theora video per animation. A frame for the next clip goes to the project's <code>image</code> folder with <span class="ui">PNG frame</span>.</li>
+  <li><b>The clips.</b> Make one clip per movement from that picture, a blink, a smile, a laugh: in Create in Cut, or in another image-to-video model.</li>
+  <li><b>Cut.</b> Open the clips, if another model made them, trim each to the good part, make loops with <span class="ui">Out and back</span>, match the colours where clips meet, save the project, and export a sprite sheet or an Ogg Theora video per animation. A frame for the next clip goes to the project's <code>image</code> folder with <span class="ui">PNG frame</span>.</li>
   <li><b><a href="../wave/help.html">Wave</a>.</b> Cut and clean the sounds that go with the animations: a laugh, a beep when she appears.</li>
   <li><b>The game.</b> Sprite sheets and sounds go into the game engine.</li>
 </ol>

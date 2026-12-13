@@ -17,6 +17,10 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   öppnas, släpper modellerna när man lämnar Bloom, stänger processträdet när Kajiba stängs), `workflow.js` (Bloom-workflows i
   `main/workflows/`, grafen ett jobb skickar), `runner.js` (kön, websocketen, Cancel; ett jobbs händelser går bara till sidan
   som bad om det; `saved(fil)` säger om Kajiba sparat bilden, och bara en sådan visas i Utforskaren, `comfy:reveal`), `output.js` och `png.js` (bilden i `<mapp>/<datum>/` med Forges namn och infotext; mappen är `picturesFor` i `ipc.js`: med ett projekt i sidans adress `<projekt>/image/output`, utan Pictures-mappen, `docs/first-run.md`).
+  **Video i Cut** (`docs/cut-generate.md`): `wan.js` (ren: Wan 2.2:s graf, vilka filer ComfyUI måste ha, gränserna för storlek och längd) är
+  runnerns jobbsort `video`: rutorna hämtas, FFmpeg gör dem till en MP4 med infotexten i (`fromFrames`), och sidan får läsa filen. Wan
+  ryms bara om ComfyUI inte sparar något mellan noderna, så den startas om med `--cache-none` (`LEAN`) när Cuts Create ber om den, och
+  på vanligt sätt när Bloom gör det (`engine.start(lean)`). Cut startar den först när Create visas.
   `comfy.js` kör fyra uppställningar (`layouts`: venv bredvid, `python_embeded`, `.venv` inuti, ComfyUI Desktop byggt ur dess källkod
   och inte provat mot en installerad), och `comfy-find.js` letar upp en ComfyUI för startsidans rad (`launcher/comfy-row.js`) tills
   `comfyRoot` är vald; en testapp letar bara i `KAJIBA_COMFY_LOOK` (`launch({ comfyLook })`), aldrig på datorn. `engine.use` byter
@@ -68,7 +72,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   `project-ui.js` (projektrutan och ersättningsrutan), `prints.js` (fingeravtryck), `history.js`,
   `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre),
   `menubar.js` (menyraden), `help-menu.js` (Help-menyn och felloggens ruta), `settings.js` (Settings-fönstret), `number-box.js` (sifferrutorna), `tabs.js` (flikraders tangenter),
-  `leave.js` (rutan före osparat arbete lämnas), `recover.js` (när en kopia av osparat arbete ska göras).
+  `engine.js` (orden om ComfyUI i Blooms och Cuts sidhuvud, och tiden bredvid ett förlopp), `leave.js` (rutan före osparat arbete lämnas), `recover.js` (när en kopia av osparat arbete ska göras).
 - **Utseendet** (John, 2026-11-23; designen i `docs/look.md`, mockups i `docs/mockups/`): `shared/theme.css`
   ger alla sidor startsidans neutrala grå; en editor har sin färg bara i detaljerna, `--accent` på
   `<html data-editor="...">` (Bloom amber, Cut rosa, Wave ärggrön; John, 2026-11-23: "bakgrunden i alla
@@ -91,7 +95,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   ett senare klick stänger. Efter Escape eller ett kommando går fokus till rubriken eller dit det var, utom när
   editorn har en egen regel och tar händelsen `menuleave` (Wave). `tests/menubar.e2e.test.js`.
 - **Help är en meny** i alla tre (John, 2026-12-09): Help (F1, också utanför menyn) och Error log, båda i
-  `shared/help-menu.js`. Error log visar dagens fel med datum och klockslag, en flik per logg (Bloom: ComfyUI och Bloom).
+  `shared/help-menu.js`. Error log visar dagens fel med datum och klockslag, en flik per logg (Bloom och Cut: ComfyUI och sin egen).
   Loggarna är filer i inställningsmappens `logs/`, en per dag och sort (`main/log.js`, högst 1 MiB om dagen), så rutan är tom
   varje ny dag och inget raderas. ComfyUI-fliken skriver huvudprocessen (runnerns fel med nod och traceback, en motor som inte
   startar med slutet av dess utskrift); editorns flik är varje fel i statusraden (`KajibaErrorLog.report`) och det sidan inte
@@ -131,8 +135,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   Alt att aktivera (Bloom använder Alt+mushjul).
 - **Osparat arbete frågar i Kajibas egen ruta** (`shared/leave.js`, John, 2026-11-23: Windows ruta lät
   och var konstigt formulerad): "Save changes before leaving?" med Save, Don't save och Cancel, i
-  editorns tema. Editorn kopplar in den med `KajibaLeave.attach({ unsaved, save })`. Huvudprocessen
-  vet aldrig vart en länk går (`will-prevent-unload` har ingen adress, och Windows ruta kommer före
+  editorns tema. Editorn kopplar in den med `KajibaLeave.attach({ unsaved, save })`; ett jobb på minuter
+  som skulle stoppas (Cuts Create) frågar först med `running`, Stay eller Leave. Huvudprocessen vet aldrig vart en länk går (`will-prevent-unload` har ingen adress, och Windows ruta kommer före
   den), så rutan fångar länkklicket i sidan, och fönstrets `close` stoppas i `main.js` och lämnas
   till sidan (`kajiba.window.onCloseRequest`, `close`). Allt annat som lämnar en sida (ett tests
   `page.goto`) möter `beforeunload` och huvudprocessens tysta reservruta, Leave eller Cancel.

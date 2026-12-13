@@ -27,7 +27,7 @@ function nextNumber(names) {
   return most + 1;
 }
 
-const fileName = (number, seed) => String(number).padStart(5, '0') + '-' + seed + '.png';
+const fileName = (number, seed, ext = '.png') => String(number).padStart(5, '0') + '-' + seed + ext;
 
 // ComfyUI's names for samplers and schedulers as Forge writes them, so that Forge reads them back (and Bloom's PNG Info).
 const { SAMPLERS, SCHEDULERS, LATENT_UPSCALERS } = require('../editors/bloom/src/png-info.js');
@@ -131,11 +131,28 @@ function infotext(job, seed, version) {
 // Writes a picture into the day's folder under its next name, with Forge's infotext and Bloom's own job (for "do it again"), and
 // returns the file's path. Never over another file: a name taken meanwhile gets the next number.
 function save(folder, png, job, seed, version, when = new Date()) {
+  return put(folder, Png.withText(png, { parameters: infotext(job, seed, version), kajiba: JSON.stringify({ ...job, seed }) }), seed, '.png', when);
+}
+
+// A clip from Cut's Create, which carries its text already (clipText), in the day's folder as a picture is.
+const saveClip = (folder, mp4, seed, when = new Date()) => put(folder, mp4, seed, '.mp4', when);
+
+// What a clip says about itself, as a picture's infotext, so that Cut's Clip settings read it (editors/cut/src/settings.js).
+// clip: { prompt, seed, width, height, frames, steps, model, from, to (the names of its first and last pictures), loop }.
+function clipText(clip, version) {
+  const settings = [
+    ['Steps', clip.steps], ['Sampler', SAMPLERS.euler], ['Schedule type', SCHEDULERS.simple], ['CFG scale', 1], ['Seed', clip.seed],
+    ['Size', clip.width + 'x' + clip.height], ['Model', stem(clip.model)], ['Frames', clip.frames],
+    ['First frame', clip.from], ['Last frame', clip.loop ? 'The same (loop)' : clip.to], ['Version', 'Kajiba Cut with ComfyUI ' + (version || '')],
+  ].filter(([, value]) => value !== undefined && value !== null && value !== '');
+  return [clip.prompt, settings.map(([k, value]) => k + ': ' + quote(value)).join(', ')].filter(Boolean).join('\n');
+}
+
+function put(folder, bytes, seed, ext, when) {
   const dir = dayFolder(folder, when);
   fs.mkdirSync(dir, { recursive: true });
-  const bytes = Png.withText(png, { parameters: infotext(job, seed, version), kajiba: JSON.stringify({ ...job, seed }) });
   for (let n = nextNumber(fs.readdirSync(dir)), tries = 0; tries < 1000; n++, tries++) {
-    const file = path.join(dir, fileName(n, seed));
+    const file = path.join(dir, fileName(n, seed, ext));
     try {
       fs.writeFileSync(file, bytes, { flag: 'wx' });
       return file;
@@ -146,4 +163,4 @@ function save(folder, png, job, seed, version, when = new Date()) {
   throw new Error('No free name in ' + dir);
 }
 
-module.exports = { FOLDER, dayFolder, nextNumber, fileName, infotext, detailPasses, save };
+module.exports = { FOLDER, dayFolder, nextNumber, fileName, infotext, detailPasses, save, saveClip, clipText };

@@ -1,7 +1,6 @@
 // The Help menu, the same in all three editors (John, 2026-12-09: "En knapp som öppnar en enkel error log från Help-menyn",
 // "två tabbar ... en för comfy-fel och en för bloom-fel"): Help opens the help page in a window of its own (F1 does too), and
-// Error log shows today's errors in a box, a tab for each log the editor has: Bloom's ComfyUI and Bloom, Cut's and Wave's their
-// own. The logs are files in the main process (main/log.js), one a day, so the box starts empty each day and the old days stay on
+// Error log shows today's errors in a box, a tab for each log the editor has: its own, and in Bloom and Cut ComfyUI's. The logs are files in the main process (main/log.js), one a day, so the box starts empty each day and the old days stay on
 // disk.
 //
 // It also writes the editor's own log: an error the page did not catch, and each error the editor says in its status line
@@ -17,7 +16,7 @@
     bloom: { name: 'Bloom', title: 'The errors Bloom showed in its status line, and any it did not catch' },
     wave: { name: 'Wave', title: 'The errors Wave showed in its status line, and any it did not catch' },
   };
-  const kinds = editor === 'bloom' ? ['comfyui', 'bloom'] : [editor];
+  const kinds = editor === 'wave' ? ['wave'] : ['comfyui', editor]; // Wave has no ComfyUI
 
   // An error the editor said, or one the page did not catch, into the editor's log. The same text again within two seconds is
   // one entry: an error in a loop writes once.

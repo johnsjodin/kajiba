@@ -202,6 +202,18 @@ function toWav(tools, file) {
   });
 }
 
+// The frames of a clip from Cut's Create (PNGs, in order) as one MP4 that says how it was made (`text`, which Cut reads back as the
+// file's comment). Nearly lossless, since the clip is cut and exported again. The colours are written in video's own range and named,
+// as Cut's exports are, so that the frames look the same in Cut as they did when they were made.
+function fromFrames(tools, frames, { fps, text }) {
+  return withTemp('.mp4', async (out) => {
+    await run(tools.ffmpeg, ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'png', '-framerate', String(fps), '-protocol_whitelist', 'pipe', '-i', 'pipe:0',
+      '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv',
+      '-c:v', 'libx264', '-crf', '10', '-preset', 'fast', '-metadata', 'comment=' + String(text).replace(/\0/g, ''), '-movflags', '+faststart', out], TIMEOUT, Buffer.concat(frames));
+    return fs.readFileSync(out);
+  });
+}
+
 // A WAV as Ogg Vorbis, the format Godot and Redot want for music: a small file that loops with no gap. `quality` is
 // Vorbis's own, 0 to 10 (OGG_QUALITY when it is not a number). The bytes come from a page, so FFmpeg reads them as a WAV
 // and nothing else (`-f wav`, from the pipe only), and what is not one is refused before FFmpeg starts.
@@ -277,4 +289,4 @@ function theora(tools, { width, height, fps, quality }) {
   };
 }
 
-module.exports = { locate, run, rate, describe, plain, probe, toMp4, toWav, toOgg, OGG_QUALITY, theora, sweepTemp, TEMP_PREFIXES };
+module.exports = { locate, run, rate, describe, plain, probe, toMp4, fromFrames, toWav, toOgg, OGG_QUALITY, theora, sweepTemp, TEMP_PREFIXES };

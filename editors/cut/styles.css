@@ -53,7 +53,8 @@ main {
 /* The strip of the sequence's frames, under the picture. */
 #strip {
   position: relative;
-  flex: none;
+  flex: 1 1 0;
+  min-width: 0;
   height: 60px;
   overflow: hidden;
   background: var(--panel);
@@ -207,6 +208,57 @@ details.group > :not(summary) { margin: 6px 10px 0; }
 #clip-list .clip-info { color: var(--muted); font-size: 12px; }
 
 footer.error { color: #ff8f8f; }
+
+/* Create (src/create.js; Kajiba's docs/cut-generate.md): the tools give way to the panel that makes clips, a little wider, and the
+   clips made lie in a row over the strip. The clips, the picture, the strip and the buttons under it are Edit's. */
+#cg-engine { margin-right: 6px; }
+#cg-engine-start { margin-right: 8px; }
+body[data-mode="create"] main { grid-template-columns: 240px minmax(0, 1fr) 360px; }
+body[data-mode="create"] #tools > :not(#create), body:not([data-mode="create"]) :is(#create, #cg-results, #cg-progress, #cg-engine, #cg-engine-start) { display: none; }
+#cg-progress[hidden] { display: none; }
+#create { flex: none; display: flex; flex-direction: column; }
+#create .group-body { align-items: stretch; }
+#create .row { align-items: center; flex-wrap: nowrap; }
+#create .row label { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
+.cg-seg { display: flex; }
+.cg-seg button { flex: 1; min-width: 0; padding: 0 4px; }
+.cg-frames { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.cg-frame { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cg-frame > span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cg-pic { height: 82px; display: flex; align-items: center; justify-content: center; text-align: center; background: var(--field); color: var(--muted); font-size: 12px; line-height: 16px; }
+.cg-text { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 10px; border-top: 1px solid var(--seam); border-bottom: 1px solid var(--seam); }
+.cg-text label { font-size: 12px; padding-top: 4px; }
+#cg-prompt { width: 100%; height: 106px; resize: none; padding: 6px 8px; box-sizing: border-box; background: var(--field); color: var(--text); border: 0; border-bottom: 1px solid var(--control-border); font: 14px/20px var(--font); cursor: text; }
+.cg-wh label, .cg-wh .spin, .cg-seed label, .cg-seed .spin { flex: 1; }
+.cg-wh input, .cg-seed input { width: 100%; }
+#create .cg-seed label { min-width: 0; }
+#create .cg-length { flex: 1; min-width: 0; }
+#cg-secs { flex: 1; min-width: 0; }
+#cg-secs-out { min-width: 104px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* A note here always has the room of its longest, so that nothing under it moves. */
+#cg-size-note, #cg-fit-note { min-height: 17px; }
+#cg-fit-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cg-go { display: flex; align-items: center; gap: 10px; padding: 10px 10px 4px; border-top: 1px solid var(--seam); }
+#cg-run { flex: 1; height: 40px; font-size: 16px; font-weight: 600; }
+.cg-go label { font-size: 13px; }
+#cg-count { width: 48px; }
+#cg-time { padding: 0 10px 10px; }
+
+#cg-results { flex: none; display: flex; align-items: center; gap: 12px; height: 73px; /* as high empty as with a clip */ padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--seam); box-sizing: border-box; }
+#cg-tries { display: flex; gap: 4px; min-width: 0; padding: 2px; }
+#cg-tries:empty::before { content: "No clips made yet"; font-size: 13px; color: var(--muted); }
+#cg-tries-note { margin-left: auto; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cg-try { position: relative; width: 97px; height: 56px; padding: 0; border: 0; background: var(--stage); flex: 0 1 97px; min-width: 0; }
+.cg-try canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+.cg-try::after { content: attr(data-number); position: absolute; right: 0; bottom: 0; min-width: 16px; padding: 0 3px; background: var(--bg); color: var(--text); font-size: 12px; line-height: 16px; text-align: center; }
+.cg-try[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent); }
+
+/* The strip gives up the room of a clip that is being made; it stands beside it, so that the strip's own places stay true. */
+#strip-row { flex: none; display: flex; }
+#strip-coming { min-width: 0; padding: 3px 4px; font-size: 12px; white-space: nowrap; overflow: hidden; border-top: 1px solid var(--seam); background: repeating-linear-gradient(135deg, var(--panel-2) 0 10px, var(--panel) 10px 20px); }
+#strip-coming[hidden] { display: none; }
+#clip-list .coming { padding: 4px 8px; display: flex; flex-direction: column; } /* in line with the clips' buttons */
+body[data-mode="create"] .edit-only, body:not([data-mode="create"]) .create-only { display: none; }
 
 /* Too narrow for three columns: the clips go on top of the tools, as one column
    beside the picture, and the list scrolls after three and a half clips. */

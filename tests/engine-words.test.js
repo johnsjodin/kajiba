@@ -1,8 +1,9 @@
 'use strict';
-// What the header says about ComfyUI (src/engine.js).
+// What Bloom's and Cut's headers say about ComfyUI (shared/engine.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const BloomEngine = require('../src/engine.js');
+const KajibaEngine = require('../shared/engine.js');
+const BloomEngine = { describe: (s) => KajibaEngine.describe(s) };
 
 test('each state has its words, its hover text and its dot; a test app\'s engine shows nothing', () => {
   const ready = BloomEngine.describe({ state: 'ready', version: '0.44.0', port: 8189, ours: true, seconds: 17.6 });
@@ -22,4 +23,9 @@ test('each state has its words, its hover text and its dot; a test app\'s engine
   assert.equal(!!BloomEngine.describe({ state: 'ready', port: 1 }).again, false);
   assert.equal(BloomEngine.describe({ state: 'off' }), null);
   assert.equal(BloomEngine.describe(null), null);
+});
+
+test('in Cut it is Create that starts ComfyUI, and leaving Cut that lets go', () => {
+  assert.match(KajibaEngine.describe({ state: 'ready', ours: true, port: 1 }, 'Cut').title, /started by Cut, .* for each clip, and lets go of them when you leave Cut$/);
+  assert.match(KajibaEngine.describe({ state: 'starting' }, 'Cut').title, /^Cut starts ComfyUI, its engine, when Create is shown\./);
 });

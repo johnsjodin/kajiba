@@ -27,6 +27,7 @@ function create(options = {}) {
   let now = options.off ? { state: 'off' } : { state: 'idle' };
   let root = options.root;
   let child = null, starting = null, stopping = false;
+  let lean = false; // how the one Kajiba starts or started is run (main/comfy.js command)
 
   const set = (next) => {
     now = { ...next, port };
@@ -34,12 +35,13 @@ function create(options = {}) {
     return now;
   };
 
-  async function run() {
+  async function run(way) {
     const there = await Comfy.probe(port);
     if (there) return set({ state: 'ready', version: there.version, ours: false });
-    const cmd = options.command || (() => {
+    const given = options.command;
+    const cmd = given ? { ...given, args: given.args.concat(way ? [Comfy.LEAN] : []) } : (() => {
       const why = Comfy.missing(root, exists, options.apps);
-      return why ? { why } : Comfy.command(Comfy.install(root, exists, options.apps), port, options.extra ? options.extra() : null);
+      return why ? { why } : Comfy.command(Comfy.install(root, exists, options.apps), port, options.extra ? options.extra() : null, way);
     })();
     if (cmd.why) return set({ state: 'missing', message: cmd.why });
     set({ state: 'starting' });
@@ -71,11 +73,19 @@ function create(options = {}) {
   const logNote = () => (options.log ? ' Its log: ' + options.log : '');
 
   // Starts it, or says how it stands: once ready (or missing) it is not started again; after a failure, a new call tries again.
-  function start() {
+  // `way`: lean for Cut's Create, not for Bloom. One that Kajiba started the other way starts anew; one that was already running is
+  // used as it is.
+  function start(way = false) {
+    if (starting && lean !== way) {
+      if (child) stop(); // not waited for: it would only be started again
+      return starting.then(() => start(way));
+    }
+    if (now.state === 'ready' && now.ours && lean !== way) stop();
     if (now.state === 'off' || now.state === 'ready' || now.state === 'missing') return Promise.resolve(now);
     if (!starting) {
       stopping = false;
-      starting = run().catch((err) => set({ state: 'failed', message: String(err && err.message) })).finally(() => { starting = null; });
+      lean = way;
+      starting = run(way).catch((err) => set({ state: 'failed', message: String(err && err.message) })).finally(() => { starting = null; });
     }
     return starting;
   }

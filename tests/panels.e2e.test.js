@@ -57,6 +57,27 @@ const generate = async (page) => {
   }, LONG);
 };
 
+// Cut's Create (src/create.js): a picture with a long name, as many tries as a run can have, a clip on its way and the longest notes.
+const create = async (page) => {
+  await load.cut(page);
+  await page.evaluate(async (name) => {
+    document.getElementById('mode-create').click();
+    const c = document.createElement('canvas');
+    c.width = 300;
+    c.height = 1000;
+    const blob = await new Promise((r) => c.toBlob(r));
+    window.CutCreate.takeDropped([new File([blob], name + '.png', { type: 'image/png' })]);
+    while (!document.querySelector('#cg-first canvas')) await new Promise((r) => setTimeout(r, 20));
+    document.getElementById('cg-prompt').value = 'She turns to the window and smiles. '.repeat(30);
+    document.getElementById('cg-time').textContent = 'ComfyUI has not got Wan 2.2 I2V A14B, high and low noise (a GGUF also needs the node pack ComfyUI-GGUF), its lightx2v 4-step LoRA, high and low noise, the text encoder umt5_xxl, the VAE wan_2.1_vae. Help says where they come from.';
+    document.getElementById('cg-tries').append(...Array.from({ length: 9 }, () => Object.assign(document.createElement('button'), { className: 'cg-try' })));
+    document.getElementById('cg-tries-note').textContent = 'Try 1 is in the sequence';
+    document.getElementById('cg-fit-note').textContent = window.CutClipForm.fitNote({ width: 1664, height: 1664, fps: 23.976, cropped: true }, 640, 368);
+    document.getElementById('cg-engine').hidden = document.getElementById('cg-engine-start').hidden = false;
+    document.getElementById('cg-engine').textContent = 'ComfyUI stopped';
+  }, LONG);
+};
+
 const compose = (page, name, mode, kind) => page.evaluate(([long, shown, instrument]) => {
   const { WaveApp: App, WaveSong: Song } = window;
   window.AudioEditor.setMode(shown);
@@ -106,12 +127,12 @@ test('no panel needs scrolling and the header is one row, with each group open i
   t.after(close);
   await sizePage(app, page);
 
-  for (const what of ['bloom', 'bloom generate', 'cut', 'wave', 'wave compose', 'wave compose drums', 'wave sound synth', 'wave sound sampler', 'wave sound drums', 'wave sound drums chop', 'wave sound sampler font', 'wave sound drums font','wave compose synth merge', 'wave mix']) {
+  for (const what of ['bloom', 'bloom generate', 'cut', 'cut create', 'wave', 'wave compose', 'wave compose drums', 'wave sound synth', 'wave sound sampler', 'wave sound drums', 'wave sound drums chop', 'wave sound sampler font', 'wave sound drums font','wave compose synth merge', 'wave mix']) {
     const [editor, mode, kind, more] = what.split(' ');
     await t.test(what, async () => {
       await page.goto('kajiba://app/editors/' + editor + '/index.html');
       await page.waitForFunction((name) => window[name], READY[editor]);
-      await (editor === 'bloom' && mode === 'generate' ? generate(page) : mode ? compose(page, LONG, mode, kind) : load[editor](page));
+      await (mode === 'generate' ? generate(page) : mode === 'create' ? create(page) : mode ? compose(page, LONG, mode, kind) : load[editor](page));
       if (more) await OPENED[more](page, app);
       await page.waitForTimeout(300);
       const seen = await page.evaluate(() => {
@@ -121,8 +142,15 @@ test('no panel needs scrolling and the header is one row, with each group open i
             if (el.scrollHeight > el.clientHeight + 1) problems.push(`${when}: #${el.id} scrolls, ${el.scrollHeight} in ${el.clientHeight}`);
             if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id} too wide, ${el.scrollWidth} in ${el.clientWidth}`);
           }
-          for (const el of document.querySelectorAll('header, #toolbar, #viewbar, #transport, #modebar, #preset-list, #pad-list, #track-list, #pattern-list')) {
+          for (const el of document.querySelectorAll('header, #toolbar, #viewbar, #transport, #cg-results, #cg-tries, #modebar, #preset-list, #pad-list, #track-list, #pattern-list')) {
             if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id || el.tagName} too wide`);
+          }
+          // Cut's line of key hints is one line (a second takes room from the picture), also in Create, whose stage is narrower.
+          const hints = document.querySelector('[data-editor="cut"] #help');
+          if (hints) {
+            const range = document.createRange();
+            range.selectNodeContents(hints);
+            if (new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size > 1) problems.push(`${when}: the key hints are on more than one line`);
           }
           // Wave's mode bar: where the playhead is comes first in its text, so that only the pattern's name is cut (fields.js). The longest there is.
           const place = document.getElementById('song-place');

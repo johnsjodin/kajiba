@@ -49,8 +49,11 @@ function install(root, exists, apps = []) {
 
 // How Bloom starts it: on this computer only, on Bloom's port, and never with a browser (a Windows standalone build opens one
 // unless told not to, comfy/cli_args.py). `way` is install()'s; extra: a file of extra paths (main/own-nodes.js), or null.
-function command(way, port = PORT, extra = null) {
-  return { file: way.python, args: [way.main, ...way.args, '--port', String(port), '--listen', HOST, '--disable-auto-launch', ...(extra ? ['--extra-model-paths-config', extra] : [])], cwd: way.dir };
+const LEAN = '--cache-none';
+// `lean`: each part of a workflow is let go of when it has done its work (Cut's Create: Wan's two models and its text encoder do not
+// fit in 32 GB of memory together, docs/cut-generate.md). Bloom keeps them, so that the next picture starts at once.
+function command(way, port = PORT, extra = null, lean = false) {
+  return { file: way.python, args: [way.main, ...way.args, '--port', String(port), '--listen', HOST, '--disable-auto-launch', ...(lean ? [LEAN] : []), ...(extra ? ['--extra-model-paths-config', extra] : [])], cwd: way.dir };
 }
 
 // Why ComfyUI cannot be started from `root`, as a sentence for the page, or null when it can.
@@ -146,4 +149,4 @@ async function probe(port, timeout = 2000) {
   }
 }
 
-module.exports = { PORT, HOST, DEFAULT_ROOT, layouts, install, command, missing, request, upload, answerError, probe };
+module.exports = { PORT, HOST, LEAN, DEFAULT_ROOT, layouts, install, command, missing, request, upload, answerError, probe };

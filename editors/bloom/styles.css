@@ -12,13 +12,6 @@
 #gen-file-name[hidden], body[data-mode="generate"] #file-name { display: none; }
 #file-name ~ .spacer { flex: 0 0 0; } /* only beside the file name: the help page's header keeps its spacer */
 
-/* ComfyUI's state at the header's end (src/generate.js): a dot in the accent when it is ready, beating while it starts. */
-.engine { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
-.engine[hidden] { display: none; }
-.engine::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-.engine.starting::before { animation: engine-beat 1.2s ease-in-out infinite; }
-.engine.off::before { display: none; }
-@keyframes engine-beat { 50% { opacity: .25; } }
 
 /* Controls that belong together stay on one row when the header wraps. */
 .group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
@@ -280,11 +273,6 @@ footer.error { color: #ff8f8f; }
 
 /* Generate (src/generate.js; Kajiba's docs/bloom-generate.md, mockup D): the mode switch in the header, the settings on the left,
    the workflow, the prompt, the LoRAs and Generate on the right, the pictures on the stage with a row of results under them. */
-#mode-switch { display: flex; margin-left: 12px; }
-#mode-switch button { height: 30px; padding: 0 12px; }
-/* The mode shown is a tab, not a button to press: only Generate is filled (John, 2026-12-09, he took the tab for Generate). */
-#mode-switch button[aria-pressed="true"] { background: var(--select); color: var(--text); border-bottom-color: transparent; box-shadow: inset 0 -3px 0 var(--accent); }
-#mode-switch button[aria-pressed="true"]:hover:not(:disabled) { background: var(--select); filter: none; }
 #gen-engine { margin-left: 12px; }
 body[data-mode="generate"] #layers-panel, body[data-mode="generate"] #tools, body[data-mode="generate"] #toolbar,
 body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[data-mode="generate"] #viewbar, body[data-mode="generate"] #help { display: none; }
@@ -708,16 +696,13 @@ label.ref-text textarea { width: 100%; box-sizing: border-box; resize: none; pad
 #grp-refine .ref-go input { width: 48px; }
 body:not([data-mode="generate"]) [aria-invalid="true"] { border-bottom-color: #ff8f8f; box-shadow: inset 0 -1px 0 #ff8f8f; }
 /* Edit's Refine has one of its own (#ref-progress-box), shown only in Edit. */
-.run-progress { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 12px; background: rgba(0, 0, 0, .78); }
 #gen-progress-box[hidden], body:not([data-mode="generate"]) #gen-progress-box { display: none; }
 #ref-progress-box[hidden], body[data-mode="generate"] #ref-progress-box { display: none; }
-.gen-progress-line { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.gen-progress-track { height: 8px; background: var(--panel-2); }
-.run-progress-bar { height: 100%; background: var(--accent); width: var(--done, 0%); }
 #gen-results, #ref-results { display: flex; align-items: center; gap: 4px; min-height: 72px; /* as high empty as with a thumbnail, so that the first one moves nothing */ padding: 6px 10px; background: var(--panel); }
 #ref-results[hidden], body[data-mode="generate"] #ref-results { display: none; }
 #gen-thumbs, #ref-thumbs { display: flex; gap: 4px; /* twelve and the ring fit in John's window (6 px was 6 px short) */ min-width: 0; overflow: hidden; padding: 2px; }
 .gen-thumb, .ref-thumb { width: 56px; height: 56px; padding: 0; border: 0; background: var(--stage); flex: none; }
+.gen-thumb { flex: 0 1 56px; min-width: 40px; } /* a full row gives the buttons beside it a pixel or two from each, and none is cut */
 .gen-thumb img, .ref-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gen-thumb:focus-visible, .ref-thumb:focus-visible { outline-offset: -3px; } /* inside: the row cuts one outside (UX review 2026-12-13-5, M5) */
 .ref-thumb { position: relative; }
@@ -728,6 +713,8 @@ body:not([data-mode="generate"]) [aria-invalid="true"] { border-bottom-color: #f
 .gen-results-end { margin-left: auto; display: flex; align-items: center; gap: 12px; flex: none; }
 .gen-results-end .note { margin: 0; display: flex; align-items: center; gap: 6px; }
 .gen-results-end .note[hidden] { display: none; }
+#gen-saved-open { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* the whole path is in the hover text */
+#gen-to-cut { margin-right: -8px; } /* the two that send it on stand together */
 /* Saved in's folder: a link to File Explorer (John, 2026-12-09: "'Saved in'-texten kunde ha en länk"). */
 .gen-link { height: auto; padding: 0; background: none; border: 0; color: var(--accent); font-size: 12px; text-decoration: underline; cursor: pointer; }
 .gen-link:hover:not(:disabled) { background: none; filter: brightness(1.15); }
