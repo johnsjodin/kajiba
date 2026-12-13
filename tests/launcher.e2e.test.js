@@ -216,6 +216,45 @@ test('first start: the start page offers the ComfyUI it finds, Use it keeps it a
   assert.deepEqual(errors, []);
 });
 
+test('work that was not saved: the newest copy in its editor\'s colour, the next when it is thrown away, and the page still fits', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-recover-row-')), userData = path.join(work, 'user'), projects = path.join(work, 'projects');
+  for (let i = 0; i < 6; i++) fs.mkdirSync(path.join(projects, 'Project ' + i), { recursive: true });
+  const long = 'a'.repeat(80), hour = 3600000;
+  const copy = (editor, folder, label, age) => {
+    const dir = path.join(userData, 'recovery', editor + '-x' + age + '-1', folder);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ saved: Date.now() - age * hour, pid: 1, label, project: label === long ? long : null, data: '{}' }));
+  };
+  copy('wave', 'audio', 'laugh.wav', 900);
+  copy('cut', 'video', long, 800);
+  const { page, errors, close } = await launch({ userData, settings: { projectsRoot: projects }, comfyLook: [path.join(work, 'none')] });
+  t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
+  await page.waitForSelector('#recover-row:not([hidden])');
+  await page.waitForSelector('#comfy-row:not([hidden])');
+  await page.waitForSelector('#project-list .project');
+  const said = () => page.textContent('#recover-said');
+  assert.match(await said(), /^Cut closed with unsaved work\. Copy from \d+ [A-Z][a-z]+, \d\d:\d\d: a{80}, in the project a{80}\. 1 more after this one\.$/);
+  assert.equal(await page.getAttribute('#recover-said', 'title'), await said());
+  const fits = () => page.evaluate(() => [document.documentElement.scrollHeight <= innerHeight, document.documentElement.scrollWidth <= innerWidth]);
+  assert.deepEqual(await fits(), [true, true]);
+  for (const id of ['btn-recover-open', 'btn-recover-away']) {
+    assert.equal(await page.evaluate((one) => { const b = document.getElementById(one).getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.bottom - 3).id; }, id), id, id + ' can be clicked');
+  }
+  const top = () => page.evaluate(() => document.getElementById('btn-recover-away').getBoundingClientRect().x);
+  const before = await top();
+  await page.focus('#btn-recover-away');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('recover-row').dataset.editor === 'wave');
+  assert.match(await said(), /^Wave closed with unsaved work\. Copy from [^:]+:\d\d: laugh\.wav\.$/);
+  assert.equal(await top(), before, 'the button stays where it was');
+  await page.waitForFunction(() => document.activeElement.id === 'recover-said');
+  await page.click('#btn-recover-away');
+  await page.waitForSelector('#recover-row', { state: 'hidden' });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'open-cut');
+  assert.equal(fs.readdirSync(path.join(userData, 'recycled')).length, 2);
+  assert.deepEqual(errors, []);
+});
+
 test('first start with no ComfyUI found: Choose folder, a wrong one said, a right one kept, and the way to download it', async (t) => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-comfy-none-'));
   const port = await freePort();

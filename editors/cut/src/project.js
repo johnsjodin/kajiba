@@ -58,6 +58,20 @@
     };
   }
 
+  // What a copy of the sequence holds in case of a crash (shared/recover.js): `saved`, the project as it would be saved but with the
+  // videos where they are, and `files`, [{ name, path }] in the order of their first clip. A file's name in `saved` is its place in
+  // `files`: two videos from different folders can have the same name, and one longer than a project takes. `without` is how many
+  // clips have no file on the disk and so cannot be in it. `saved` is null when none is left.
+  function copyOf({ clips, fps, crop }) {
+    const there = clips.filter(({ source }) => source.path && source.sha256);
+    const sources = Array.from(new Set(there.map((clip) => clip.source)));
+    const printFor = (source) => ({ name: String(sources.indexOf(source) + 1), size: source.size, sha256: source.sha256 });
+    return {
+      saved: there.length ? make({ clips: there, fps, crop, printFor }) : null,
+      files: sources.map(({ name, path }) => ({ name, path })), without: clips.length - there.length,
+    };
+  }
+
   // Reads a project: its JSON text (a file opened with Open file) or the object
   // projects.load gave. Throws an Error that says what is wrong, in words for
   // the status line: the file may be anything. Gives { version, fps, crop,
@@ -247,7 +261,7 @@
 
   // Undo across Open project is the suite's rule: Session.wayBack and projectAfter (shared/session.js).
 
-  const api = { APP, VERSION, make, parse, files, prints, sortFiles, leftOut, build, buildSome, changed, leftOutOf, dropsClips };
+  const api = { APP, VERSION, make, copyOf, parse, files, prints, sortFiles, leftOut, build, buildSome, changed, leftOutOf, dropsClips };
   root.Project = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

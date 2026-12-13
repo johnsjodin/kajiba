@@ -67,3 +67,14 @@ test('a sound that is longer in its header than in the file is as long as the he
   const file = makeWav({ chs: [ramp(1000)] }), cut = file.subarray(0, file.length - 500), layout = await WAV.layoutOf(readerOf(cut));
   assert.deepEqual([layout.dataLength, layout.end], [2000, file.length]);
 });
+
+test('a WAV made a piece at a time is the same file', async () => {
+  for (const n of [1, 99, 100, 101, 250]) {
+    for (const chs of [[ramp(n)], [ramp(n), ramp(n).map((x) => -x)]]) {
+      let pauses = 0;
+      const slowly = await WAV.encodeWavSlowly(chs, 48000, async () => { pauses++; }, 100);
+      assert.deepEqual(slowly, new Uint8Array(WAV.encodeWav(chs, 48000)), n + ' samples, ' + chs.length + ' channels');
+      assert.equal(pauses, Math.ceil(n / 100));
+    }
+  }
+});

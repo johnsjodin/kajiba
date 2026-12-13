@@ -164,7 +164,9 @@ function guard(contents) {
       message: 'Leave without saving?',
       detail: 'Your changes will be lost.',
     });
-    if (choice === 0) ev.preventDefault();
+    if (choice !== 0) return;
+    if (recovery) recovery.drop(contents); // the copy kept in case of a crash: the changes are let go
+    ev.preventDefault();
   });
   // A page that stopped (out of memory, most likely) says so and goes back to
   // the start page, instead of leaving a blank window.
@@ -177,7 +179,7 @@ function guard(contents) {
       title: 'Kajiba',
       message: 'The page stopped working',
       detail: (details.reason === 'oom' ? 'It ran out of memory. ' : 'Reason: ' + details.reason + '. ')
-        + 'What was not saved is lost. Kajiba goes back to the start page.',
+        + 'Kajiba goes back to the start page, which offers the last copy of the work that was not saved, if there is one.',
     }).finally(() => { if (!win.isDestroyed()) win.loadURL(START); });
   });
   // While developing: F12 opens the developer tools (there is no menu to find them in).
@@ -192,6 +194,7 @@ app.on('web-contents-created', (ev, contents) => guard(contents));
 
 // Closing a window whose page asks first (shared/leave.js, kajiba.window): the close goes to the
 // page, which shows Kajiba's box and closes the window itself when the answer lets it.
+let recovery = null; // the copies of unsaved work (main/recovery.js)
 const asksOnClose = new Set(); // webContents ids
 const mayClose = new Set();    // window ids the page has let go
 let quitting = false;
@@ -262,7 +265,9 @@ app.whenReady().then(() => {
   });
   session.defaultSession.setPermissionRequestHandler((contents, permission, answer, details) => answer(permitted(permission, details.requestingUrl)));
   session.defaultSession.setPermissionCheckHandler((contents, permission, origin) => permitted(permission, origin + '/'));
-  const { engine, runner } = Ipc.register();
+  const registered = Ipc.register();
+  const { engine, runner } = registered;
+  recovery = registered.recovery;
   // The ComfyUI Kajiba started goes with it, every process under it too (main/engine.js).
   app.on('will-quit', () => { runner.close(); engine.stop(); });
   createWindow();

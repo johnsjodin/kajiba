@@ -1,4 +1,4 @@
-/* global Seq, History, Settings, Crop, Colour, Project, Opening, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP, KajibaProject, KajibaLeave, KajibaPrints, Session, NumberBox */
+/* global Seq, History, Settings, Crop, Colour, Project, Opening, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP, KajibaProject, KajibaLeave, KajibaRecover, KajibaPrints, Session, NumberBox */
 (function () {
   'use strict';
 
@@ -34,7 +34,7 @@
   // A clip is { source, frames, first, last, reverse } (see seq.js); several clips
   // can share one source: { name, path, sha256, frames: ImageBitmap[], width,
   // height, fps }, where `path` is the file on disk it was read from (null for
-  // one that came without a path) and `sha256` that file's content as it was read.
+  // one that came without a path), `size` and `sha256` that file's content as it was read.
   const state = {
     clips: [],
     pos: 0,          // frame shown, as a position in the whole sequence
@@ -734,7 +734,7 @@
       await convert();
       source = await decode(item.name, bytes, header, say);
     }
-    return { ...source, path: item.path || null, sha256: item.path ? await KajibaPrints.sha256(item.bytes, crypto.subtle) : null, settings, converted: how.converted };
+    return { ...source, path: item.path || null, size: item.bytes.length, sha256: item.path ? await KajibaPrints.sha256(item.bytes, crypto.subtle) : null, settings, converted: how.converted };
   }
 
   // The notes about a source just read, for the status line.
@@ -961,6 +961,72 @@
       setStatus(['Opened ' + name + ': ' + built.clips.length + (built.clips.length === 1 ? ' clip' : ' clips')].concat(said).join('. '), said.length > 0);
     } catch (err) {
       setStatus('Could not open ' + name + ': ' + err.message, true);
+    } finally {
+      state.loading = [];
+      releaseUnused();
+      setBusy(false);
+    }
+  }
+
+  // The copy of the sequence kept in case of a crash (shared/recover.js): its project.json, and where the videos are. They are
+  // files on the disk already, so they are not copied.
+  const copies = KajibaRecover.attach({
+    unsaved,
+    busy: () => state.busy,
+    now: () => [state.clips, fps(), JSON.stringify(cropNow())],
+    async write() {
+      const { saved, files, without } = Project.copyOf(sequenceNow());
+      if (!saved) return false;
+      const count = saved.clips.length, [first] = files;
+      await window.kajiba.recovery.save('cut', {
+        label: count + (count === 1 ? ' clip' : ' clips') + ' of ' + first.name + (files.length > 1 ? ' and ' + (files.length - 1) + ' more' : ''),
+        project: KajibaProject.current(), paths: files.map((file) => file.path),
+        data: JSON.stringify({ saved, names: files.map((file) => file.name), without: without + (state.leftOut ? state.leftOut.count : 0) }),
+      });
+      return true;
+    },
+    say: setStatus,
+  });
+
+  // Opens the copy the start page offered. It is not saved anywhere yet, so leaving asks; Save asks before it drops what the copy
+  // could not bring back.
+  async function openCopy(id) {
+    const { recovery, files } = window.kajiba;
+    setBusy(true);
+    try {
+      const got = await recovery.take(id), { saved, names, without } = JSON.parse(got.data);
+      const project = Project.parse(saved), notes = [];
+      const read = []; // { name, source, frames }: a source by its name in the copy, for buildSome
+      for (const [i, print] of Project.prints(project).entries()) {
+        const path = got.paths[i], name = names[i];
+        try {
+          if (!path) throw new Error('Kajiba may not read it');
+          const source = await readVideo({ name, path, bytes: await files.read(path) }, setStatus);
+          live.add(source);
+          state.loading.push(source);
+          if (source.sha256 !== print.sha256) throw new Error('it has changed since the copy was made');
+          read.push({ name: print.name, source, frames: source.frames });
+          notes.push(...readNotes(source));
+        } catch (err) {
+          notes.push('Could not open ' + name + ': ' + err.message.replace(/\.$/, '') + '. Its clips were left out');
+        }
+      }
+      const built = Project.buildSome(project, read);
+      notes.push(...built.wrong);
+      if (!built.clips.length) throw new Error(notes.join('. '));
+      state.clips = built.clips.map((clip) => ({ ...clip, source: clip.source.source }));
+      state.pos = 0;
+      state.crop = project.crop;
+      if (project.fps !== null) setFps(project.fps);
+      KajibaProject.setCurrent(got.project);
+      const missing = without + saved.clips.length - built.clips.length;
+      if (missing) notes.push(missing + (missing === 1 ? ' clip is' : ' clips are') + ' not in it');
+      if (missing && got.project) state.leftOut = { project: got.project, count: missing };
+      copies.adopted();
+      setStatus([KajibaRecover.openedText(got)].concat(notes).join('. '), missing > 0);
+    } catch (err) {
+      await recovery.back();
+      setStatus('Could not open the copy: ' + err.message, true);
     } finally {
       state.loading = [];
       releaseUnused();
@@ -1934,7 +2000,7 @@
   // changed asks first: Save, Don't save, Cancel (shared/leave.js).
   // Another projects folder was chosen (shared/session.js, MOVED): undo does not go into a project any more.
   window.addEventListener(Session.MOVED, () => Session.forgetProjects(History.steps(history)));
-  KajibaLeave.attach({ unsaved, save: () => saveProject(false) });
+  KajibaLeave.attach({ unsaved, save: () => saveProject(false), copies });
 
   // For trying things from the console and in tests: load a clip without the file
   // dialog (also from a blob URL; it has no path on disk), and build the export
@@ -1954,14 +2020,17 @@
     buildWebp,
     buildTheora,
     framePng,
+    copies,
     ready: null, // resolves once the start (FFmpeg asked, the start page's project opened) is done
   };
 
   renderAll();
-  // The project the start page opened Cut with: its project.json opens at once
+  // The copy of unsaved work the start page opened Cut with, or the project: its project.json opens at once
   // when there is one; otherwise the project is only remembered for Save.
+  const asked = KajibaRecover.asked();
   window.VideoEditor.ready = ffmpegCheck.then(() => {
     renderAll(); // the Theora export waits for the answer
+    if (asked) return openCopy(asked);
     const project = KajibaProject.current();
     return project ? openProject(project) : null;
   });

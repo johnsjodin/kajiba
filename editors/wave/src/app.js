@@ -231,21 +231,23 @@
   // Leaving with work that is not saved asks first: Save, Don't save, Cancel (shared/leave.js).
   // Another projects folder was chosen (shared/session.js, MOVED): undo does not go into a project any more.
   window.addEventListener(window.Session.MOVED, () => WaveSounds.forgetProjects(WaveApp.state.work));
-  KajibaLeave.attach({ unsaved: () => { WaveApp.takeTyped(); return unsaved(); }, save: () => saveProject(false) });
+  KajibaLeave.attach({ unsaved: () => { WaveApp.takeTyped(); return unsaved(); }, save: () => saveProject(false), copies: WaveApp.copies });
 
   new ResizeObserver(resizeCanvas).observe(wrap);
   updateUi();
   resizeCanvas();
 
-  // Whether FFmpeg is there, then the project from the start page (?project=),
+  // Whether FFmpeg is there, then the copy of unsaved work from the start page (?recover=), or the project (?project=),
   // opened at once when it has a Wave part. `ready` resolves when that is done.
+  const asked = window.KajibaRecover.asked();
   const ready = (async () => {
     try {
       state.ffmpeg = !!(await kajiba.media.available());
     } catch (err) {
       state.ffmpeg = false;
     }
-    if (project()) await openProject(project());
+    if (asked) await WaveApp.openCopy(asked);
+    else if (project()) await openProject(project());
     updateUi();
   })();
 

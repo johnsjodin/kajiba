@@ -1,4 +1,4 @@
-/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys, BloomProject, KajibaProject, KajibaLeave, KajibaPrints, Session, NumberBox */
+/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys, BloomProject, BloomCopies, KajibaProject, KajibaLeave, KajibaRecover, KajibaPrints, Session, NumberBox */
 (function () {
   'use strict';
 
@@ -1017,6 +1017,42 @@
     if (name) await openProject(name);
   }
 
+  // The document of a saved project (BloomProject.read) and its layers' pixels, with what is wrong with their files
+  // (BloomProject.note). `readFile(name)` gives a layer file's bytes.
+  async function readLayers(saved, readFile) {
+    let doc = Layers.create(saved.width, saved.height);
+    const pix = new Map();
+    const problems = [];
+    for (const layer of saved.layers) {
+      doc = Layers.add(doc, layer);
+      const canvas = makeCanvas(saved.width, saved.height);
+      pix.set(doc.active, canvas);
+      const said = { file: layer.file.name, layer: Layers.activeLayer(doc).name };
+      let bytes;
+      try {
+        bytes = await readFile(layer.file.name);
+      } catch (err) {
+        problems.push({ ...said, kind: 'missing' });
+        continue;
+      }
+      if (!BloomProject.same(layer.file, await fingerprint(bytes))) problems.push({ ...said, kind: 'changed' });
+      let bitmap;
+      try {
+        bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      } catch (err) {
+        problems.push({ ...said, kind: 'unreadable' });
+        continue;
+      }
+      try {
+        if (bitmap.width !== saved.width || bitmap.height !== saved.height) problems.push({ ...said, kind: 'size', width: bitmap.width, height: bitmap.height });
+        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+      } finally {
+        bitmap.close();
+      }
+    }
+    return { doc: Layers.setActive(doc, doc.layers[saved.active].id), pix, problems };
+  }
+
   // Rebuilds the picture from the project's project.json and layer files:
   // pixels, order and settings, as one undo step. A layer file that is
   // missing, no picture, of another size or changed since the save is said;
@@ -1036,43 +1072,44 @@
         return;
       }
       const saved = BloomProject.read(data);
-      let doc = Layers.create(saved.width, saved.height);
-      const pix = new Map();
-      const problems = [];
-      for (const layer of saved.layers) {
-        doc = Layers.add(doc, layer);
-        const canvas = makeCanvas(saved.width, saved.height);
-        pix.set(doc.active, canvas);
-        const said = { file: layer.file.name, layer: Layers.activeLayer(doc).name };
-        let bytes;
-        try {
-          bytes = await window.kajiba.projects.readFile(name, EDITOR, layer.file.name);
-        } catch (err) {
-          problems.push({ ...said, kind: 'missing' });
-          continue;
-        }
-        if (!BloomProject.same(layer.file, await fingerprint(bytes))) problems.push({ ...said, kind: 'changed' });
-        let bitmap;
-        try {
-          bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-        } catch (err) {
-          problems.push({ ...said, kind: 'unreadable' });
-          continue;
-        }
-        try {
-          if (bitmap.width !== saved.width || bitmap.height !== saved.height) problems.push({ ...said, kind: 'size', width: bitmap.width, height: bitmap.height });
-          canvas.getContext('2d').drawImage(bitmap, 0, 0);
-        } finally {
-          bitmap.close();
-        }
-      }
-      doc = Layers.setActive(doc, doc.layers[saved.active].id);
+      const { doc, pix, problems } = await readLayers(saved, (file) => window.kajiba.projects.readFile(name, EDITOR, file));
       replaceDocument(doc, pix, saved.name, saved.source, 'Open project ' + name, problems.length === 0, { crossing: Session.crossing(project(), name) });
       KajibaProject.setCurrent(name);
       const opened = 'Opened the project ' + name + ': ' + doc.layers.length + (doc.layers.length === 1 ? ' layer' : ' layers') + ', ' + doc.width + ' × ' + doc.height;
       setStatus([opened].concat(problems.map(BloomProject.note)).join('. '), problems.length > 0);
     } catch (err) {
       setStatus('Could not open the project ' + name + ': ' + err.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // The copy of the picture kept in case of a crash (shared/recover.js, src/copies.js): of the step shown now. A change that is
+  // only shown is not in a step, and so not in the copy.
+  const bloomCopies = BloomCopies.create({ recovery: window.kajiba.recovery, fingerprint });
+  const copies = KajibaRecover.attach({
+    unsaved: () => !!state.doc && Undo.current(state.history) !== state.savedEntry,
+    busy: () => state.busy || !!drag,
+    now: () => [Undo.current(state.history)],
+    write: (fresh) => bloomCopies.write(Undo.current(state.history).state, project(), fresh),
+    say: setStatus,
+  });
+
+  // Opens the copy the start page offered. It is not saved anywhere yet, so leaving asks.
+  async function openCopy(id) {
+    const { recovery } = window.kajiba;
+    setBusy(true);
+    try {
+      const got = await recovery.take(id);
+      const saved = BloomProject.read(JSON.parse(got.data));
+      const { doc, pix, problems } = await readLayers(saved, (file) => recovery.read(file));
+      KajibaProject.setCurrent(got.project);
+      replaceDocument(doc, pix, saved.name, saved.source, 'Open the copy', false);
+      copies.adopted();
+      setStatus([KajibaRecover.openedText(got)].concat(problems.map(BloomProject.note)).join('. '), problems.length > 0);
+    } catch (err) {
+      await recovery.back();
+      setStatus('Could not open the copy: ' + err.message, true);
     } finally {
       setBusy(false);
     }
@@ -3739,7 +3776,7 @@
   // project, exported nor copied out asks first: Save, Don't save, Cancel (shared/leave.js).
   // Another projects folder was chosen (shared/session.js, MOVED): undo does not go into a project any more.
   window.addEventListener(Session.MOVED, () => Session.forgetProjects(state.history.entries.map((entry) => entry.state)));
-  KajibaLeave.attach({ unsaved, save: () => saveProject(false) });
+  KajibaLeave.attach({ unsaved, save: () => saveProject(false), copies });
 
   // ---------- folding groups and header menus ----------
 
@@ -4027,9 +4064,15 @@
     redo,
     // Whether a filter or background run is under way on its own thread.
     working: () => !!(worker && worker.job),
+    copies,
+    // Opened with a copy of unsaved work: Generate (src/generate.js) then starts in Edit, where it shows.
+    recovering: false,
   };
 
   renderAll();
-  // Opened from the start page with a project: its picture at once, when it has one.
-  if (project()) openProject(project());
+  // Opened from the start page with a copy of unsaved work, or with a project: its picture at once, when it has one.
+  const asked = KajibaRecover.asked();
+  window.ImageEditor.recovering = !!asked;
+  if (asked) openCopy(asked);
+  else if (project()) openProject(project());
 })();

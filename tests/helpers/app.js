@@ -22,6 +22,7 @@ function withoutFfmpeg(env) {
 
 // `settings` is written as the app's settings.json before it starts (for example { projectsRoot }).
 // `noFfmpeg` starts it as on a computer without FFmpeg.
+// `userData` starts it on a settings folder that is there already, as after a crash (tests/recovery.e2e.test.js); closing removes it.
 // KAJIBA_SLOW_FRAMES=<ms>: every picture of a page comes that much later, as on GitHub's slower runner, where a test that read the
 // page before the next picture was red three times in one run and green here (2026-12-08). A test that waits for what it reads is
 // green with it too: `KAJIBA_SLOW_FRAMES=150 node --test <file>`. (In the page; the order of the frames is kept.)
@@ -79,7 +80,7 @@ function waitsAfterActions(page) {
 }
 
 async function launch(options = {}) {
-  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-user-'));
+  const userData = options.userData || fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-user-'));
   // KAJIBA_HOME: Kajiba's home (main/home.js), where its projects and pictures go unless others are chosen; never the repo.
   const home = path.join(userData, 'home');
   if (options.settings) fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify(options.settings));

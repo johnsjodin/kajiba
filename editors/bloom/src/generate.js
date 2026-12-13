@@ -1983,6 +1983,6 @@
   // Opened from the start page with a project, Bloom shows Edit, where the project is; otherwise the mode it had.
   let last = null;
   try { last = localStorage.getItem(MODE); } catch { /* none */ }
-  setMode(new URLSearchParams(location.search).has('project') ? 'edit' : last === 'generate' ? 'generate' : 'edit');
+  setMode(new URLSearchParams(location.search).has('project') || window.ImageEditor.recovering ? 'edit' : last === 'generate' ? 'generate' : 'edit');
   renderGo();
 })();

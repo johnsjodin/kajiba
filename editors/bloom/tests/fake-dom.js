@@ -551,6 +551,9 @@ function create() {
     },
   };
 
+  // shared/recover.js: no copy is kept here, and none is opened. The real app's are tried in tests/recovery.e2e.test.js.
+  const KajibaRecover = { attach: () => ({ soon: async () => {}, adopted() {}, end: async () => {}, gone() {} }), asked: () => null };
+
   // Workers that run src/filters-worker.js itself, in this thread. By default
   // an answer comes at once, inside postMessage; with `workers.hold` the
   // messages wait in `workers.queue` until `workers.release()`, so that a test
@@ -639,6 +642,7 @@ function create() {
     },
     KajibaProject,
     KajibaLeave,
+    KajibaRecover,
     Element, HTMLElement, HTMLInputElement, HTMLSelectElement, HTMLButtonElement,
   };
 
@@ -685,6 +689,7 @@ function boot(setup, replace) {
     Batch: require('../src/batch.js'),
     Mask: require('../src/mask.js'),
     BloomProject: require('../src/project.js'),
+    BloomCopies: require('../src/copies.js'),
     BLOOM_KEYS: keys.BLOOM_KEYS,
     BloomKeys: keys,
     ...(replace || {}),
