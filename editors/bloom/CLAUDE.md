@@ -70,21 +70,34 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   när rutan är ikryssad och `Form.hiresFits` (där Refine kan göras och workflowen har en storlek); huvudprocessen gör grafen
   (`Derive.hires`). Refine ber utan (`{ hires: false }`) och läser inga Hires-rutor. Förvalen är Forges och familjens
   (`HIRES_FAMILY`); infotexten har Forges Hires-nycklar, och PNG Info läser tillbaka dem.
-  **References** (etapp 5a): bilder en redigerande modell tar med prompten, "image 1" och framåt. `src/ref-form.js` (rena regler)
-  och `src/references.js` (raden under Negative; mockupens grupp i vänsterpanelen fick inte plats, Create med alla grupper öppna hade
-  7 px kvar). Huvudprocessen säger hur många en workflow tar (`references` i workflowens beskrivning, `Workflow.describe`, ur `Derive.takesReferences`: 4) och
+  **From pictures** (John, 2026-12-13: "en enda modal"; Kajibas `docs/bloom-pictures.md`): Create är text till bild, och allt som görs ur
+  bilder görs i rutan `#gen-from`, som knappen i Create och knappen bredvid Refines Model öppnar, vilken modell Create än har. Två flikar,
+  References och ControlNet, var och en med egen modell, prompt och inställningar (sparade i `bloom-pictures` och `bloom-control`; bilderna
+  hålls i sidan, högst 2 MP). `src/pictures-form.js` (`BloomPicturesForm`, rena regler: vilka workflows fliken listar, modellen, storlekarna,
+  formuläret `formOf`) och `src/pictures.js` (rutan; `window.BloomPictures`). Den ändrar aldrig Create: en tom prompt tar Creates med dess
+  styles, resten är det Create senast hade för den workflowen (`BloomGenerate.keptOf`), och körningen är Creates (`run`). Utan krysset
+  Use the same LoRAs laddas ingen LoRA, inte heller en som en tagg eller en style nämner (`noLoras`, `Prompt.compose`). En workflow som inget kan
+  utan en bild (`needsPicture`, MOSS edit) står bara i rutan (`createWorkflows`). Rutan är lika stor i varje läge.
+  Edits tangenter, släpp och inklistringar på fönstret frågar `behindBox()` (`app.js`): en öppen `<dialog>` ligger över bilden, och utan
+  frågan tömde Delete lagret bakom. Kortens bilder görs om vid varje ändring, så `renderCards` ger fokus tillbaka till samma kort.
+  `tests/pictures.e2e.test.js`, med en klein-attrapp (Kreas graf, familjen klein) i användarens workflows.
+  **References** (etapp 5a): bilder en redigerande modell tar med prompten, "image 1" och framåt, högst fyra (`src/ref-form.js`).
+  Huvudprocessen säger hur många en workflow tar (`references` i workflowens beskrivning, `Workflow.describe`, ur `Derive.takesReferences`: 4) och
   lägger in dem som Comfys mall för familjen gör (`Derive.references`, före Hires fix): klein med ReferenceLatent, Qwen-Image 2.1 och
   MOSS edit (etapp 5e) i sina textnoder (`TextEncodeQwenImage21`, `TextEncodeMOSSImageEdit`), som avgör sättet (`referenceWay`).
   `MOSS Image: edit` (`main/workflows/moss-edit.json`, med edit-LoRA:n) ändrar en bild den får, så runnern nekar den utan referens
-  (`Derive.needsReferences`). Generate skickar dem (`request.references`),
-  Detailerns delar görs utan. Bilderna hålls i sidan, högst 2 MP, tills de tas ut. `tests/generate.e2e.test.js` med en klein-attrapp
-  (Kreas graf, familjen klein) i användarens workflows. Edits Refine, Inpaint och Spots tar Creates referenser (5b, `sentWith`).
-  **ControlNet** (etapp 5c, Forges ControlNet-enhet): en tredje flik i `#gen-second` med eget kryss, bara för en workflow som tar den
-  (`control` i beskrivningen, `Derive.takesControl`: sdxl, illustrious, pony). `src/control-form.js` (rena regler) och `src/control.js`
-  (fliken; bilden i sidan som referenserna, `BloomReferences.toPng`). Förbehandlarna är kärnans: None, Canny och Depth (etapp 5e:
-  Depth Anything 3 som Comfys mall kör den, `Derive.DEPTH_MODEL` i `geometry_estimation`; listan har Depth bara när ComfyUI har
-  noderna och filen). Huvudprocessen lägger `Derive.control` före Hires fix; en egen Hires-prompt får
-  en kopia av ControlNet-noden. Bara Create (runnern nekar annat), inte Detailerns delar. Infotexten har Forges `ControlNet 0`.
+  (`Derive.needsReferences`). Detailerns delar görs utan. Edits Refine, Inpaint och Spots tar flikens bilder (5b, `sentWith`).
+  **ControlNet** (etapp 5c och `bloom-pictures.md` etapp 2, Forges ControlNet-enheter): rutans andra flik, upp till tre bilder, för de
+  workflows som tar dem (`control` i beskrivningen, `Derive.takesControl`: sdxl, illustrious, pony). Varje bild har egna inställningar och ett
+  kryss, och **behåller sin plats**: `pictures.control` är alltid tre lång med `null` där ingen är (referenserna står tätt; `P.placeFor`,
+  `P.without`). Korten är tre kopior av mallen `#gen-cn-unit`, med numret efter varje id (`gen-cn-weight-2`), och inställningarna finns kvar i
+  sidan när bilden görs om. `src/control-form.js` (rena regler, också `fromInfo` som läser en enhet ur en infotext). Förbehandlarna är
+  kärnans: None, Canny och Depth (etapp 5e: Depth Anything 3 som Comfys mall kör den, `Derive.DEPTH_MODEL` i `geometry_estimation`;
+  listan har Depth bara när ComfyUI har noderna och filen). Ett jobbs `control` är en **lista**; huvudprocessen lägger `Derive.control` före
+  Hires fix som en kedja (`kajiba_cn_1_apply` och framåt, en modell laddas en gång), och en egen Hires-prompt får en kopia av hela kedjan.
+  Bara Create (runnern nekar annat), inte Detailerns delar. Infotexten har Forges `ControlNet 0` till `2` efter bildens plats (är den första av finns ingen 0, som i Forge), och PNG
+  Info ställer in fliken efter dem, och dess modell, seed och prompt (`BloomPictures.takeControl`, `P.fromInfo`), så att rutans Generate gör
+  om bilden; bilderna finns inte i filen, och rutan säger vilka som saknas. Hur många: `Derive.MAX_CONTROLS`.
   **Outpainting** (etapp 5d): Canvas-menyns val "Nothing, selected for Inpaint" gör duken större, markerar den nya delen
   (`Geom.outpaintRings`: 32 px in i bilden på sidorna som växte, mjuk kant 16) och ställer Refine på Fill, Whole image och Strength 1
   (`BloomRefine.outpaint`). `R.startFrom` gör det maskade ogenomskinligt, och en genomskinlig pixel ger ingen färg till Fill.
@@ -101,7 +114,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   Create om `hold`: bilden sparas inte utan hålls i huvudprocessen, och sidan lämnar sedan den färdiga (`comfy.keep`), som sparas med
   ADetailers nycklar. För varje pass hittar SAM 3 delarna (`kind: 'detect'`), och varje del görs om som Inpaints maskerade del
   (`kind: 'detailer'`, sparas inte) och läggs tillbaka skuren av den mjuka masken. Cancel sparar bilden efter senaste hela pass, eller
-  som den kom; en hållen bild släpps bara osparad när sidan går (`cancelAll`). `tests/generate.e2e.test.js`.
+  som den kom; en hållen bild släpps bara osparad när sidan går (`cancelAll`). En lång Create kliver åt sidan när 256 MiB väntar
+  (`MOST_HELD` i `main/runner.js`, `resting`) och går vidare när de är sparade (en vars sparning misslyckats, som vid full disk, väntas inte in); inte efter varje bild, eftersom ComfyUI laddar om modellen vid varje byte. `tests/generate.e2e.test.js`.
   **Spots** (etapp 4e, Kajibas `docs/bloom-spots.md`; John, 2026-12-11): verktyget `spot` (K) i Select-gruppen. `src/spot-form.js`
   (rena regler: klicken, brickan, vad ett klick gör, knappens namn, vad som stoppar en körning) och `src/spots.js` (klicken, raden
   vid pekaren `#spot-box`, brickorna ritade med `ImageEditor.spots.draw`). Ett klick ber SAM 3 om en mask med punkter (`kind: 'spot'`,
@@ -158,7 +172,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   värdena, vad som är fel) och `src/own.js` (kolumnen `#gen-own` bredvid inställningarna, bara när workflowen har några). Load workflows
   More controls kryssar dem; kolumnen får aldrig rulla, så ett kryss som inte får plats tas inte (`MOST`, `PICTURES`, `ROW`, `TEXT` är
   höjderna i `styles.css`: ändras en, ändra den andra; `tests/own.e2e.test.js` mäter en full kolumn). Värdena sparas per workflow,
-  bilderna inte. Med kolumnen framme visar raden under bilden sju resultat, alltid med det som visas (`Form.resultsShown`). `own-form.js` laddas före
+  bilderna inte. Med kolumnen framme visar raden under bilden sju resultat, alltid med det som visas (`Form.resultsShown`). `own-form.js` (och `control-form.js`) laddas före
   `png-info.js`. Samma fil laddad igen öppnas med valen den sparades med (`main/saved-workflows.js` `before`: samma noder), och
   Replace lägger den i den gamlas ställe (den gamla filen i papperskorgen); bara användarens egna går att ersätta. Ett ställe som tar ett
   bildsläpp själv har `data-drop`, så att ramen runt scenen inte tänds där och blir kvar.
@@ -182,8 +196,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
-  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `own-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `generate.js`,
-  `ref-form.js`, `references.js`, `control-form.js`, `control.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js`, `smith.js`, `tags.js`, `enhance.js`,
+  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `own-form.js`, `control-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `generate.js`,
+  `ref-form.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `pictures-form.js`, `pictures.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js`, `smith.js`, `tags.js`, `enhance.js`,
   `tag-complete.js`, `gallery-form.js`, `gallery.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
@@ -202,7 +216,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   meny, utom Crop-menyn vid ett klick i bilden (`data-stay-for="#view"`): den ska stå kvar medan
   rektangeln dras.
 - **Blooms flik i Settings** (`#settings-bloom` i `index.html`, John 2026-12-11): Export as och Quality, och modellerna för
-  Upscale (`upscale-model`), Background (`mat-model`), Detailer (`gen-ad-model`, en för alla pass) och ControlNet (`gen-cn-model`);
+  Upscale (`upscale-model`), Background (`mat-model`) och Detailer (`gen-ad-model`, en för alla pass); ControlNets står i From pictures;
   etapp 7: Tag autocomplete (`tags-on`) och Enhance (`smith-endpoint`, `smith-model`, `smith-key`, `smith-preset`).
   Modulerna fyller sina listor som förut och också när fönstret öppnas (`KajibaSettings.onOpen`); de sparar valet som förut. En
   rubrik i fönstret är `<label for>` (hjälptestet läser namnet så), och ett `>` i en `title` bryter testets läsning.

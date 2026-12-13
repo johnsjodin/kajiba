@@ -24,28 +24,9 @@ test('a caption has the file\'s own name, shortened in the middle when long', ()
   assert.equal(F.shortName(''), 'picture');
 });
 
-test('the note says why none go, how the prompt names them, and that only the first go when there are too many', () => {
-  assert.equal(F.note('SDXL: text to image', 0, 2), 'SDXL: text to image takes no images. Pick a klein workflow to use them.');
-  assert.match(F.note('Klein', 4, 0), /^Add up to 4 pictures/);
-  assert.equal(F.note('Klein', 4, 1), 'The prompt names them image 1.');
-  assert.equal(F.note('Klein', 4, 3), 'The prompt names them image 1 to image 3.');
-  assert.equal(F.note('Klein', 2, 3), 'Klein takes 2: the first 2 go.');
-});
-
-test('the heading says how many go, or that the workflow takes none', () => {
-  assert.equal(F.what(4, 0), '');
-  assert.equal(F.what(0, 0), 'none taken');
-  assert.equal(F.what(4, 3), '3');
-  assert.equal(F.what(0, 3), '3, not sent');
-  assert.equal(F.what(2, 3), '2 of 3');
-});
-
-test('the pictures sent: none for a workflow that takes none, else the first it takes; room for one more', () => {
+test('the pictures sent: none for a workflow that takes none, else the first it takes', () => {
   const refs = [{ url: 'a' }, { url: 'b' }, { url: 'c' }];
   assert.deepEqual(F.sent(refs, 0), []);
   assert.deepEqual(F.sent(refs, 4), ['a', 'b', 'c']);
   assert.deepEqual(F.sent(refs, 2), ['a', 'b']);
-  assert.equal(F.room(refs, 4), true);
-  assert.equal(F.room(refs, 3), false);
-  assert.equal(F.room([], 0), false);
 });

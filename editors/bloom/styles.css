@@ -195,7 +195,7 @@ details.sub > summary:hover { color: var(--text); } /* the accent as text on a h
 /* The menu bar is shared/kajiba.css's: each panel opens right under its own
    heading, as in Cut and Wave (John, 2026-11-23). */
 #menus .menu-panel { width: 260px; }
-/* The models Upscale, Background, Detailer and ControlNet use are chosen in the Settings window (shared/settings.js). */
+/* The models Upscale, Background and Detailer use are chosen in the Settings window (shared/settings.js). */
 #btn-mat-model { min-width: 7.7em; } /* as wide as With a model, so that Cancel keeps its width (UX review 2026-12-11, L4) */
 /* As wide as Cancel as Upscale: the button keeps its width when its word changes (UX review 2026-12-10, M1). */
 #btn-upscale { min-width: 6em; }
@@ -325,20 +325,6 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 #gen-settings [hidden], #gen-panel [hidden] { display: none; }
 #gen-settings .row button.ic-only { width: 32px; flex: none; padding: 0; }
 /* Steps and CFG: the name, a slider, the box (John, 2026-12-09: "Steps och CFG ... borde ha sliders"). */
-/* References (src/references.js), a row under Negative: up to four pictures and the two add buttons, each 40 px, its number under it
-   and Take out on its corner. A picture a workflow does not take is dimmed. */
-#gen-refs .gen-refs-name { color: var(--muted); font-size: 12px; padding-top: 4px; }
-#gen-refs .group-what { margin-left: auto; padding-top: 4px; }
-#gen-refs-list { display: flex; gap: 6px; align-items: flex-start; }
-/* The number in the picture's corner and Take out on the other, so that the row is as high with pictures as without (UX review of
-   stage 5, L1); Take out 24 px, WCAG 2.5.8 (M4), reaching the gap's end and no further. */
-#gen-refs-list .gen-ref-item { position: relative; margin: 0; display: flex; }
-#gen-refs-list .gen-ref { width: 40px; height: 40px; padding: 0; flex: none; background: var(--stage); }
-#gen-refs-list .gen-ref img { width: 100%; height: 100%; object-fit: cover; display: block; }
-#gen-refs-list .gen-ref-item figcaption { position: absolute; left: 0; bottom: 0; padding: 0 4px; font-size: 12px; line-height: 14px; color: var(--text); background: var(--panel); pointer-events: none; }
-#gen-refs-list .gen-ref-item.off .gen-ref img { opacity: 0.35; }
-#gen-refs-list .gen-ref-out { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 50%; }
-#gen-refs.dragover { outline: 2px dashed var(--accent); outline-offset: 2px; }
 #gen-settings .gen-slide { gap: 10px; }
 #gen-settings .gen-slide .gen-slide-name { flex: none; width: 40px; }
 #gen-settings .gen-slide > input[inputmode="decimal"] { flex: none; width: 64px; }
@@ -356,7 +342,7 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 /* The same tabs in Edit's Background (Colour and Model; John, 2026-12-11: "Två flikar"), there without ticks. */
 .tabs-row { align-items: stretch; align-self: stretch; }
 .tabs { display: flex; flex: 1; min-width: 0; box-shadow: inset 0 -1px 0 var(--seam); }
-/* Each tab as wide as its name, the room left after the last: three tabs shared equally cut "ControlNet" (UX review of stage 5, M2). */
+/* Each tab as wide as its name, the room left after the last. */
 .tab { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 6px; padding: 0 6px; }
 .tab[hidden] { display: none; }
 .tab:has(> [aria-selected="true"]) { box-shadow: inset 0 -2px 0 var(--accent); }
@@ -383,14 +369,6 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
    UX review L8). */
 .gen-second-out { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
 #gen-hr-out:not(:empty) + #gen-ad-out:not(:empty)::before { content: ", "; }
-#gen-hr-out:not(:empty) ~ #gen-cn-out:not(:empty)::before, #gen-ad-out:not(:empty) + #gen-cn-out:not(:empty)::before { content: ", "; }
-/* ControlNet's tab (src/control.js): the control picture as a tile like a reference's, with its buttons beside it. */
-.gen-cn-head { align-items: center; gap: 6px; }
-/* 40 px with a picture and without, so that nothing beside or under it moves when one is taken (UX review of stage 5, M5). */
-#gen-settings .row #gen-cn-pick { position: relative; width: 40px; height: 40px; min-height: 0; padding: 0; flex: none; }
-#gen-cn-pick.has-picture { background: var(--stage); }
-#gen-cn-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
-#gen-control.dragover { outline: 2px dashed var(--accent); outline-offset: 2px; }
 #gen-second > summary::after { margin-left: 0; }
 #gen-settings .row.stack { align-items: flex-end; gap: 10px; }
 #gen-settings .row.stack label { flex-direction: column; align-items: stretch; gap: 0; font-size: 12px; line-height: 14px; }
@@ -495,6 +473,59 @@ label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resi
 .gen-pics-detail > :not(.gen-pics-words):not(img) { flex: none; }
 .gen-pics-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: auto; }
 /* Edit styles: the styles to the left, the chosen one's name and text to the right. */
+/* From pictures (src/pictures.js; mockup bloom-pictures.html): as tall in both tabs, so that nothing moves as the tab is changed. */
+/* How many pictures of From pictures go with Refine, on its button. */
+#ref-pictures { position: relative; }
+#ref-pictures:not([data-count=""])::after { content: attr(data-count); position: absolute; right: 2px; bottom: 2px; min-width: 14px; height: 14px; line-height: 14px; font-size: 11px; font-weight: 600; text-align: center; background: var(--accent); color: var(--accent-text); }
+#ref-model { text-overflow: ellipsis; }
+.gen-from-row { flex: none; display: flex; padding: 8px 10px 0; }
+.gen-from-row button.dragover, .kajiba-dialog.gen-from.dragover { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.kajiba-dialog.gen-from { width: min(1180px, 96vw); max-height: none; overflow: hidden; outline: none; }
+.gen-from [hidden] { display: none !important; }
+.gen-from .kajiba-tabs { margin-bottom: 12px; }
+.from-set { display: flex; align-items: flex-end; gap: 10px; height: 50px; margin-bottom: 12px; }
+.from-set label:not(.check), .from-text label { display: flex; flex-direction: column; align-items: stretch; gap: 2px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.from-view { display: flex; align-items: flex-end; gap: 10px; }
+.from-set select, .from-fields select { height: var(--control-h); width: 100%; min-width: 0; text-overflow: ellipsis; }
+.from-wide { flex: 1; min-width: 0; }
+.from-set label.from-wide { position: relative; }
+#gen-from-workflow { position: absolute; left: 44px; top: 0; font-weight: 400; color: var(--text); }
+.from-size { width: 250px; } .from-num { width: 76px; } .from-seed { width: 116px; } .from-mid { width: 136px; }
+.from-set .spin, .from-fields .spin { width: 100%; }
+.gen-from input[inputmode="decimal"] { width: 100%; box-sizing: border-box; }
+.gen-from label.check { display: flex; align-items: center; gap: 8px; height: var(--control-h); font-size: 13px; white-space: nowrap; color: var(--text); }
+.gen-from label.check input { margin: 0; }
+.kajiba-dialog .from-set > .ic-only { flex: none; width: 32px; padding: 0; }
+.kajiba-dialog .from-set > button.ic-only[aria-pressed="true"]:not(:disabled) { background: var(--accent); color: var(--accent-text); }
+.from-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.from-control { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.from-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.from-top { display: flex; align-items: center; height: 32px; font-size: 13px; }
+.from-top b { font-weight: 600; }
+.kajiba-dialog .from-out { margin-left: auto; width: 32px; padding: 0; }
+.kajiba-dialog .from-pic { height: 340px; width: 100%; padding: 0; border: 0; display: grid; place-items: center; background: var(--stage); overflow: hidden; }
+.kajiba-dialog button.from-pic:hover:not(:disabled):not(.primary) { background: var(--stage); }
+.kajiba-dialog button.from-pic:hover:not(:focus-visible) { outline: 1px solid var(--muted); outline-offset: -1px; }
+.from-pic img { max-width: 100%; max-height: 340px; display: block; }
+/* ControlNet's are lower, with their settings under them: both tabs' cards are as high. */
+.kajiba-dialog .from-slot .from-pic { height: 206px; } .from-slot .from-pic img { max-height: 206px; }
+.off .from-slot img { opacity: 0.35; }
+.from-top .check { flex: none; font-weight: 600; }
+.from-file { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: 10px; }
+.from-pic.empty { gap: 8px; align-content: center; color: var(--muted); font-size: 13px; box-sizing: border-box; }
+.kajiba-dialog .from-name { margin: 0; height: 18px; font-size: 13px; line-height: 18px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.from-fields { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.from-fields > label { display: grid; grid-template-columns: 108px minmax(0, 1fr); align-items: center; font-size: 13px; color: var(--muted); }
+.from-numbers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; height: 50px; }
+.from-numbers label { display: flex; flex-direction: column; align-items: stretch; gap: 2px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.from-text { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 8px; }
+.from-text label:first-child { grid-column: span 2; }
+.from-text textarea { width: 100%; height: 84px; box-sizing: border-box; resize: none; padding: 6px 8px; background: var(--field); color: var(--text); border: 0; border-bottom: 1px solid var(--control-border); font: 14px/1.4 var(--font); }
+.from-loras { display: flex; align-items: center; gap: 12px; margin-top: 4px; min-width: 0; }
+#gen-from-along { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
+.gen-from .kajiba-dialog-status { margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gen-from .kajiba-dialog-buttons { margin-top: 12px; align-items: center; }
+#gen-from-count { margin-right: 8px; font-size: 13px; color: var(--muted); }
 .kajiba-dialog.gen-es { width: min(860px, 94vw); }
 .gen-es-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; height: min(440px, 58vh); }
 .gen-es-side { display: flex; flex-direction: column; gap: 6px; min-height: 0; }

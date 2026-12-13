@@ -114,11 +114,11 @@ test('More controls are ticked in Load workflow, stand in a column of their own,
   await give('drop');
   await page.waitForFunction(() => document.querySelector('#gen-own .own-tile').title.includes('drop.png, 40 × 30'));
   // Over a place that takes the drop itself the frame round the picture's area is out, so it does not stay lit after it (M3).
-  const lit = await page.evaluate(() => ['#view-wrap', '#gen-own .own-tile', '#gen-prompt', '#gen-refs', '#gen-control'].map((s) => {
+  const lit = await page.evaluate(() => ['#view-wrap', '#gen-own .own-tile', '#gen-prompt', '#gen-from-open'].map((s) => {
     document.querySelector(s).dispatchEvent(new DragEvent('dragover', { dataTransfer: new DataTransfer(), bubbles: true, cancelable: true }));
     return document.getElementById('view-wrap').classList.contains('dragover');
   }));
-  assert.deepEqual(lit, [true, false, true, false, false]);
+  assert.deepEqual(lit, [true, false, true, false]);
   await page.evaluate(() => { for (const e of document.querySelectorAll('.dragover')) e.classList.remove('dragover'); });
 
   // A wrong number is said and marked; then the run has every value in its node.

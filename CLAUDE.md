@@ -25,7 +25,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   `tests/helpers/fake-comfy.js`; en testapp startar ingen ComfyUI (`KAJIBA_COMFY=off`). `library.js`: Blooms egna styles och
   wildcards i inställningsmappens `bloom/`, kopierade en gång ur Forge (`forgeRoot`, förval `C:\AI\ForgeNeo`) när Bloom först startar
   ComfyUI; en LoRA:s info (triggerord, föredragen vikt, familj) läses ur Forges `.json` bredvid LoRA:n, i de mappar ComfyUI säger
-  (`/internal/folder_paths`), och en modells familj likadant (`modelFamilies`; Model listar workflowens familj, `Form.modelGroups`). `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer.
+  (`/internal/folder_paths`), om en checkpoint är SAM 3 ur filens huvud (`isFinder`, samma tensor som ComfyUI känner igen den på; namnet bara när filen inte går att läsa), och en modells familj som LoRA:ns (`modelFamilies`; Model listar workflowens familj, `Form.modelGroups`), annars ur filens eget huvud: tensorernas namn och mått (`tensor-family.js`, ComfyUI:s egna kännetecken; ComfyUI sorterar en modell först när den laddas och lämnar inte ut svaret, en LoRA aldrig), och för en GGUF först `general.architecture` (`gguf.js`; "flux" är både Flux.1 och Flux.2). Svaret skrivs en gång i `.json`-filen bredvid (`family-note.js`, nyckeln `kajiba`, och en LoRA:s tomma `sd version` för Forge; John, 2026-12-13), aldrig i Civitais post: räkna upp `RULES` när kännetecknen ändras, så läses alla filer om. Ett huvud skiljer inte SDXL, Illustrious och Pony åt: en sådan är `xl` och står som okänd hos alla tre. `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer, och Wan (video), som Bloom inte har någon workflow för: en modell av en familj vi inte kan köra ska ha en egen familj, annars står den som okänd i allas listor.
   **Find on Civitai** (etapp 8a, LoRA Info:s uppslag porterat): `civitai.js` (rent: fälten och posten `civitai_lookup` som LoRA Info
   skriver dem, bara tomma fält fylls), `civitai-client.js` (API:t; `KAJIBA_CIVITAI` är adressen, en testapp har `off` om inte
   `launch({ civitai })` ger `tests/helpers/fake-civitai.js`; med en annan adress än Civitais hämtas bilder bara därifrån, så att ett
@@ -160,7 +160,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   håller regeln i alla lägen, och mäter att varje pil sitter i rutans kant.
   Ett tecken rutan inte tar (ett minus, ett e) får den att blinka och ger händelsen `numberrefused` med en mening som nämner rutan;
   varje editor visar den i statusraden med `NumberBox.hear`, som tömmer raden när rutan är rätt igen. En ruta som en körning nekar (Creates och Refines) står i något med `data-bounds`: då märks ett tal utanför
-  min och max, eller med decimaler där rutan har `data-whole`, när rutan lämnas. Gränserna i HTML är reglernas
+  min och max, eller med decimaler där rutan har `data-whole`, och en tömd ruta, när rutan lämnas; en ruta där tomt betyder något (Hires fix CFG: första passets) har `data-empty`. Gränserna i HTML är reglernas
   (`editors/bloom/tests/number-bounds.test.js`), och kod som skriver i en sådan ruta anropar `NumberBox.check`. Rutor som rättar
   sitt tal själva har inget `data-bounds`.
 - **Statusraden är en rad** i alla tre, med hela texten i hovertexten.
@@ -244,8 +244,7 @@ har bara det som är dess eget.
   en per liten önskan): en arbetsgren görs från `develop` med `node tools/worktree.js add <namn>` (kopian i
   `.claude/worktrees/<namn>`, med `node_modules` på plats) och mergas in i `develop` lokalt, utan PR, när ändringens testfiler är
   gröna lokalt med `KAJIBA_SLOW_FRAMES=150`; sedan pushas `develop`, och `node tools/worktree.js remove <namn>` tar bort kopian och
-  grenen. Det körs utanför kopian, och nekar när något skulle gå förlorat (också filer git ignorerar, som en rapport i `docs/`); städa aldrig för hand. En PR `develop` → main öppnas högst en gång om dagen, en dag då något ändrats, eller när John ber om det
-  ("En gång per dag är mer än tillräckligt"), och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön") med
+  grenen. Det körs utanför kopian, och nekar när något skulle gå förlorat (också filer git ignorerar, som en rapport i `docs/`); städa aldrig för hand. En PR `develop` → main öppnas när en ändring är klar, utan dagsgräns så länge repot är publikt (John, 2026-12-13: "Du kan köra CI:n förresten, vi är ju public. En gång per dag-regeln gäller bara efter nyår när det är private igen"), och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön") med
   `gh pr merge --merge`, **aldrig `--delete-branch`**: `develop` står kvar. Kajibas mapp (`C:\CKG\apps\kajiba`) står på `develop`, så
   exen från `npm run package` där är det senaste, och den ska inte bytas till en annan gren. Repot är publikt till nyår (gratis CI);
   sedan privat igen, och då högst en körning per dygn ur kontots 2 000 minuter.

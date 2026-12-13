@@ -127,7 +127,7 @@ function register() {
     version: () => engine.state().version || '', workflow: workflowNamed, workflows: () => [...workflows.all.values()], library,
     send: (event, owner) => { if (owner && !owner.isDestroyed()) owner.send('comfy:job', event); },
     log: (text) => logTo('comfyui', text),
-    lookup,
+    lookup, mostHeld: Number(process.env.KAJIBA_MOST_HELD) || undefined, // a test's: a few bytes stand for a long Create
   });
   // The gallery's downloads from Civitai (main/civitai-download.js): through Motrix when it runs, else by Kajiba. KAJIBA_MOTRIX is
   // for the tests: "off" (a test app never reaches John's Motrix) or a stand-in's address (tests/helpers/fake-motrix.js).
@@ -520,7 +520,7 @@ function register() {
     workflows = Workflow.readFolders(workflowDirs);
     const list = [...workflows.all.values()].map(Workflow.describe), family = library.forgeFamily();
     // Where Bloom starts before one is chosen: the first workflow of Forge's preset's family, if there is one.
-    const start = (family && list.find((d) => d.family === family)) || null;
+    const start = (family && list.find((d) => d.family === family && !d.needsPicture)) || null;
     return { workflows: list, broken: workflows.broken, start: start && start.name };
   });
   // What ComfyUI offers for each of a workflow's lists (models, samplers, LoRAs ...).

@@ -50,6 +50,8 @@ test('each part says what it becomes; what Bloom has no box for says so, and the
   assert.equal(becomes.Model, 'Model JANK2_v1.0_INT8_CONVROT');
   assert.match(becomes.Seed, /will not be the same/);
   assert.deepEqual([becomes.Spectrum, becomes['Model hash'], becomes.Version], ['Not in Bloom', 'Not in Bloom', 'Not in Bloom']);
+  const made = Info.plan({ parameters: 'a coat\nSteps: 8, ControlNet 0: "Module: canny", Workflow: MOSS Image: edit' }, { current: '', workflows: [], elsewhere: ['MOSS Image: edit'] });
+  assert.deepEqual(made.rows.filter((r) => /^(ControlNet|Workflow)/.test(r.part)).map((r) => r.becomes), ['From pictures, ControlNet, Picture 1, without the picture', 'Made in From pictures, where this workflow is']);
   const { values } = Info.picked(got.rows);
   assert.deepEqual(values, { prompt: 'a fox <lora:Detailer-KREA2:0.7>\nin the grass', steps: 8, sampler: 'euler_ancestral', scheduler: 'karras', cfg: 1, seed: 42, width: 832, height: 1216, model: 'JANK2_v1.0_INT8_CONVROT.safetensors' });
   assert.deepEqual(Info.picked(got.rows, true).values, { prompt: 'a fox <lora:Detailer-KREA2:0.7>\nin the grass' }, 'Prompt only');
@@ -85,6 +87,21 @@ test('when several workflows list the model (ComfyUI lists all of diffusion_mode
   assert.equal(Info.plan({ parameters: FORGE }, { current: 'Anima', workflows, lists }).target, 'Krea');
   const two = [...workflows, { name: 'Krea 2', values: { prompt: '', model: 'JANK2_v1.0_INT8_CONVROT.safetensors' } }];
   assert.equal(Info.plan({ parameters: FORGE }, { current: 'Krea 2', workflows: two, lists: { ...lists, 'Krea 2': { model: unets } } }).target, 'Krea 2');
+});
+
+test('ControlNet\'s units are the settings of the pictures in their places, those that are ticked', () => {
+  const text = 'a fox\nSteps: 8, ControlNet 0: "Module: canny, Model: union, Weight: 0.8", ControlNet 1: "Module: openpose, Model: union", ControlNet 2: "Module: None, Model: gone, Weight: 0.5", ControlNet 3: "Module: None", Version: x';
+  const lists = { Illustrious: { ...LISTS.Illustrious, control: { models: ['union.safetensors'], types: ['auto'] } } };
+  const { rows } = Info.plan({ parameters: text }, { current: 'Illustrious', workflows: WORKFLOWS, lists });
+  const units = rows.filter((r) => /^ControlNet/.test(r.part));
+  assert.deepEqual(units.map((r) => [r.becomes, r.on]), [
+    ['From pictures, ControlNet, Picture 1, without the picture', true], ['Bloom has no preprocessor openpose', false],
+    ['From pictures, ControlNet, Picture 3, without the picture. gone is not on this computer', true], ['From pictures has room for 3', false],
+  ]);
+  assert.deepEqual(Object.entries(Info.picked(rows).control).map(([i, u]) => [i, u.model, u.weight]), [['0', 'union.safetensors', '0.8'], ['2', '', '0.5']]);
+  units[0].on = false;
+  assert.deepEqual(Object.keys(Info.picked(rows).control), ['2']);
+  assert.equal(Info.picked(rows, true).control, null, 'Prompt only');
 });
 
 test('the ticked rows of a workflow\'s own controls are put together', () => {
@@ -167,6 +184,15 @@ test('ADetailer\'s keys give the Detailer its passes in one row; a picture witho
   const plain = Info.plan({ parameters: FORGE }, { current: 'Krea', workflows: WORKFLOWS, lists });
   assert.deepEqual(plain.rows.find((x) => x.part === 'ADetailer').set, { detailer: { on: false } });
   assert.equal(Info.picked(plain.rows, true).detailer, null);
+});
+
+test('a picture with a lot of odd text is read at once, not in seconds', () => {
+  for (const text of ['a fox\nSteps: 8, Seed: 1,' + ' '.repeat(200000) + 'x', '<lora:'.repeat(50000) + '\nSteps: 8, Seed: 1, Size: 64x64']) {
+    const t0 = process.hrtime.bigint();
+    Info.plan({ parameters: text }, { current: 'Krea', workflows: WORKFLOWS, lists: LISTS });
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    assert.ok(ms < 1000, ms + ' ms');
+  }
 });
 
 test('a picture without Hires fix turns it off; a model not on this computer, or a workflow it cannot go in, is said', () => {

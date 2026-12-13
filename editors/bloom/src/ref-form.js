@@ -1,5 +1,5 @@
 // The rules of References (docs/bloom-generate.md, etapp 5a): pictures an edit model takes in with the prompt, "image 1" and on.
-// Pure, tested in node (tests/ref-form.test.js); the group is src/references.js. How many a workflow takes the main process says
+// Pure, tested in node (tests/ref-form.test.js); the box is src/pictures.js. How many a workflow takes the main process says
 // (main/derive.js takesReferences, `references` in the workflow's description): 0 for a workflow that takes none.
 (function (root) {
   'use strict';
@@ -24,28 +24,10 @@
     return base.length <= most ? base : base.slice(0, most - 9) + '…' + base.slice(-8);
   }
 
-  // What the group says under its pictures: why none is sent, or how the prompt names them.
-  function note(workflow, takes, count) {
-    if (!takes) return (workflow || 'This workflow') + ' takes no images. Pick a klein workflow to use them.';
-    if (!count) return 'Add up to ' + takes + ' pictures; the prompt names them image 1, image 2 and on.';
-    if (count > takes) return (workflow || 'This workflow') + ' takes ' + takes + ': the first ' + takes + ' go.';
-    return 'The prompt names them image 1' + (count > 1 ? ' to image ' + count : '') + '.';
-  }
-
-  // The group's heading: how many go, or that the workflow takes none; nothing while there are none.
-  function what(takes, count) {
-    if (!count) return takes ? '' : 'none taken';
-    if (!takes) return count + ', not sent';
-    return count > takes ? takes + ' of ' + count : String(count);
-  }
-
   // The pictures that go with a run: none for a workflow that takes none, else the first `takes`.
   const sent = (refs, takes) => (takes ? refs.slice(0, takes).map((r) => r.url) : []);
 
-  // Whether one more can be added.
-  const room = (refs, takes) => refs.length < (takes || 0);
-
-  const api = { MOST_PIXELS, fit, shortName, note, what, sent, room };
+  const api = { MOST_PIXELS, fit, shortName, sent };
   root.BloomRefForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

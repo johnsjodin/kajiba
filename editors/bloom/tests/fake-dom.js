@@ -322,7 +322,7 @@ const CONTEXT_2D = new Set([
 
 function create() {
   const windowListeners = { capture: {}, bubble: {} };
-  const doc = { activeElement: null, body: null };
+  const doc = { activeElement: null, body: null, querySelector: () => null }; // asked only whether a dialog is open: none here
   const blobs = { type: null };
 
   class Element {

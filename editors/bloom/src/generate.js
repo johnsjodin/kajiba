@@ -96,9 +96,6 @@
     else window.ImageEditor.showStatus();
     renderStage();
     renderSize();
-    // From Edit, in References and in ControlNet, follows Edit's picture.
-    if (gen && window.BloomReferences) window.BloomReferences.render();
-    if (gen && window.BloomControl) window.BloomControl.render();
   }
   $('mode-edit').addEventListener('click', () => setMode('edit'));
   $('mode-gen').addEventListener('click', () => setMode('generate'));
@@ -161,12 +158,15 @@
     select.value = value || '';
   }
 
+  // Those Create has in its list: one that can do nothing without a picture is in From pictures only (src/pictures.js).
+  const createWorkflows = () => workflows.filter((d) => !d.needsPicture);
   async function loadWorkflows() {
     const got = await comfy.workflows();
     workflows = got.workflows;
     const select = $('gen-workflow');
     select.textContent = '';
-    for (const g of Form.groups(workflows)) {
+    const listed = createWorkflows();
+    for (const g of Form.groups(listed)) {
       const group = document.createElement('optgroup');
       group.label = g.label;
       for (const d of g.workflows) {
@@ -176,7 +176,7 @@
       }
       select.append(group);
     }
-    const name = workflows.some((d) => d.name === stored.workflow) ? stored.workflow : got.start || (workflows[0] && workflows[0].name);
+    const name = listed.some((d) => d.name === stored.workflow) ? stored.workflow : got.start || (listed[0] && listed[0].name);
     if (name) choose(name);
     if (got.broken.length) say('Not read: ' + got.broken.join('; '), true);
   }
@@ -186,6 +186,17 @@
     const first = { ...Form.hiresDefaults(d.family, d.values), ...d.values, seed: -1, batch: 1 };
     const last = stored.byWorkflow[d.name] || {};
     return { values: { ...first, ...last.values }, loras: last.loras || [], styles: last.styles || [], own: OwnForm.values(d.own || [], last.own) };
+  }
+  // The form a workflow would run with now: Create's own for the one it shows, else as Create last had it. One that Create does not
+  // list (MOSS Image: edit) takes the LoRAs and the files of its family's workflow there, which is where they can be chosen.
+  function keptOf(name) {
+    if (current && current.name === name) return readForm();
+    const d = workflows.find((w) => w.name === name), form = { ...valuesOf(d), count: '1' };
+    const near = d.needsPicture && createWorkflows().find((w) => w.family === d.family);
+    if (!near) return form;
+    const from = keptOf(near.name);
+    for (const key of ['vae', 'text_encoders']) if (key in d.values && key in near.values) form.values[key] = from.values[key];
+    return { ...form, loras: from.loras, lorasOf: near.name };
   }
 
   // `carry` is the prompt, the negative and the styles of the workflow left, which go with you (John, 2026-12-09: "ofta vill man
@@ -226,8 +237,6 @@
     // Hires fix, where Bloom can put a second pass after the workflow's sampler (main/derive.js hires).
     // Without it, its tab is gone and the Detailer's shows.
     $('gen-tab-hires-box').hidden = !Form.hiresFits(current);
-    // ControlNet, for a workflow that takes it (the SDXL families, main/derive.js takesControl).
-    $('gen-tab-control-box').hidden = !current.control;
     nameSecond();
     showTab(stored.tab);
     $('gen-hr-on').checked = !!values.hr_on;
@@ -493,7 +502,8 @@
       stored.workflow = name;
       await loadWorkflows();
       loadBox.close();
-      say('Saved ' + name + '. It is in the list of workflows, under its family');
+      const only = workflows.some((d) => d.name === name && d.needsPicture);
+      say('Saved ' + name + (only ? '. It makes pictures from pictures: its model is in From pictures' : '. It is in the list of workflows, under its family'));
       if (afterSave) afterSave(name);
     } catch (err) {
       refused = String(err.message);
@@ -528,7 +538,7 @@
       // ComfyUI is asked once: the first workflow's lists are fresh, the others read the same answer (optimize 1).
       if (ready()) for (const [i, w] of workflows.entries()) lists[w.name] = await comfy.lists(w.name, i === 0).catch(() => null);
       remember();
-      const plan = Info.plan(texts, { current: current ? current.name : '', workflows, lists, hiresFits: Form.hiresFits });
+      const plan = Info.plan(texts, { current: current ? current.name : '', workflows: createWorkflows(), elsewhere: workflows.filter((w) => w.needsPicture).map((w) => w.name), lists, hiresFits: Form.hiresFits });
       if (png) URL.revokeObjectURL(png.picture);
       png = { path, name, picture, plan, lists };
       $('gen-png-name').textContent = name + (plan.error ? '' : '. Workflow: ' + plan.target);
@@ -589,7 +599,7 @@
   });
   // A picture dropped on Generate is read the same way (Edit opens it instead: app.js).
   window.addEventListener('drop', async (ev) => {
-    if (document.body.dataset.mode !== 'generate' || pngBox.open || loadBox.open || picsBox.open || stylesBox.open) return;
+    if (document.body.dataset.mode !== 'generate' || document.querySelector('dialog[open]')) return;
     const file = Array.from((ev.dataTransfer && ev.dataTransfer.files) || [])[0];
     if (!file) return;
     const path = await window.kajiba.files.dropped(file);
@@ -606,23 +616,29 @@
     const base = valuesOf(d);
     const values = { ...base.values, ...got.values };
     let loras = got.loras || base.loras;
-    let note = '';
+    let note = '', missing = false;
     const known = png.lists[target] && png.lists[target].loras;
     if ('prompt' in got.values && known && !got.loras) {
       const entries = await comfy.loras(target).catch(() => []);
       const taken = Prompt.takeFromPrompt(String(values.prompt), loras, (stem) => Prompt.fileFor(stem, known), (file) => (entries.find((e) => e.name === file) || {}).activation);
       values.prompt = taken.prompt;
       loras = taken.rows;
-      if (taken.missing.length) note = ' Not on this computer, left in the prompt: ' + taken.missing.join(', ') + '.';
+      missing = taken.missing.length > 0;
+      if (missing) note = ' Not on this computer, left in the prompt: ' + taken.missing.join(', ') + '.';
     }
     stored.byWorkflow[target] = { values, loras, styles: got.styles || base.styles, own: { ...base.own, ...got.own } };
     // The Detailer's passes (ADetailer's keys): its settings are the same for every workflow (src/detailer.js).
     if (got.detailer && window.BloomDetailer) window.BloomDetailer.take(got.detailer);
+    // ControlNet's units are From pictures', with the model they were made with where it takes them.
+    if (got.control) {
+      window.BloomPictures.takeControl(got, target, d.control ? String(values.model || '') : '');
+      note += ' ControlNet\'s are in From pictures: its pictures are not in the file.';
+    }
     pngBox.close();
     choose(target);
     // Taken from Edit's tool row: Create shows what was taken.
     if (document.body.dataset.mode !== 'generate') setMode('generate');
-    say('Took the settings of ' + png.name + '.' + note, !!note);
+    say('Took the settings of ' + png.name + '.' + note, missing);
   }
   $('gen-png-use').addEventListener('click', () => usePng(false));
   $('gen-png-prompt').addEventListener('click', () => usePng(true));
@@ -1363,12 +1379,12 @@
 
   // Hires fix and the Detailer share a group, a tab each (John, 2026-12-11: "Delad grupp": the two did not fit one under the other),
   // and each tab has its own tick (John: "Ja, i flikarna"), so that both show whether they are on. Ticking one shows its tab. The tab
-  // is kept for the next time; Hires fix's and ControlNet's are gone for a workflow they cannot go in, and the tab kept is then
-  // shown again with the next workflow that has it. ControlNet (etapp 5c) is a third tab, with its own tick.
-  const TABS = [['hires', 'gen-hires'], ['detail', 'gen-detail'], ['control', 'gen-control']];
+  // is kept for the next time; Hires fix's is gone for a workflow it cannot go in, and the tab kept is then
+  // shown again with the next workflow that has it. (ControlNet was a third tab; it is in From pictures now, src/pictures.js.)
+  const TABS = [['hires', 'gen-hires'], ['detail', 'gen-detail']];
   // The group is named after the tabs the workflow has, so that it names no tab that is not there and leaves the room after it to
   // what is on (UX review of stage 5, M1: with all three named, 20 px were left).
-  const TAB_NAMES = { hires: 'Hires fix', detail: 'Detailer', control: 'ControlNet' };
+  const TAB_NAMES = { hires: 'Hires fix', detail: 'Detailer' };
   function nameSecond() {
     $('gen-second-name').textContent = TABS.filter(([t]) => !$('gen-tab-' + t + '-box').hidden).map(([t]) => TAB_NAMES[t]).join(', ');
   }
@@ -1389,7 +1405,6 @@
   window.KajibaTabs.attach($('gen-tab-hires').closest('.tabs'));
   $('gen-hr-on').addEventListener('change', () => showTab('hires'));
   $('gen-ad-on').addEventListener('change', () => showTab('detail'));
-  $('gen-cn-on').addEventListener('change', () => showTab('control'));
   const setSize = (width, height) => {
     for (const [id, side] of [['gen-w', width], ['gen-h', height]]) {
       $(id).value = String(side);
@@ -1503,7 +1518,7 @@
   }
 
   // Create fits in its panel (UX review 2026-12-11-5, L10; John, 2026-12-11: "Kör så"): when something above the LoRA list needs
-  // room (a long note of missing files, references, another workflow's files, a smaller window), the prompt box gives way, down to
+  // room (a long note of missing files, another workflow's files, a smaller window), the prompt box gives way, down to
   // FIT_LEAST, then the negative (2026-12-11-7, L2), and the panel no longer cuts off its bottom; the heights the user gave them
   // come back when there is room again (Form.fitHeights). The boxes it watches are those that can grow, not the prompt itself: a
   // prompt dragged taller than fits stays so, and the panel scrolls, until something else changes or Bloom opens again. Nothing
@@ -1529,7 +1544,7 @@
     }
     if (grew) fitBoxes();
   });
-  for (const el of [$('gen-panel'), $('gen-files'), $('gen-files-missing'), $('gen-negative-box'), $('gen-refs'), $('gen-loras-head'),
+  for (const el of [$('gen-panel'), $('gen-files'), $('gen-files-missing'), $('gen-negative-box'), $('gen-loras-head'),
     document.querySelector('#gen-panel .gen-workflow-row'), document.querySelector('#gen-panel .gen-text-head'), document.querySelector('#gen-panel .gen-go')]) {
     if (el) fitWatch.observe(el);
   }
@@ -1584,7 +1599,6 @@
       showTab('hires');
       showHiresMore($('gen-hr-extra').contains(box));
     }
-    if ($('gen-control').contains(box)) showTab('control');
     for (let fold = box.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true;
     invalid = box;
     box.setAttribute('aria-invalid', 'true');
@@ -1631,23 +1645,16 @@
       Detailer.mark(detail.field, detail.pass, detail.error);
       return say(detail.error, true);
     }
-    if (detail) request.hold = true;
-    // The references, image 1 and on (src/references.js); the Detailer's parts are made without them.
-    const refs = window.BloomReferences ? window.BloomReferences.sent() : [];
-    if (refs.length) request.references = refs;
-    // ControlNet (src/control.js), while its tick is in and the workflow takes it; the Detailer's parts are made without it.
-    const control = window.BloomControl ? window.BloomControl.request() : null;
-    if (control && control.error) {
-      renderGo();
-      if (control.field === 'model' && window.KajibaSettings) window.KajibaSettings.reveal($('gen-cn-model'), control.error); // chosen in Settings
-      else if (control.field === 'picture' || control.field === 'model') { showTab('control'); $(control.field === 'picture' ? 'gen-cn-pick' : 'gen-cn-model').focus(); }
-      else markBox('cn-' + control.field);
-      return say(control.error, true);
-    }
-    if (control) request.control = control.control;
+    launch(request, detail && detail.passes, detail && Form.request(readForm(), current, { hires: false }).request);
+  }
+
+  // Starts Create's job: the form's (generate) or From pictures' (src/pictures.js), whose results come in the same row. passes: the
+  // Detailer's, or null; base: what its parts are made from (Create's request without a second pass, and without the pictures).
+  async function launch(request, passes, base) {
+    if (passes) request.hold = true;
     const mine = (job = {
       id: null, runs: request.count, started: Date.now(), seen: null,
-      detail: detail && detail.passes, base: detail && Form.request(readForm(), current, { hires: false }).request, held: [], detailing: false, ended: null,
+      detail: passes, base, held: [], detailing: false, ended: null,
     });
     $('gen-progress').textContent = 'Starting';
     renderGo();
@@ -1835,8 +1842,8 @@
     for (const r of Form.resultsShown(results, shown, Own.has() ? THUMBS_BESIDE : results.length)) {
       const b = document.createElement('button');
       b.className = 'gen-thumb';
-      b.title = 'Seed ' + r.seed + '. Click to show it; drag it to References to use it as one';
-      // Dragged onto References it is a reference (src/references.js).
+      b.title = 'Seed ' + r.seed + '. Click to show it; drag it to From pictures to make one from it';
+      // Dragged onto From pictures it goes in that box (src/pictures.js).
       b.draggable = true;
       b.addEventListener('dragstart', (ev) => {
         ev.dataTransfer.setData('application/x-bloom-result', r.picture);
@@ -1869,7 +1876,7 @@
   // Ctrl+Enter generates and Escape stops, while Generate shows (src/keys.js; Edit's keys are app.js's). Ctrl+Enter only starts:
   // pressed again or held while a job runs it does nothing (codecheck 2026-12-09: it cancelled the run it had started).
   window.addEventListener('keydown', (ev) => {
-    if (document.body.dataset.mode !== 'generate' || loadBox.open || pngBox.open || picsBox.open || stylesBox.open) return;
+    if (document.body.dataset.mode !== 'generate' || document.querySelector('dialog[open]')) return;
     const act = Keys.action(BLOOM_KEYS, ev);
     if (act === 'generate') {
       ev.preventDefault();
@@ -1898,7 +1905,7 @@
     requestWith(name, model) {
       const d = workflows.find((w) => w.name === name);
       if (!d) return { error: 'There is no workflow called ' + name + ' in Create' };
-      const form = current && current.name === name ? readForm() : { ...valuesOf(d), count: '1' };
+      const form = keptOf(name);
       return Form.request({ ...form, values: { ...form.values, model } }, d, { hires: false });
     },
     blocked: () => Form.blocked({ workflow: !!current, missing: missing.length, engine: engine && engine.state }),
@@ -1908,6 +1915,27 @@
     // stops on one ComfyUI has not got, and says which.
     blockedWith: (name) => Form.blocked({ workflow: workflows.some((w) => w.name === name), missing: 0, engine: engine && engine.state }),
     ready,
+    // For From pictures (src/pictures.js): the form a workflow would run with (keptOf), what stands in Create now that the box takes
+    // when it says nothing itself, whether a job runs or waits, and the run. The Detailer's parts come from `base`.
+    keptOf,
+    texts() {
+      const has = (key) => !!current && key in current.values;
+      // A size that is half typed is the workflow's own.
+      const side = (key, id) => Number(Form.sideOf(key, $(id).value, held[key], has(key) ? current.values[key] : 1024));
+      return {
+        prompt: has('prompt') ? $('gen-prompt').value : '', negative: has('negative') ? $('gen-negative').value : null, styles: chosenStyles.slice(),
+        width: side('width', 'gen-w'), height: side('height', 'gen-h'), count: $('gen-count').value, batch: $('gen-batch').value,
+      };
+    },
+    busy: () => !!job || waiting,
+    run(request, detail, base) {
+      if (job || !ready()) return;
+      if (document.body.dataset.mode !== 'generate') setMode('generate');
+      unmark();
+      say('');
+      if (Own.has() && current.name === request.workflow) request.pictures = Own.pictures();
+      launch(request, detail && detail.passes, base);
+    },
     // Load workflow's box with a draft from elsewhere (the gallery's workflows from Civitai); then(name) once it is saved.
     showDraft,
     // What ComfyUI offers for Create's workflow (its last answer), or null before it is ready (the Detailer's lists).
@@ -1926,6 +1954,7 @@
     takeLora, dropLora, wordsIn, setWords, chooseWorkflow, chooseModel, reloadLoras,
     workflow: () => current,
     workflows: () => workflows,
+    createWorkflows, // without those only From pictures has (the gallery, whose cards choose one in Create)
     // What ComfyUI offers for every workflow, { <name>: lists or null }, after Create's own asking: with fresh, ComfyUI is asked once
     // (the first workflow's lists) and the others read that answer, as PNG Info; without, all read Create's last answer. Empty until
     // ComfyUI is ready.

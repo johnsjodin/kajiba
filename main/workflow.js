@@ -243,6 +243,8 @@ function describe(workflow) {
     refine: workflow.kind === 'generate' ? Derive.why(workflow) : 'Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind,
     // How many references (image 1 and on) it takes, with Create and with Refine (main/derive.js references); 0 for none.
     references: workflow.kind === 'generate' ? Derive.takesReferences(workflow) : 0,
+    // Whether it can make nothing without one (MOSS Image: edit): then Create does not list it, and From pictures does.
+    needsPicture: workflow.kind === 'generate' && Derive.needsReferences(workflow),
     // Whether it takes a ControlNet (main/derive.js takesControl): the SDXL families'.
     control: workflow.kind === 'generate' && Derive.takesControl(workflow),
     // The controls of the workflow's own, in a column of Create's.

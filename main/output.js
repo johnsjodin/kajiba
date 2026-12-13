@@ -86,7 +86,8 @@ function detailSettings(passes) {
   return rows;
 }
 
-// ControlNet as Forge's ControlNet writes its unit (sd_forge_controlnet's infotext): one quoted value of its own keys. Canny's
+// ControlNet as Forge's ControlNet writes its unit (sd_forge_controlnet's infotext): one quoted value of its own keys, under the
+// unit's own number, so that with the first one off there is no ControlNet 0. Canny's
 // thresholds are ComfyUI's 0 to 1 and Forge's 0 to 255. Depth is Depth Anything 3, which Forge has no module for: its own name.
 const CONTROL_MODULE_NAMES = { canny: 'canny', depth: 'depth_anything_3' };
 function controlSettings(c) {
@@ -116,7 +117,7 @@ function infotext(job, seed, version) {
     ['Hires sampler', v.hr_sampler !== v.sampler ? v.hr_sampler && (SAMPLERS[v.hr_sampler] || v.hr_sampler) : null],
     ['Hires schedule type', v.hr_scheduler !== v.scheduler ? v.hr_scheduler && (SCHEDULERS[v.hr_scheduler] || v.hr_scheduler) : null],
     ...(Array.isArray(job.detail) ? detailSettings(job.detail) : []),
-    ['ControlNet 0', job.control ? controlSettings(job.control) : null],
+    ...(Array.isArray(job.control) ? job.control.map((c) => ['ControlNet ' + c.place, controlSettings(c)]) : []),
     ['VAE', v.vae && stem(v.vae)], ['Workflow', job.workflow],
     // What the prompt was made from, when it is not the prompt itself (styles, tags, wildcards), as Dynamic Prompts writes it.
     ['Template', t.prompt !== undefined && t.prompt !== v.prompt ? t.prompt : null],

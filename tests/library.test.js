@@ -146,3 +146,84 @@ test('each model file ComfyUI lists has the family its info file says, or null',
   assert.deepEqual(Library.modelFamilies([a], ['Krea2_Turbo.safetensors', 'noob.safetensors', 'klein-9b.gguf', '..\\x.safetensors']),
     { 'Krea2_Turbo.safetensors': 'krea2', 'noob.safetensors': 'illustrious', 'klein-9b.gguf': null, '..\\x.safetensors': null });
 });
+
+// John 2026-12-13: the two Wan 2.2 models, which Civitai does not know, stood under Flux.2 Klein.
+test('a checkpoint is a finder by what its file holds, as ComfyUI knows SAM 3; one that cannot be read goes by its name', (t) => {
+  const dir = tmp(t);
+  const model = (name, tensor, cut = 0) => {
+    const head = Buffer.from(JSON.stringify({ __metadata__: {}, [tensor]: { dtype: 'F16', shape: [1], data_offsets: [0, 2] } })), len = Buffer.alloc(8);
+    len.writeBigUInt64LE(BigInt(head.length));
+    put(path.join(dir, name), Buffer.concat([len, head, Buffer.alloc(2)]).subarray(0, 8 + head.length + 2 - cut));
+  };
+  const SAM = 'detector.backbone.vision_backbone.trunk.blocks.0.attn.qkv.weight', UNET = 'model.diffusion_model.input_blocks.0.0.weight';
+  model('sam1_dreamy.safetensors', UNET);
+  model('finder.safetensors', SAM);
+  model('sam3_cut.safetensors', SAM, 40);
+  put(path.join(dir, 'sam3.pt'), 'x');
+  const is = (name) => Library.isFinder([dir], name);
+  assert.deepEqual(['sam1_dreamy.safetensors', 'finder.safetensors'].map(is), [false, true], 'the file, not the name');
+  assert.deepEqual(['sam3_cut.safetensors', 'sam3.pt', 'sam3.1_gone.safetensors', 'sdxl_gone.safetensors'].map(is), [true, true, true, false], 'the name');
+  // Another file put under the name is read anew.
+  model('finder.safetensors', UNET + '.longer');
+  assert.equal(is('finder.safetensors'), false);
+});
+
+// John 2026-12-13: the int8 file of Qwen-Image 2.1, which Civitai calls "Qwen 2", stood in every workflow's Model list.
+test('a .safetensors file says its family by its tensors when its info file says none that is known', (t) => {
+  const a = tmp(t);
+  const model = (name, tensors, base) => {
+    const head = Buffer.from(JSON.stringify({ __metadata__: { format: 'pt' }, ...tensors })), len = Buffer.alloc(8);
+    len.writeBigUInt64LE(BigInt(head.length));
+    put(path.join(a, name + '.safetensors'), Buffer.concat([len, head]));
+    if (base) put(path.join(a, name + '.json'), JSON.stringify({ civitai_lookup: { base_model: base } }));
+  };
+  const XL = { 'model.diffusion_model.label_emb.0.0.weight': { shape: [1280, 2816] } };
+  model('qwen', { 'transformer_blocks.0.img_mlp.gate_up.weight': { shape: [12288, 4096] } }, 'Qwen 2');
+  model('merge', XL);
+  model('wai', XL, 'Illustrious');
+  model('sound', { 'transformer.rotary_pos_emb.inv_freq': { shape: [16] } });
+  model('odd', { broken: null });
+  put(path.join(a, 'cut.safetensors'), 'x');
+  const names = ['qwen', 'merge', 'wai', 'sound', 'odd', 'cut', 'gone'].map((n) => n + '.safetensors');
+  const families = (workflow) => Object.values(Library.modelFamilies([a], names, workflow));
+  assert.deepEqual(families('krea2'), ['qwen21', 'xl', 'illustrious', 'nopicture', null, null, null]);
+  // Which of SDXL's kinds it is cannot be read, so it is in the list of each as one that is not known.
+  for (const kind of ['sdxl', 'illustrious', 'pony']) assert.equal(families(kind)[1], null, kind);
+  assert.deepEqual(Library.modelList([a], names.slice(0, 4)).map((e) => [e.label, e.families]),
+    [['Qwen 2.1', ['qwen21']], ['SDXL (any kind)', ['illustrious', 'pony', 'sdxl']], ['Illustrious and NoobAI', ['illustrious']], ['Sound or 3D', []]]);
+  assert.deepEqual(Library.loraList([a], names.slice(0, 2), 'pony').map((e) => e.fits), [false, true]);
+});
+
+test('a GGUF file says its family itself when its info file does not: its architecture, or its tensors where that is more than one', (t) => {
+  const a = tmp(t);
+  const text = (s) => { const n = Buffer.alloc(8); n.writeBigUInt64LE(BigInt(s.length)); return Buffer.concat([n, Buffer.from(s)]); };
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+  const u64 = (n) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
+  const file = (keys, tensors = []) => Buffer.concat([Buffer.from('GGUF'), u32(3), u64(tensors.length), u64(keys.length), ...keys, ...tensors]);
+  const gguf = (...keys) => file(keys);
+  const tensor = (name, ...shape) => Buffer.concat([text(name), u32(shape.length), ...shape.map(u64), u32(0), u64(0)]);
+  const KLEIN = tensor('double_stream_modulation_img.lin.weight', 4096, 24576);
+  const arch = (name) => Buffer.concat([text('general.architecture'), u32(8), text(name)]);
+  const files = {
+    'Wan.gguf': gguf(arch('wan')), 'later.gguf': gguf(Buffer.concat([text('general.file_type'), u32(4), u32(17)]), arch('krea2')), 'klein.gguf': gguf(arch('flux')),
+    'long.gguf': gguf(Buffer.alloc(8, 255)), 'short.gguf': Buffer.from('GG'), 'array.gguf': gguf(Buffer.concat([text('tokens'), u32(9), u32(8), u64(2), text('a'), text('bc')]), Buffer.concat([text('sizes'), u32(9), u32(4), u64(2), u32(1), u32(2)]), arch('wan')),
+    'flux2.gguf': file([arch('flux')], [tensor('img_in.weight', 128, 4096), KLEIN]), 'fluxcut.gguf': file([arch('flux')], [KLEIN, text('no more')]), 'kind.gguf': gguf(Buffer.concat([text('odd'), u32(77)]), arch('wan')), 'proto.gguf': gguf(arch('constructor')), 'named.gguf': gguf(arch('wan')),
+  };
+  for (const [name, bytes] of Object.entries(files)) put(path.join(a, name), bytes);
+  put(path.join(a, 'Wan.json'), JSON.stringify({ civitai_lookup: { status: 'not_found' } }));
+  put(path.join(a, 'named.json'), JSON.stringify({ civitai_lookup: { base_model: 'Anima' } }));
+  assert.deepEqual(Library.modelFamilies([a], Object.keys(files)),
+    { 'Wan.gguf': 'wan', 'later.gguf': 'krea2', 'klein.gguf': null, 'long.gguf': null, 'short.gguf': null, 'array.gguf': 'wan', 'flux2.gguf': 'klein', 'fluxcut.gguf': 'klein', 'kind.gguf': null, 'proto.gguf': null, 'named.gguf': 'anima' });
+  // The header is read once, and again when the file is another.
+  const open = fs.openSync;
+  let opened = 0;
+  fs.openSync = (...args) => { if (/Wan\.gguf$/.test(String(args[0])) && args[1] === 'r') opened++; return open(...args); };
+  t.after(() => { fs.openSync = open; });
+  assert.equal(Library.modelFamilies([a], ['Wan.gguf'])['Wan.gguf'], 'wan');
+  assert.equal(opened, 0);
+  put(path.join(a, 'Wan.gguf'), Buffer.concat([gguf(arch('krea2')), Buffer.alloc(9)]));
+  assert.equal(Library.modelFamilies([a], ['Wan.gguf'])['Wan.gguf'], 'krea2');
+  put(path.join(a, 'Wan.gguf'), gguf(arch('wan')));
+  const [entry] = Library.modelList([a], ['Wan.gguf']);
+  assert.deepEqual([entry.family, entry.label, entry.families], ['wan', 'Wan (video)', ['wan']], 'in the gallery too');
+});

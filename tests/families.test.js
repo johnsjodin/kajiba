@@ -9,7 +9,8 @@ test('a LoRA\'s family is Civitai\'s base model first, then Forge\'s sd version;
   assert.equal(F.ofLora({ 'sd version': 'xl', civitai_lookup: { base_model: 'NoobAI' } }), 'illustrious');
   assert.equal(F.ofLora({ 'sd version': 'krea' }), 'krea2');
   assert.equal(F.ofLora({ 'sd version': 'xl' }), null);
-  assert.equal(F.ofLora({ civitai_lookup: { base_model: 'Wan Video 14B t2v' } }), null);
+  assert.equal(F.ofLora({ civitai_lookup: { base_model: 'Wan Video 14B t2v' } }), 'wan');
+  assert.equal(F.ofLora({ civitai_lookup: { base_model: 'Flux.1 D' } }), null);
   assert.equal(F.ofLora({ lora_info: { base_model: 'Illustrious' } }), 'illustrious', 'LoRA Info\'s old record key');
   assert.equal(F.ofLora({ civitai_lookup: { base_model: 'Pony' }, lora_info: { base_model: 'Illustrious' } }), 'pony', 'the new key first');
   assert.equal(F.ofLora(null), null);
@@ -40,4 +41,6 @@ test('the gallery\'s Family filter: the families a LoRA belongs with, none when 
   assert.deepEqual(F.fitting('illustrious'), ['illustrious']);
   assert.deepEqual(F.fitting('krea2'), ['krea2']);
   assert.equal(F.fitting(null), null);
+  assert.deepEqual(F.fitting('xl'), ['illustrious', 'pony', 'sdxl'], 'SDXL, of a kind not known');
+  assert.deepEqual(F.fitting('nopicture'), [], 'only under All families');
 });

@@ -146,6 +146,7 @@
     values.batch = 1;
     if (form.kind === 'inpaint') values.mask_blur = form.maskBlur;
     const out = { workflow: generate.workflow, kind: form.kind, images: { image: form.image }, values, loras: generate.loras, styles: [], count: count.value };
+    if (generate.noLoras) out.noLoras = true; // From pictures without Use the same LoRAs: none for the Detailer's parts either
     // Create's references, image 1 and on (etapp 5b), when the workflow takes them: a spot's line can name them.
     if (generate.references && generate.references.length) out.references = generate.references.slice();
     if (form.kind === 'inpaint') {

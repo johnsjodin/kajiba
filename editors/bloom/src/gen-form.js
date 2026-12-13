@@ -25,7 +25,7 @@
     hr_steps: { min: 0, max: 1000, whole: true, name: 'Hires steps', empty: 0 },
     hr_width: { min: 0, max: 8192, whole: true, name: 'Hires width', empty: 0 },
     hr_height: { min: 0, max: 8192, whole: true, name: 'Hires height', empty: 0 },
-    hr_cfg: { min: 0, max: 100, whole: false, name: 'Hires CFG' },
+    hr_cfg: { min: 0, max: 100, whole: false, name: 'Hires CFG', optional: true }, // request takes an empty one before it asks number()
   };
   const SIDE_STEP = 64;
 

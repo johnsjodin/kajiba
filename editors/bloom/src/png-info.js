@@ -6,6 +6,7 @@
   'use strict';
   const Prompt = root.BloomPrompt || require('./prompt.js');
   const OwnForm = root.BloomOwnForm || require('./own-form.js');
+  const Control = root.BloomControlForm || require('./control-form.js');
 
   // ComfyUI's names for samplers and schedulers as Forge writes them.
   const SAMPLERS = {
@@ -25,8 +26,9 @@
   // Forge's parse_generation_parameters: the prompt's lines, "Negative prompt:" and the lines after it, and the last line as
   // "Name: value, ..." when it has three of them or more (a value with a comma is in JSON quotes).
   // The name is at most 64 characters (Forge's are under 30): without a bound, each start in a long line without a colon scanned to
-  // its end, and a picture with a few hundred KB of text froze the page (codecheck 2026-12-09, security 2).
-  const PARAM = /\s*(\w[\w \-/]{1,63}):\s*("(?:\\.|[^\\"])+"|[^,]*)(?:,|$)/g;
+  // its end, and a picture with a few hundred KB of text froze the page (codecheck 2026-12-09, security 2). For the same reason it does
+  // not begin with the spaces before a name, and a LoRA tag (below) ends at the next "<" (2026-12-13).
+  const PARAM = /(\w[\w \-/]{1,63}):\s*("(?:\\.|[^\\"])+"|[^,]*)(?:,|$)/g;
   function parse(text) {
     const lines = String(text || '').replace(/\r\n?/g, '\n').trim().split('\n');
     const last = lines[lines.length - 1] || '';
@@ -98,7 +100,7 @@
     const template = own && own.template ? own.template : null;
     const prompt = template ? template.prompt : get('Template') !== undefined ? get('Template') : p.prompt;
     const negative = template ? template.negative : get('Negative Template') !== undefined ? get('Negative Template') : p.negative;
-    const tags = /<lora:[^>]+>/i.test(prompt);
+    const tags = /<lora:[^<>]+>/i.test(prompt);
     row('Prompt', prompt, 'Prompt' + (tags ? ', its LoRA tags as rows' : ''), { prompt });
     if (negative) (has('negative') ? row('Negative prompt', negative, 'Negative', { negative }) : notHere('Negative prompt', negative));
     // A row's chosen trigger words as a row may keep them (a picture's text can bring any number; security review 2026-12-11, S1).
@@ -193,6 +195,14 @@
       row('ADetailer', found.map((q) => q['model classes'] || q.model).join(', '), 'Detailer on: ' + said.join(', '), { detailer: { on: true, passes: out } });
     }
 
+    // A ControlNet unit: the settings of that picture in From pictures. The picture itself is in no file.
+    function controlNet(part, v) {
+      const i = Number(part.slice('ControlNet '.length)), got = Control.fromInfo(v, (lists[target] || {}).control);
+      if (i >= Control.UNITS) return row(part, v, 'From pictures has room for ' + Control.UNITS);
+      if (got.error) return row(part, v, got.error);
+      row(part, v, 'From pictures, ControlNet, Picture ' + (i + 1) + ', without the picture' + got.notes.map((n) => '. ' + n).join(''), { control: { [i]: got.form } });
+    }
+
     function rest(part, v) {
       if (part === 'Steps') number('steps', 'Steps', v);
       else if (part === 'CFG scale') number('cfg', 'CFG', v);
@@ -216,16 +226,17 @@
         if (!has(key)) notHere(part, v);
         else if (file) row(part, v, part + ' ' + stem(file) + (key === 'model' && why ? ', in ' + target + ' (' + why + ')' : ''), { [key]: file });
         else row(part, v, list(key) ? 'Not on this computer' : 'Not known until ComfyUI is ready');
-      } else if (part === 'Workflow') row(part, v, why === 'the workflow it was made with' ? 'Workflow ' + target : 'Bloom has no workflow called ' + v);
+      } else if (part === 'Workflow') row(part, v, why === 'the workflow it was made with' ? 'Workflow ' + target : (ctx.elsewhere || []).includes(v) ? 'Made in From pictures, where this workflow is' : 'Bloom has no workflow called ' + v);
       else if (part === 'Template' || part === 'Negative Template') row(part, v, 'The ' + (part === 'Template' ? 'prompt' : 'negative') + ' above');
+      else if (/^ControlNet \d+$/.test(part)) controlNet(part, v);
       else row(part, v, 'Not in Bloom');
     }
   }
 
-  // The values the ticked rows give: { values, loras, styles }; `only` takes only the prompt's rows (Prompt only).
+  // The values the ticked rows give: { values, loras, styles, detailer, own, control }; `only` takes only the prompt's rows (Prompt only).
   function picked(rows, only) {
     const values = {};
-    let loras = null, styles = null, detailer = null, own = null;
+    let loras = null, styles = null, detailer = null, own = null, control = null;
     for (const r of rows) {
       if (!r.set || !r.on) continue;
       if (only && !('prompt' in r.set || 'negative' in r.set || 'loras' in r.set || 'styles' in r.set)) continue;
@@ -234,10 +245,11 @@
         else if (k === 'styles') styles = v;
         else if (k === 'detailer') detailer = v;
         else if (k === 'own') own = { ...own, ...v };
+        else if (k === 'control') control = { ...control, ...v };
         else values[k] = v;
       }
     }
-    return { values, loras, styles, detailer, own };
+    return { values, loras, styles, detailer, own, control };
   }
 
   const api = { SAMPLERS, SCHEDULERS, LATENT_UPSCALERS, comfyName, parse, plan, picked };

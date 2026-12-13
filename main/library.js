@@ -7,6 +7,11 @@ const path = require('path');
 const Prompt = require('../editors/bloom/src/prompt.js');
 const Families = require('./families.js');
 const Civitai = require('./civitai.js');
+const Safetensors = require('./safetensors.js');
+const Gguf = require('./gguf.js');
+const TensorFamily = require('./tensor-family.js');
+const FamilyNote = require('./family-note.js');
+const Lookup = require('./lookup.js');
 
 const DEFAULT_FORGE = 'C:\\AI\\ForgeNeo';
 const STYLES = 'styles.csv';
@@ -189,6 +194,9 @@ function readJson(file) {
   return { data: ok ? data : {}, ok };
 }
 
+// The family a .json says: Civitai's or a person's, not Bloom's own note of it.
+const saidFamily = (info) => Families.ofLora(FamilyNote.without(info));
+
 function fieldsOf(info) {
   const lookup = Civitai.recordOf(info) || {};
   const weight = Number(info['preferred weight']);
@@ -197,7 +205,7 @@ function fieldsOf(info) {
   const trained = [lookup, info.lora_info || {}].flatMap((r) => (Array.isArray(r.trained_words) ? r.trained_words : []))
     .filter((w) => typeof w === 'string' && w.trim()).slice(0, 40).map((w) => w.slice(0, 200));
   return {
-    title: String(lookup.model_name || ''), base: String(lookup.base_model || ''), family: Families.ofLora(info), trained,
+    title: String(lookup.model_name || ''), base: String(lookup.base_model || ''), family: saidFamily(info), trained,
     // The trigger texts bounded as the trained words above (security review 2026-12-11, S2): read for each hover in the gallery.
     activation: String(info['activation text'] || '').slice(0, TRIGGER_TEXT), negative: String(info['negative text'] || '').slice(0, TRIGGER_TEXT),
     weight: Number.isFinite(weight) && weight !== 0 ? weight : 1, notes: String(info.notes || ''),
@@ -209,11 +217,73 @@ function fieldsOf(info) {
 // The file itself, in one of `dirs`, or null.
 const fileOf = (dirs, name) => beside(dirs, name, [path.extname(String(name))]);
 
+// What read(file) says of each file, kept until the file changes: the lists are asked for each workflow at once, and a header is read
+// once. null for a file that is not there.
+function once(read) {
+  const kept = new Map(); // a file's path: { mtime, size, said }
+  return (file) => {
+    const stat = fs.statSync(file, { throwIfNoEntry: false }), had = kept.get(file);
+    if (!stat) return null;
+    if (had && had.mtime === stat.mtimeMs && had.size === stat.size) return had.said;
+    const said = read(file);
+    kept.set(file, { mtime: stat.mtimeMs, size: stat.size, said });
+    return said;
+  };
+}
+// The family a file's own header says, for one its .json says none for (Civitai does not know every file, and has "Qwen 2" for more
+// than one), or null: a GGUF file's architecture where that is one family, else the tensors (main/tensor-family.js).
+const headFamily = once((file) => {
+  const gguf = Gguf.read(file);
+  if (gguf) return Families.ofArchitecture(gguf.architecture) || TensorFamily.familyOf(gguf.tensors);
+  try {
+    const tensors = Object.entries(JSON.parse(Safetensors.header(file))).filter(([name]) => name !== '__metadata__');
+    return TensorFamily.familyOf(Object.fromEntries(tensors.map(([name, t]) => [name, t && t.shape])));
+  } catch {
+    return null; // a file of another kind, or a header that is not one
+  }
+});
+// A file's family: what its .json (`info`) says, else what Bloom noted there when it read the file, else what the file says.
+const fileFamily = (file, info) => saidFamily(info) || (file ? FamilyNote.read(info, sizeOf(file)) || headFamily(file) : null);
+const sizeOf = (file) => (fs.statSync(file, { throwIfNoEntry: false }) || {}).size;
+
+// Writes the family of each file whose .json says none in that .json, or in a new one (main/family-note.js), so that it is read once
+// and Forge has it too. kind: 'lora' or 'checkpoint'. Each file is gone through once while Kajiba runs; one whose .json cannot be
+// read or written is left as it is, and its family is read from the file as before.
+const gone = new Set();
+function noteFamilies(dirs, names, kind) {
+  for (const name of names || []) {
+    const file = fileOf(dirs, name), size = file && sizeOf(file), key = file + '|' + size;
+    if (!file || gone.has(key)) continue;
+    gone.add(key);
+    try {
+      const info = Lookup.readInfo(file);
+      if (saidFamily(info) || FamilyNote.read(info, size)) continue;
+      const family = headFamily(file);
+      if (family) Lookup.writeInfo(file, FamilyNote.add(info, family, size, kind));
+    } catch { /* said above */ }
+  }
+}
+
+// Whether a checkpoint finds things rather than makes pictures (SAM 3): in the Detailer's list, never in a Model list. A .safetensors
+// file says it itself, by the tensor ComfyUI knows SAM 3 by (comfy/model_detection.py); ComfyUI has no answer of its own about what
+// a file is. One that is not found in `dirs`, or of another kind, goes by its name.
+const SAM3 = '"detector.backbone.vision_backbone.trunk.blocks.0.attn.qkv.weight"';
+const headFinds = once((file) => {
+  const head = Safetensors.header(file);
+  return head && head.includes(SAM3);
+});
+const namedFinder = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
+function isFinder(dirs, name) {
+  const file = fileOf(dirs, name), said = file ? headFinds(file) : null;
+  return said === null ? namedFinder(name) : said;
+}
+
 // A file's entry in Bloom's lists: its info, when it came (its time on disk in ms, for Newest first; 0 when it cannot be read), and
 // `due`: whether Find on Civitai would look it up (main/civitai.js needsLookup).
 function entryOf(dirs, name, now = Date.now()) {
   // The .json is read once, for the info and for `due` (optimizer review 2026-12-11: twice took half of the list's time).
   const file = fileOf(dirs, name), json = readJson(file && beside(dirs, name, ['.json'])), info = fieldsOf(json.data);
+  info.family = fileFamily(file, json.data);
   let added = 0, due = false;
   if (file) {
     try {
@@ -237,8 +307,12 @@ const loraList = (dirs, files, family) => (files || []).map((name) => {
 const modelList = (dirs, names) => (names || []).map((name) => entryOf(dirs, name));
 
 // The family of each model file ComfyUI lists for a workflow's model (checkpoint or diffusion model), from the .json beside it in one
-// of `dirs`, which Forge's Checkpoint Info writes as LoRA Info does: { <name>: family or null }.
-const modelFamilies = (dirs, names) => Object.fromEntries((names || []).map((name) => [name, loraInfo(dirs, name).family]));
+// of `dirs`, which Forge's Checkpoint Info writes as LoRA Info does, else the file's own header: { <name>: family or null }. One that
+// may be of the workflow's `family` (an SDXL model, for Illustrious) is not known, and so stays in its list.
+function modelFamilies(dirs, names, family = null) {
+  const of = (name) => Families.sure(fileFamily(fileOf(dirs, name), readJson(beside(dirs, name, ['.json'])).data), family);
+  return Object.fromEntries((names || []).map((name) => [name, of(name)]));
+}
 
 // A LoRA's preview picture as a data URL, or null.
 function loraPicture(dirs, name) {
@@ -248,4 +322,4 @@ function loraPicture(dirs, name) {
   return 'data:image/' + (ext === 'jpg' ? 'jpeg' : ext) + ';base64,' + fs.readFileSync(file).toString('base64');
 }
 
-module.exports = { DEFAULT_FORGE, create, loraInfo, loraList, modelList, modelFamilies, loraPicture, fileOf, isWildcardName, STYLES, WILDCARDS, FORGE_WILDCARDS };
+module.exports = { DEFAULT_FORGE, create, loraInfo, loraList, modelList, modelFamilies, noteFamilies, loraPicture, fileOf, isFinder, namedFinder, isWildcardName, STYLES, WILDCARDS, FORGE_WILDCARDS };

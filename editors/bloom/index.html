@@ -158,7 +158,7 @@
   <button id="gen-engine-start" class="ic-text ic-arrow-clockwise" title="Start ComfyUI again; the boxes stay as they are" hidden>Start again</button>
   <div id="mode-switch" role="group" aria-label="Mode">
     <button id="mode-edit" class="ic-text ic-paint-brush" aria-pressed="true" title="Edit: paint, select, work in layers and filters">Edit</button>
-    <button id="mode-gen" class="ic-text ic-images" aria-pressed="false" title="Create: make pictures from a prompt with ComfyUI">Create</button>
+    <button id="mode-gen" class="ic-text ic-plus-circle" aria-pressed="false" title="Create: make pictures from a prompt with ComfyUI">Create</button>
   </div>
 </header>
 
@@ -245,17 +245,16 @@
       </div>
     </details>
     <details class="fold" id="gen-second">
-      <summary class="ic-text ic-arrows-out" title="Hires fix, Detailer and ControlNet: a second pass at a larger size, parts found and made again, and a picture that steers the shape"><span id="gen-second-name">Hires fix, Detailer, ControlNet</span> <span class="gen-second-out"><span id="gen-hr-out" aria-live="polite" title="The size Hires fix ends at, while it is on"></span><span id="gen-ad-out" aria-live="polite" title="What the Detailer finds, while it is on"></span><span id="gen-cn-out" aria-live="polite" title="ControlNet's preprocessor and weight, while it is on"></span></span></summary>
+      <summary class="ic-text ic-arrows-out" title="Hires fix and Detailer: a second pass at a larger size, and parts found and made again"><span id="gen-second-name">Hires fix, Detailer</span> <span class="gen-second-out"><span id="gen-hr-out" aria-live="polite" title="The size Hires fix ends at, while it is on"></span><span id="gen-ad-out" aria-live="polite" title="What the Detailer finds, while it is on"></span></span></summary>
       <div class="group-body">
         <div class="row tabs-row">
           <!-- Each tab has its own tick, named by the tab (John, 2026-12-11: "Ja, i flikarna"; an On at the end of the row was
                read as the pass's On under it). -->
           <!-- The tab list owns the tabs and not the ticks beside them, which are no tabs (UX review 2026-12-11, L11). -->
-          <span class="visually-hidden" role="tablist" aria-label="Hires fix, Detailer or ControlNet" aria-owns="gen-tab-hires gen-tab-detail gen-tab-control"></span>
+          <span class="visually-hidden" role="tablist" aria-label="Hires fix or Detailer" aria-owns="gen-tab-hires gen-tab-detail"></span>
           <div class="tabs">
             <span class="tab" id="gen-tab-hires-box"><input id="gen-hr-on" type="checkbox" aria-labelledby="gen-tab-hires" title="Hires fix on: run a second pass after the first picture, at the larger size in the group's heading"><button id="gen-tab-hires" role="tab" aria-selected="true" aria-controls="gen-hires" title="Hires fix: make the picture again at a larger size, from the first one, for more detail. Click to show its settings">Hires fix</button></span>
             <span class="tab" id="gen-tab-detail-box"><input id="gen-ad-on" type="checkbox" aria-labelledby="gen-tab-detail" title="Detailer on: run the passes that are on, on each picture made, before it is saved"><button id="gen-tab-detail" role="tab" aria-selected="false" aria-controls="gen-detail" title="Detailer: find faces, hands or anything you name in each picture and make each again at a larger size, as Forge's ADetailer. Click to show its settings">Detailer</button></span>
-            <span class="tab" id="gen-tab-control-box"><input id="gen-cn-on" type="checkbox" aria-labelledby="gen-tab-control" title="ControlNet on: the control picture steers the shape of each picture made"><button id="gen-tab-control" role="tab" aria-selected="false" aria-controls="gen-control" title="ControlNet: a picture whose edges, lines or depth the new picture follows, as Forge's ControlNet. Click to show its settings">ControlNet</button></span>
           </div>
         </div>
         <div id="gen-hires" class="tab-body" role="tabpanel" aria-labelledby="gen-tab-hires">
@@ -266,13 +265,13 @@
         <div class="row stack" id="gen-hr-basic">
           <label title="How much larger: 2 doubles the width and the height, 1 to 4">Upscale by <input id="gen-hr-scale" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="4" step="0.05" value="2" title="How much larger: 2 doubles the width and the height, 1 to 4"></label>
           <label title="How much of the larger picture is made again: 0 keeps it, 1 makes it anew (Forge's Denoising strength)">Denoise <input id="gen-hr-denoise" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.6" title="How much of the larger picture is made again: 0 keeps it, 1 makes it anew"></label>
-          <label title="Steps for the second pass. 0 takes the first pass's">Steps <input id="gen-hr-steps" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1000" step="1" value="0" title="Steps for the second pass, 0 to 1000. 0 takes the first pass's"></label>
+          <label title="Steps for the second pass. 0 takes the first pass's">Steps <input id="gen-hr-steps" data-empty data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1000" step="1" value="0" title="Steps for the second pass, 0 to 1000. 0 takes the first pass's"></label>
         </div>
         <div id="gen-hr-extra" class="gen-ad-view" hidden>
             <div class="row stack">
-              <label title="Make it this wide instead of Upscale by. 0 uses Upscale by; with Height to 0, the shape is kept">Width to <input id="gen-hr-width" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this wide instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
-              <label title="Make it this tall instead of Upscale by. 0 uses Upscale by; with Width to 0, the shape is kept">Height to <input id="gen-hr-height" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this tall instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
-              <label data-key="cfg" title="CFG for the second pass. Empty takes the first pass's">CFG <input id="gen-hr-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for the second pass, 0 to 100. Empty takes the first pass's"></label>
+              <label title="Make it this wide instead of Upscale by. 0 uses Upscale by; with Height to 0, the shape is kept">Width to <input id="gen-hr-width" data-empty data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this wide instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
+              <label title="Make it this tall instead of Upscale by. 0 uses Upscale by; with Width to 0, the shape is kept">Height to <input id="gen-hr-height" data-empty data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this tall instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
+              <label data-key="cfg" title="CFG for the second pass. Empty takes the first pass's">CFG <input id="gen-hr-cfg" data-empty type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for the second pass, 0 to 100. Empty takes the first pass's"></label>
             </div>
             <div class="row">
               <label data-key="sampler" title="The sampler for the second pass. Same is the first pass's">Sampler <select id="gen-hr-sampler" title="The sampler for the second pass. Same is the first pass's"></select></label>
@@ -314,9 +313,9 @@
               <label title="The order the parts are made in. As found is the model's order, the surest first for each word">Order <select id="gen-ad-order" title="The order the parts are made in"><option value="found">As found</option><option value="left">Left to right</option><option value="largest">Largest first</option></select></label>
             </div>
             <div class="row stack">
-              <label title="Each part is made at about this many pixels square, in the part's shape, then put back. Empty: as many pixels as Create's size, never smaller than the part">Make at <input id="gen-ad-size" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="2048" step="64" value="" title="Each part is made at about this size square, 64 to 2048. Empty: Create's size"></label>
-              <label title="Steps for each part. Empty takes Create's">Steps <input id="gen-ad-steps" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="" title="Steps for each part, 1 to 1000. Empty takes Create's"></label>
-              <label data-key="cfg" title="CFG for each part. Empty takes Create's">CFG <input id="gen-ad-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for each part, 0 to 100. Empty takes Create's"></label>
+              <label title="Each part is made at about this many pixels square, in the part's shape, then put back. Empty: as many pixels as Create's size, never smaller than the part">Make at <input id="gen-ad-size" data-empty data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="2048" step="64" value="" title="Each part is made at about this size square, 64 to 2048. Empty: Create's size"></label>
+              <label title="Steps for each part. Empty takes Create's">Steps <input id="gen-ad-steps" data-empty data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="" title="Steps for each part, 1 to 1000. Empty takes Create's"></label>
+              <label data-key="cfg" title="CFG for each part. Empty takes Create's">CFG <input id="gen-ad-cfg" data-empty type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for each part, 0 to 100. Empty takes Create's"></label>
             </div>
             <div class="row">
               <label data-key="sampler" title="The sampler for each part. Same is Create's">Sampler <select id="gen-ad-sampler" title="The sampler for each part. Same is Create's"></select></label>
@@ -325,29 +324,6 @@
               <label data-key="model" title="The model each part is made again with. Same is Create's">Model <select id="gen-ad-checkpoint" title="The model each part is made again with. Same is Create's"></select></label>
             </div>
         </div>
-        </div>
-        <!-- ControlNet (etapp 5c, Forge's ControlNet unit): src/control-form.js, src/control.js. -->
-        <div id="gen-control" class="tab-body" data-drop role="tabpanel" aria-labelledby="gen-tab-control" hidden>
-          <div class="row gen-cn-head">
-            <button id="gen-cn-pick" class="ic-only ic-plus" title="The control picture: a file, or drop one here. Click to pick a file">Pick picture</button>
-            <button id="gen-cn-edit" class="ic-only ic-image" title="The picture in Edit, as it shows, is the control picture">From Edit</button>
-            <button id="gen-cn-clear" class="ic-only ic-x" title="Take the control picture out">Take out picture</button>
-          </div>
-          <div class="row">
-            <label title="What is made from the picture first. Canny: its edges, for a photo or a painting. Depth: a depth map of it. None: the picture is the control as it is, a line drawing or a depth map">Preprocessor <select id="gen-cn-module" title="What is made from the picture first: its edges (Canny), a depth map (Depth), or nothing (None)"></select></label>
-          </div>
-          <div class="row">
-            <label title="What the control is, for a Union model. Auto lets the model tell">Type <select id="gen-cn-type" title="What the control is, for a Union model. Auto lets the model tell"></select></label>
-          </div>
-          <div class="row stack">
-            <label title="How hard the picture steers, 0 to 2 (Forge's Control Weight)">Weight <input id="gen-cn-weight" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="2" step="0.05" value="1" title="How hard the picture steers, 0 to 2"></label>
-            <label title="When in the steps it starts steering, 0 to 1 (Forge's Starting Control Step)">Start <input id="gen-cn-start" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0" title="When in the steps it starts steering, 0 to 1"></label>
-            <label title="When in the steps it stops steering, 0 to 1. Lower leaves the model freer at the end (Forge's Ending Control Step)">End <input id="gen-cn-end" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="1" title="When in the steps it stops steering, 0 to 1"></label>
-          </div>
-          <div class="row stack" id="gen-cn-canny">
-            <label title="Canny's low threshold, 0.01 to 0.99: lower finds fainter edges (Forge's 100 of 255 is 0.4)">Low <input id="gen-cn-low" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="0.99" step="0.05" value="0.4" title="Canny's low threshold, 0.01 to 0.99"></label>
-            <label title="Canny's high threshold, 0.01 to 0.99: lower keeps more edges (Forge's 200 of 255 is 0.8)">High <input id="gen-cn-high" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="0.99" step="0.05" value="0.8" title="Canny's high threshold, 0.01 to 0.99"></label>
-          </div>
         </div>
       </div>
     </details>
@@ -467,6 +443,7 @@
       <div class="group-body">
         <div class="row stack">
           <label title="The model it is made with. Same as Create: Create's model, LoRAs and sampling. Or a model of its own, listed under its workflow, with the LoRAs, negative and sampling Create last had for that workflow. Create is not changed">Model <select id="ref-model"><option value="">Same as Create</option></select></label>
+          <button id="ref-pictures" class="ic-only ic-images" aria-haspopup="dialog" title="From pictures: the pictures a model that takes references works from here too, as image 1, image 2 and on in the Prompt">From pictures</button>
           <label title="How much changes, 0 to 1: 0 keeps the picture, 1 makes it anew (Forge's Denoising strength)">Strength <input id="ref-strength" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.75"></label>
         </div>
         <label class="ref-text" title="What the picture, or the part being redone, should be. A picture sent from Create brings its prompt here. The negative, the model and the LoRAs are Create's">Prompt <textarea id="ref-prompt" rows="2" spellcheck="false"></textarea></label>
@@ -705,7 +682,7 @@
     <div class="gen-top">
       <div class="gen-workflow-row">
         <label class="wide" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it">Workflow <select id="gen-workflow" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it"></select></label>
-        <button id="gen-gallery" class="ic-only ic-images" aria-haspopup="dialog" title="Gallery: the checkpoints, LoRAs and workflows as cards with their pictures, to search, filter and choose by a click">Gallery</button>
+        <button id="gen-gallery" class="ic-only ic-grid-four" aria-haspopup="dialog" title="Gallery: the checkpoints, LoRAs and workflows as cards with their pictures, to search, filter and choose by a click">Gallery</button>
         <button id="gen-workflow-load" class="ic-only ic-folder-open" title="Load workflow: make a workflow of your own from a ComfyUI workflow file (.json, or a .png from ComfyUI), and choose which of its fields Bloom shows">Load workflow</button>
       </div>
       <div id="gen-files" class="gen-files"></div>
@@ -727,18 +704,10 @@
         <textarea id="gen-negative" rows="2" spellcheck="false" data-tags title="What not to make. At CFG 1 it does nothing, and is greyed"></textarea>
         <div id="gen-negative-split" class="gen-split" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Negative height" aria-controls="gen-negative" title="Drag, or press Up and Down, to make the negative taller or lower; the LoRAs below follow"></div>
       </div>
-      <!-- References (etapp 5a, src/references.js): a row under the negative, shown when the workflow takes them or some are here.
-           The mockup had a group in the left panel; Create with every group open had no room for even its heading. -->
-      <div class="gen-text" id="gen-refs" data-drop hidden>
-        <div class="gen-text-head">
-          <span class="gen-refs-name ic-text ic-images" title="Pictures the workflow takes in with the prompt, which names them image 1, image 2 and on: a face to keep, a thing to put in, a picture to change. A klein workflow takes up to 4">References</span>
-          <span id="gen-refs-what" class="group-what" aria-live="polite"></span>
-        </div>
-        <div class="gen-refs" id="gen-refs-list" role="list" aria-label="References">
-          <button id="gen-ref-add" class="gen-ref gen-ref-add ic-only ic-plus" title="Add a picture from a file. A picture pasted with Ctrl+V, or a file or result dropped here, is added too">Add reference</button>
-          <button id="gen-ref-edit" class="gen-ref gen-ref-add ic-only ic-image" title="Add the picture in Edit, as it shows there (its visible layers)">From Edit</button>
-        </div>
-      </div>
+    </div>
+    <!-- Create makes a picture from text; pictures made from pictures have a box of their own (John, 2026-12-13; src/pictures.js). -->
+    <div class="gen-from-row">
+      <button id="gen-from-open" class="ic-text ic-images" data-drop aria-haspopup="dialog" title="Make a picture from pictures, with a model of its own: References (put the woman in image 1 on the street in image 2) or ControlNet (a picture that steers the shape). A picture dropped here, or pasted with Ctrl+V, goes in it">From pictures</button>
     </div>
     <!-- Generate right under the negative (John, 2026-12-09), where the eye is after writing the prompt -->
     <div class="gen-go">
@@ -763,7 +732,7 @@
   <div id="gen-lora-list" class="gen-lora-list" role="listbox" aria-label="LoRAs"></div>
   <div class="gen-pop-foot">
     <label class="check" title="List every LoRA, not only those for the workflow's family. Those of another family come last, dimmed: they do little or nothing here. A LoRA whose family is not known is always listed"><input type="checkbox" id="gen-lora-all">Show all</label>
-    <button id="gen-lora-pictures" class="ic-text ic-image" title="The LoRAs as pictures in the gallery, with their trigger words, base and Civitai page: a click puts one in this row">Pictures</button>
+    <button id="gen-lora-pictures" class="ic-text ic-grid-four" title="The LoRAs as pictures in the gallery, with their trigger words, base and Civitai page: a click puts one in this row">Pictures</button>
     <span id="gen-lora-count" class="note"></span>
   </div>
 </div>
@@ -808,10 +777,6 @@
   <div class="kajiba-settings-row">
     <label for="gen-ad-model" class="kajiba-settings-name" title="The model that finds the Detailer's parts: SAM 3 in ComfyUI's checkpoints folder, which finds what the Words name. Every pass uses it">Detailer model</label>
     <select id="gen-ad-model" title="The SAM 3 model that finds what the Detailer's Words name, from ComfyUI's checkpoints folder"></select>
-  </div>
-  <div class="kajiba-settings-row">
-    <label for="gen-cn-model" class="kajiba-settings-name" title="The ControlNet model, from ComfyUI's controlnet folder. A Union model (promax) takes every kind of picture">ControlNet model</label>
-    <select id="gen-cn-model" title="The ControlNet model, from ComfyUI's controlnet folder"></select>
   </div>
   <p class="kajiba-dialog-label">The models are the files in ComfyUI's folders; the lists fill once ComfyUI has started.</p>
   <div class="kajiba-settings-row">
@@ -957,6 +922,72 @@
   </div>
 </dialog>
 
+<!-- From pictures (src/pictures.js): the cards are built by the page. More shows how it is made in place of the size. -->
+<dialog id="gen-from" class="kajiba-dialog gen-from" aria-labelledby="gen-from-title" data-bounds data-drop tabindex="-1">
+  <h2 id="gen-from-title">From pictures</h2>
+  <div class="kajiba-tabs" role="tablist" aria-label="What the pictures are for">
+    <button id="gen-from-tab-references" role="tab" aria-selected="true" aria-controls="gen-from-panel" title="References: pictures a model takes in with the prompt, which names them image 1, image 2 and on: a face to keep, a thing to put in, a picture to change">References</button>
+    <button id="gen-from-tab-control" role="tab" aria-selected="false" aria-controls="gen-from-panel" title="ControlNet: up to three pictures whose edges or depth the new picture follows, as Forge's ControlNet">ControlNet</button>
+  </div>
+  <div id="gen-from-panel" role="tabpanel" aria-labelledby="gen-from-tab-references">
+    <div class="from-set">
+      <label class="from-wide" title="The model the picture is made with">Model <select id="gen-from-model" title="The model the picture is made with"></select><b id="gen-from-workflow"></b></label>
+      <div id="gen-from-basic" class="from-view">
+        <label class="from-size" title="The size of the picture made: Create's, or a picture's own">Size <select id="gen-from-size" title="The size of the picture made: Create's, or a picture's own (a much larger or smaller one in its shape, at the model's size)"></select></label>
+      </div>
+      <div id="gen-from-extra" class="from-view" hidden>
+        <label class="from-num" title="Steps of the sampler">Steps <input id="gen-from-steps" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="20" title="Steps of the sampler, 1 to 1000"></label>
+        <label class="from-num" title="CFG: how hard the prompt pulls">CFG <input id="gen-from-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="1" title="CFG: how hard the prompt pulls, 0 to 100"></label>
+        <label class="from-seed" title="The seed: the same one makes the same picture again. -1 takes a new one each time">Seed <input id="gen-from-seed" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-1" max="9007199254740991" step="1" value="-1" title="The seed: the same one makes the same picture again. -1 takes a new one each time"></label>
+        <label class="from-mid" title="The sampler">Sampler <select id="gen-from-sampler" title="The sampler"></select></label>
+        <label class="from-mid" title="The scheduler">Scheduler <select id="gen-from-scheduler" title="The scheduler"></select></label>
+        <label class="check" title="Hires fix: a second pass at a larger size, with the settings Create has for this workflow"><input id="gen-from-hires" type="checkbox" title="Hires fix: a second pass at a larger size, with the settings Create has for this workflow"> Hires fix</label>
+        <label class="check" title="Detailer: the passes that are on in Create, on the picture made"><input id="gen-from-detail" type="checkbox" title="Detailer: the passes that are on in Create, on the picture made"> Detailer</label>
+      </div>
+      <button id="gen-from-more" class="ic-only ic-sliders" aria-pressed="false" aria-controls="gen-from-extra" title="More: steps, CFG, seed, sampler and scheduler, Hires fix and the Detailer, in place of the size">More</button>
+    </div>
+    <div id="gen-from-references" class="from-cards" role="list" aria-label="References"></div>
+    <div id="gen-from-control" class="from-control" hidden></div>
+    <div class="from-text">
+      <label title="What to make. Empty takes Create's prompt, with its styles">Prompt <textarea id="gen-from-prompt" rows="4" spellcheck="false" data-tags title="What to make. Empty takes Create's prompt, with its styles"></textarea></label>
+      <label title="What not to make. Empty takes Create's negative">Negative <textarea id="gen-from-negative" rows="4" spellcheck="false" data-tags title="What not to make. Empty takes Create's negative"></textarea></label>
+    </div>
+    <div class="from-loras">
+      <label class="check" title="Ticked: the LoRAs Create has for this workflow go along. Not ticked: no LoRA is loaded, also none named in the prompt"><input id="gen-from-loras" type="checkbox" checked title="Ticked: the LoRAs Create has for this workflow go along. Not ticked: no LoRA is loaded, also none named in the prompt"> Use the same LoRAs</label>
+      <span id="gen-from-along"></span>
+    </div>
+  </div>
+  <p id="gen-from-status" class="kajiba-dialog-status" role="status"></p>
+  <div class="kajiba-dialog-buttons">
+    <span id="gen-from-count"></span>
+    <button id="gen-from-close" title="Close the box: the pictures and the settings stay for the next time (Escape)">Close</button>
+    <button id="gen-from-run" class="primary ic-text ic-sparkle" title="Make it with the model and settings here (Ctrl+Enter)">Generate</button>
+  </div>
+</dialog>
+
+<!-- One ControlNet picture of From pictures, with its settings: src/pictures.js makes three of it, the number after each id. -->
+<template id="gen-cn-unit">
+  <div class="from-card" role="group">
+    <div class="from-top">
+      <label class="check" title="Ticked: this picture steers the one made. Not ticked: it is left out, with its settings kept"><input id="gen-cn-on" type="checkbox" title="Ticked: this picture steers the one made. Not ticked: it is left out, with its settings kept"> Picture</label>
+      <div class="from-file"></div>
+    </div>
+    <div class="from-slot"></div>
+    <div class="from-fields">
+      <label title="The ControlNet model, from ComfyUI's controlnet folder. A Union model (promax) takes every kind of picture">ControlNet model <select id="gen-cn-model" title="The ControlNet model, from ComfyUI's controlnet folder"></select></label>
+      <label title="What is made from the picture first. Canny: its edges, for a photo or a painting. Depth: a depth map of it. None: the picture is the control as it is, a line drawing or a depth map">Preprocessor <select id="gen-cn-module" title="What is made from the picture first: its edges (Canny), a depth map (Depth), or nothing (None)"></select></label>
+      <label title="What the control is, for a Union model. Auto lets the model tell">Type <select id="gen-cn-type" title="What the control is, for a Union model. Auto lets the model tell"></select></label>
+      <div class="from-numbers">
+        <label title="How hard the picture steers, 0 to 2 (Forge's Control Weight)">Weight <input id="gen-cn-weight" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="2" step="0.05" value="1" title="How hard the picture steers, 0 to 2"></label>
+        <label title="When in the steps it starts steering, 0 to 1 (Forge's Starting Control Step)">Start <input id="gen-cn-start" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0" title="When in the steps it starts steering, 0 to 1"></label>
+        <label title="When in the steps it stops steering, 0 to 1. Lower leaves the model freer at the end (Forge's Ending Control Step)">End <input id="gen-cn-end" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="1" title="When in the steps it stops steering, 0 to 1"></label>
+        <label title="Canny's low threshold, 0.01 to 0.99: lower finds fainter edges (Forge's 100 of 255 is 0.4)">Low <input id="gen-cn-low" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="0.99" step="0.05" value="0.4" title="Canny's low threshold, 0.01 to 0.99"></label>
+        <label title="Canny's high threshold, 0.01 to 0.99: lower keeps more edges (Forge's 200 of 255 is 0.8)">High <input id="gen-cn-high" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="0.99" step="0.05" value="0.8" title="Canny's high threshold, 0.01 to 0.99"></label>
+      </div>
+    </div>
+  </div>
+</template>
+
 <footer id="status" role="status">Ready</footer>
 
 <script src="../../shared/keys.js"></script>
@@ -986,18 +1017,18 @@
 <script src="src/engine.js"></script>
 <script src="src/prompt.js"></script>
 <script src="src/own-form.js"></script>
+<script src="src/control-form.js"></script>
 <script src="src/png-info.js"></script>
 <script src="src/gen-form.js"></script>
 <script src="src/gen-menus.js"></script>
 <script src="src/own.js"></script>
 <script src="src/generate.js"></script>
 <script src="src/ref-form.js"></script>
-<script src="src/references.js"></script>
-<script src="src/control-form.js"></script>
-<script src="src/control.js"></script>
 <script src="src/detail-form.js"></script>
 <script src="src/detailer.js"></script>
 <script src="src/refine-form.js"></script>
+<script src="src/pictures-form.js"></script>
+<script src="src/pictures.js"></script>
 <script src="src/spot-form.js"></script>
 <script src="src/spots.js"></script>
 <script src="src/refine.js"></script>

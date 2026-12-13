@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const Lookup = require('../main/lookup.js');
 const Client = require('../main/civitai-client.js');
 const Library = require('../main/library.js');
+const FamilyNote = require('../main/family-note.js');
 const FakeCivitai = require('./helpers/fake-civitai.js');
 
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'civitai', name + '.json'), 'utf8'));
@@ -112,6 +113,26 @@ test('not found: the record keeps the SHA256, and the retry a month later asks w
   now = new Date('2026-12-01T00:00:00Z');
   await look.one(file, 'lora');
   assert.deepStrictEqual(server.asked, ['/api/v1/model-versions/by-hash/' + 'c'.repeat(64)]);
+});
+
+test('Civitai\'s "sd version" replaces the one Bloom noted from the file, never a person\'s; what is written while it looks stays', async () => {
+  const dir = folder(), json = path.join(dir, 'a.json'), file = path.join(dir, 'a.safetensors');
+  safetensors(file, 100);
+  const write = (data) => fs.writeFileSync(json, JSON.stringify(data));
+  const look = async (baseModel, before, during) => {
+    write(before);
+    const version = { id: 1, modelId: 2, baseModel, images: [], files: [] };
+    const api = { versionByHash: async () => { if (during) write(during); return version; }, model: async () => ({ id: 2, name: 'M', modelVersions: [] }) };
+    await Lookup.create({ api }).one(file, 'lora');
+    return JSON.parse(fs.readFileSync(json, 'utf8'));
+  };
+  const noted = FamilyNote.add({}, 'moss', 1, 'lora');
+  assert.strictEqual(noted['sd version'], 'moss');
+  assert.strictEqual((await look('Krea 2', noted))['sd version'], 'krea');
+  assert.strictEqual((await look('Not known', noted))['sd version'], 'moss', 'Civitai says none Forge has');
+  assert.strictEqual((await look('Krea 2', { 'sd version': 'moss' }))['sd version'], 'moss', 'a person\'s');
+  const after = await look('Krea 2', {}, { notes: 'written while it looked' });
+  assert.deepStrictEqual([after.notes, after.civitai_lookup.status], ['written while it looked', 'found']);
 });
 
 test('a LoRA linked by hand in LoRA Info stays linked when its hash is not found', async (t) => {

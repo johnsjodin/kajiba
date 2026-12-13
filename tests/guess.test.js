@@ -102,6 +102,7 @@ test('what ComfyUI lacks is named: a node type, and a value its list has not got
   assert.equal(page.fields.width.list.find((c) => c.input === 'width').value, 'from another node');
   assert.deepEqual(page.fields.text_encoders.guess, [0]);
   assert.ok(page.families.some((f) => f.id === 'krea2' && f.label === 'Krea 2'));
+  assert.ok(!page.families.some((f) => f.id === 'xl' || f.id === 'nopicture'), 'a file\'s, never a workflow\'s');
   assert.equal(JSON.stringify(page).includes('Infinity'), false);
 });
 

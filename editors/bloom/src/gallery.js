@@ -77,7 +77,7 @@
   const LOCAL_SORTS = [{ value: 'name', label: 'Name' }, { value: 'newest', label: 'Newest' }, { value: 'used', label: 'Most used' }];
   const WORDS_TITLE = $('gen-pics-words').title; // what the words box says on this computer, where its words can be chosen
 
-  const entries = (kind) => (kind === 'loras' ? Gen.loras() : kind === 'models' ? models : Gen.workflows());
+  const entries = (kind) => (kind === 'loras' ? Gen.loras() : kind === 'models' ? models : Gen.createWorkflows());
   // The line under the grid is one line, with the whole of it (and a download's folder) in its hover text (UX review 8, M4).
   const status = (text, error = false, more = '') => {
     const line = $('gen-pics-status');
@@ -112,7 +112,7 @@
     $('gen-pics-search').value = opts.search || '';
     const family = $('gen-pics-family');
     family.textContent = '';
-    for (const f of G.families(Gen.workflows())) family.append(new Option(f.label, f.value));
+    for (const f of G.families(Gen.createWorkflows())) family.append(new Option(f.label, f.value));
     const mine = Gen.workflow() && Gen.workflow().family;
     family.value = opts.all || !mine ? G.ALL : mine;
     // Find on Civitai still running from before the box closed says where it is.
@@ -281,7 +281,7 @@
     if (other && kind === 'loras') why = '. Another family: it does little or nothing with this workflow';
     else if (other && kind === 'workflows') why = '. Another family than the workflow chosen when the gallery opened';
     else if (other) {
-      const flow = G.workflowFor(e, Gen.workflow(), Gen.workflows());
+      const flow = G.workflowFor(e, Gen.workflow(), Gen.createWorkflows());
       why = flow ? '. Another family: the click chooses ' + flow + ' with it' : '. No workflow in Create takes it';
     }
     return G.nameOf(kind, e) + (e.title && e.title !== e.stem ? ' (' + e.title + ')' : '') + '. ' + what + why;
@@ -428,7 +428,7 @@
         const why = await Gen.chooseWorkflow(entry.name);
         status(why || 'Chose ' + entry.name, !!why);
       } else {
-        const before = Gen.workflow() && Gen.workflow().name, name = G.workflowFor(entry, Gen.workflow(), Gen.workflows());
+        const before = Gen.workflow() && Gen.workflow().name, name = G.workflowFor(entry, Gen.workflow(), Gen.createWorkflows());
         const why = name ? await Gen.chooseModel(name, entry.name) : 'No workflow in Create takes ' + entry.stem;
         status(why || 'Chose ' + entry.stem + ' in Model' + (name !== before ? ', with the workflow ' + name : ''), !!why);
       }
