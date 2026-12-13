@@ -42,7 +42,10 @@ const MAX_BATCH = 16;
 const MAX_LORAS = 32;
 const MAX_OVER = 4096; // the most steps a schedule takes (ComfyUI's Flux2Scheduler and BasicScheduler: 4096 and 10000)
 
-const isId = (v) => typeof v === 'string' && /^[A-Za-z0-9_:.-]{1,64}$/.test(v);
+// A name every object has ("constructor"): as a node's id, its type or the family it would find something in any table it is looked up
+// in (main/derive.js, /object_info), so a file with one is refused here, where every workflow comes in.
+const isBuiltIn = (v) => v in {};
+const isId = (v) => typeof v === 'string' && /^[A-Za-z0-9_:.-]{1,64}$/.test(v) && !isBuiltIn(v);
 const isLink = (v) => Array.isArray(v) && v.length === 2 && isId(String(v[0])) && Number.isInteger(v[1]) && v[1] >= 0;
 const field = (v) => v && typeof v === 'object' && isId(String(v.node)) && typeof v.input === 'string';
 
@@ -60,27 +63,31 @@ function read(text, from = 'the workflow') {
   if (!KINDS.includes(w.kind)) bad('its kind is not one of ' + KINDS.join(', '));
   if (!w.graph || typeof w.graph !== 'object' || !Object.keys(w.graph).length) bad('it has no graph');
   for (const [id, node] of Object.entries(w.graph)) {
-    if (!isId(id) || !node || typeof node.class_type !== 'string' || !node.inputs || typeof node.inputs !== 'object') bad('node ' + id + ' is not a node in the API form');
+    if (!isId(id) || !node || typeof node.class_type !== 'string' || isBuiltIn(node.class_type) || !node.inputs || typeof node.inputs !== 'object') bad('node ' + id + ' is not a node in the API form');
   }
   const has = (f) => Object.prototype.hasOwnProperty.call(w.graph, String(f.node)) && Object.prototype.hasOwnProperty.call(w.graph[f.node].inputs, f.input);
-  const controls = w.controls || {};
-  for (const [key, f] of Object.entries(controls)) {
-    if (!KEYS[key]) bad('it has a control Bloom does not know: ' + key);
-    const fields = KEYS[key] === 'choices' ? f : [f];
+  const controls = {};
+  // Only what Bloom knows of a control is kept: a file can say more, and it would go along to the page and into the saved picture.
+  const kept = (f) => ({ node: String(f.node), input: f.input, ...(f.builtin === undefined ? {} : { builtin: f.builtin }) });
+  for (const [key, f] of Object.entries(w.controls || {})) {
+    if (!Object.hasOwn(KEYS, key)) bad('it has a control Bloom does not know: ' + key);
+    const many = KEYS[key] === 'choices', fields = many ? f : [f];
     if (!Array.isArray(fields) || !fields.every((one) => field(one) && has(one))) bad('its control ' + key + ' points at no field in the graph');
     if (f.builtin !== undefined) {
       if (key !== 'vae') bad(key + ' cannot be in the checkpoint');
       if (!isLink(f.builtin) || !w.graph[f.builtin[0]]) bad('vae: its place in the checkpoint is not a node\'s output');
     }
+    controls[key] = many ? f.map(kept) : kept(f);
   }
   if (w.loras) {
     if (!isLink(w.loras.model) || !w.graph[w.loras.model[0]]) bad('its LoRA place is not a node\'s output');
     if (w.loras.clip && (!isLink(w.loras.clip) || !w.graph[w.loras.clip[0]])) bad('its LoRA place for the text encoder is not a node\'s output');
   }
-  if (!Array.isArray(w.outputs) || !w.outputs.length || !w.outputs.every((id) => w.graph[id])) bad('it says no node gives the pictures');
-  const own = Own.read(w.own, w.graph, bad);
+  if (!Array.isArray(w.outputs) || !w.outputs.length || !w.outputs.every((id) => Object.hasOwn(w.graph, String(id)))) bad('it says no node gives the pictures');
+  const own = Own.read(w.own, w.graph, bad), family = String(w.family || '');
+  if (isBuiltIn(family)) bad('its family is not a name for one');
   return {
-    name: w.name.trim(), family: String(w.family || ''), kind: w.kind, source: w.source || {}, graph: w.graph,
+    name: w.name.trim(), family, kind: w.kind, source: w.source || {}, graph: w.graph,
     controls, loras: w.loras || null, outputs: w.outputs.map(String), own,
   };
 }

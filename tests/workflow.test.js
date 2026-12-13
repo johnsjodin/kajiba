@@ -131,6 +131,28 @@ test('a broken workflow file says what is wrong', () => {
   bad({ outputs: ['2'] }, /no node gives the pictures/);
 });
 
+test('a name every object has is refused as a node, its type, a control or the family; a control keeps only what Bloom knows', () => {
+  const file = () => JSON.parse(fs.readFileSync(path.join(DIR, 'krea2-turbo-t2i.json'), 'utf8'));
+  const refused = (change, why) => {
+    const w = file();
+    change(w);
+    assert.throws(() => Workflow.read(JSON.stringify(w), 'x.json'), why);
+  };
+  for (const name of ['constructor', 'toString', 'hasOwnProperty']) {
+    refused((w) => { w.graph[name] = w.graph['3']; }, /is not a node in the API form/);
+    refused((w) => { w.graph['3'].class_type = name; }, /node 3 is not a node in the API form/);
+    refused((w) => { w.controls[name] = w.controls.seed; }, /a control Bloom does not know/);
+    refused((w) => { w.family = name; }, /its family/);
+    refused((w) => { w.loras = { model: [name, 0] }; }, /its LoRA place/);
+    refused((w) => { w.outputs = [name]; }, /no node gives the pictures/);
+  }
+  const w = file();
+  w.controls.seed = { ...w.controls.seed, more: 'x'.repeat(1000) };
+  w.controls.text_encoders = w.controls.text_encoders.map((f) => ({ ...f, more: 1 }));
+  assert.deepEqual(Workflow.read(JSON.stringify(w), 'x.json').controls, krea().controls);
+  assert.deepEqual(krea().controls, file().controls, 'all a file of Kajiba\'s own says is kept');
+});
+
 test('a page is told each control with the workflow\'s own value; a folder\'s bad file is named and the others still read', (t) => {
   const d = Workflow.describe(krea());
   assert.equal(d.name, 'Krea 2 Turbo: text to image');
