@@ -55,7 +55,7 @@ function writable(dir) {
 
 // Bloom's engine and its pages: the rules, tested apart from Electron (main/comfy-setup.js).
 const OwnNodes = require('./own-nodes.js');
-const { engineOptions, forgeFolder, onNavigate, pageWrites } = require('./comfy-setup.js');
+const { editorOf, engineOptions, forgeFolder, onNavigate, pageWrites } = require('./comfy-setup.js');
 
 function register() {
   const access = Access.create();
@@ -121,6 +121,8 @@ function register() {
   const civitaiKey = CivitaiKey.create({ get: () => settings.civitaiKey, set: (text) => remember({ civitaiKey: text }), crypt, forge: forgeNow });
   const civitai = CivitaiClient.create({ base: process.env.KAJIBA_CIVITAI || CivitaiClient.API, key: civitaiKey.key });
   const lookup = Lookup.create({ api: civitai, log: (text) => logTo('bloom', text) });
+  // FFmpeg: shipped with the packaged app, else from KAJIBA_FFMPEG or the PATH.
+  const tools = FF.locate(app.isPackaged ? process.resourcesPath : null);
   // The queue (main/runner.js). Its pictures go in the page's project, or in the Pictures folder (picturesFor); each job's events go
   // to the page that asked for it, and only there.
   const runner = Runner.create({
@@ -128,6 +130,8 @@ function register() {
     version: () => engine.state().version || '', workflow: workflowNamed, workflows: () => [...workflows.all.values()], library,
     send: (event, owner) => { if (owner && !owner.isDestroyed()) owner.send('comfy:job', event); },
     log: (text) => logTo('comfyui', text),
+    // Cut's Create: FFmpeg writes the clip, and the page that asked reads it as a file it was handed.
+    ...(tools ? { clip: (frames, how) => FF.fromFrames(tools, frames, how) } : {}), made: (file) => access.grantFile(file),
     lookup, mostHeld: Number(process.env.KAJIBA_MOST_HELD) || undefined, // a test's: a few bytes stand for a long Create
   });
   // The gallery's downloads from Civitai (main/civitai-download.js): through Motrix when it runs, else by Kajiba. KAJIBA_MOTRIX is
@@ -455,9 +459,8 @@ function register() {
   handle('presets:cancel', (win, id) => saving.cancel(win, id));
   handle('presets:remove', (win, kind, name) => Presets.remove(presetsDir, kind, name, trash));
 
-  // ---- FFmpeg (shipped with the packaged app, else from KAJIBA_FFMPEG or the PATH) ----
+  // ---- FFmpeg (`tools`, above) ----
 
-  const tools = FF.locate(app.isPackaged ? process.resourcesPath : null);
   // Temp folders of exports that were cut short in an earlier run (the app closed or crashed mid-way).
   try {
     FF.sweepTemp();
@@ -535,9 +538,15 @@ function register() {
     logTo(kind, String(text).slice(0, Log.MAX_ENTRY + 1));
   });
 
-  handle('comfy:start', () => {
-    importOnce();
-    return engine.start();
+  // Cut's Create runs ComfyUI lean (main/comfy.js); the import from Forge is Bloom's.
+  handle('comfy:start', (win) => {
+    const lean = editorOf(win.webContents.getURL()) === 'cut';
+    if (!lean) importOnce();
+    return engine.start(lean);
+  });
+  handle('comfy:clipFiles', () => {
+    ready();
+    return runner.clipFiles();
   });
   handle('comfy:state', () => engine.state());
   const ready = () => {
@@ -783,21 +792,25 @@ function register() {
   // A job: { workflow, values, loras, styles, count }. Its id now, the rest as comfy:job events to this page.
   handle('comfy:run', (win, request) => {
     ready();
-    return runner.run(request && typeof request === 'object' ? request : {}, win.webContents, () => picturesFor(win));
+    const cut = editorOf(win.webContents.getURL()) === 'cut';
+    return runner.run(request && typeof request === 'object' ? request : {}, win.webContents, () => (cut ? clipsFor(win) : picturesFor(win)));
   });
   // Where a page's pictures go (docs/first-run.md; John, 2026-12-11: "Per projekt när ett projekt är öppet"): the open project's
   // image\output, else the Pictures folder. The project is the page's own, read from its address, where KajibaProject keeps it
   // (shared/project-ui.js), so it is the one the page shows. A project that is gone is said, not made again.
-  function picturesFor(win) {
+  // A clip from Cut's Create goes the same way: the project's video\output, else video\ in the Pictures folder.
+  const picturesFor = (win) => madeIn(win, 'bloom', folderOf('outputRoot'));
+  const clipsFor = (win) => madeIn(win, 'cut', path.join(folderOf('outputRoot'), 'video'));
+  function madeIn(win, editor, without) {
     let project = null;
     try {
       project = Session.projectFrom(new URL(win.webContents.getURL()).search);
     } catch {
       project = null;
     }
-    if (!project) return folderOf('outputRoot');
+    if (!project) return without;
     if (!fs.existsSync(Projects.projectDir(root(), project))) throw new Error('The project ' + project + ' is not in ' + root() + ' any more: open another, or close it (File > Close project)');
-    return path.join(Projects.editorDir(root(), project, 'bloom'), Output.FOLDER);
+    return path.join(Projects.editorDir(root(), project, editor), Output.FOLDER);
   }
   // A picture Create held for the Detailer, saved as the page made it (main/runner.js keep): only this page's, once.
   handle('comfy:keep', (win, held, picture, passes) => runner.keep(held, picture === null ? null : String(picture), Array.isArray(passes) ? passes : [], win.webContents));

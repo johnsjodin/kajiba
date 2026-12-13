@@ -39,13 +39,15 @@ function forgeKey(forge) {
   }
 }
 
-const isBloom = (url) => /^kajiba:\/\/app\/editors\/bloom\/index\.html/.test(String(url || ''));
+// The editor a page is when ComfyUI works for it: 'bloom', 'cut' (Create) or null.
+const editorOf = (url) => (/^kajiba:\/\/app\/editors\/(bloom|cut)\/index\.html/.exec(String(url || '')) || [])[1] || null;
+const isBloom = (url) => editorOf(url) === 'bloom';
 
-// A page that goes from `was` to `url`: its jobs stop when it was Bloom (a new Bloom page is a new page, its old jobs no one's), and
-// ComfyUI lets go of its models when it leaves Bloom for something else.
-const onNavigate = (was, url) => ({ cancel: isBloom(was), free: isBloom(was) && !isBloom(url) });
+// A page that goes from `was` to `url`: its jobs stop when it was Bloom or Cut (a new Bloom page is a new page, its old jobs no
+// one's), and ComfyUI lets go of its models when it leaves that editor for something else.
+const onNavigate = (was, url) => ({ cancel: !!editorOf(was), free: !!editorOf(was) && editorOf(was) !== editorOf(url) });
 
 // The logs a page may write: its editor's. ComfyUI's is written only by the main process, with ComfyUI's own words.
 const pageWrites = (kind) => kind !== 'comfyui' && Log.isKind(kind);
 
-module.exports = { engineOptions, forgeFolder, forgeKey, isBloom, onNavigate, pageWrites };
+module.exports = { engineOptions, forgeFolder, forgeKey, editorOf, isBloom, onNavigate, pageWrites };

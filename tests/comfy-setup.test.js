@@ -64,6 +64,12 @@ test('a page that leaves Bloom has its jobs stopped and ComfyUI\'s models let go
   assert.deepEqual(S.onNavigate(start, bloom), { cancel: false, free: false });
   assert.deepEqual(S.onNavigate('', start), { cancel: false, free: false });
   assert.equal(S.isBloom('kajiba://app/editors/bloomx/index.html'), false);
+  // Cut has ComfyUI too (Create): the same rules, and from the one to the other lets go as well.
+  const cut = 'kajiba://app/editors/cut/index.html';
+  assert.deepEqual([S.editorOf(cut + '?project=a'), S.editorOf(bloom), S.editorOf(start), S.editorOf(undefined)], ['cut', 'bloom', null, null]);
+  assert.deepEqual(S.onNavigate(cut, start), { cancel: true, free: true });
+  assert.deepEqual(S.onNavigate(cut, cut + '?project=a'), { cancel: true, free: false });
+  assert.deepEqual(S.onNavigate(bloom, cut), { cancel: true, free: true });
 });
 
 test('a page writes its editor\'s log, never ComfyUI\'s or one that is not there', () => {

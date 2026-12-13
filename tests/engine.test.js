@@ -176,3 +176,42 @@ test('free asks ComfyUI to let go of its models and memory', async (t) => {
   assert.equal(await engine.free(), true);
   assert.match(fs.readFileSync(log, 'utf8'), /POST \/free \{"unload_models":true,"free_memory":true\}/);
 });
+
+test('Cut\'s Create has ComfyUI started lean: one started for Bloom starts anew, and back again', { timeout: 30000 }, async (t) => {
+  const port = await freePort(), log = path.join(tmp(t), 'asked.log');
+  const engine = Engine.create({ port, command: fake(port, '--log', log), every: 30 });
+  t.after(() => engine.stop());
+  const lean = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter((l) => l === 'LEAN').length : 0);
+  assert.equal((await engine.start()).state, 'ready');
+  const first = engine.pid();
+  await engine.start();
+  assert.deepEqual([engine.pid(), lean()], [first, 0]);
+  assert.equal((await engine.start(true)).state, 'ready');
+  const second = engine.pid();
+  assert.notEqual(second, first);
+  assert.equal(lean(), 1);
+  await engine.start(true);
+  assert.equal(engine.pid(), second, 'lean already: the same one');
+  // Asked the other way while it starts: the last one asked for is what runs, and only one.
+  engine.stop();
+  const early = engine.start();
+  while (!engine.pid()) await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await engine.start(true)).state, 'ready');
+  assert.equal(lean(), 2);
+  await early;
+  assert.equal(engine.state().state, 'ready');
+});
+
+test('a ComfyUI that was already running is used as it is, also by Cut', { timeout: 20000 }, async (t) => {
+  const port = await freePort(), theirs = Engine.create({ port, command: fake(port), every: 30 });
+  t.after(() => theirs.stop());
+  await theirs.start();
+  const engine = Engine.create({ port, command: fake(port), every: 30 });
+  assert.deepEqual([(await engine.start()).ours, (await engine.start(true)).ours, engine.pid()], [false, false, null]);
+});
+
+test('lean is ComfyUI\'s --cache-none, before the folder option, which takes every name after it', () => {
+  const R = 'C:\\AI\\ComfyUI', way = { python: path.join(R, 'python.exe'), main: path.join(R, 'main.py'), args: [], dir: R };
+  assert.deepEqual(Comfy.command(way, 8189, 'D:\\nodes.yaml', true).args.slice(-4), ['--disable-auto-launch', '--cache-none', '--extra-model-paths-config', 'D:\\nodes.yaml']);
+  assert.ok(!Comfy.command(way, 8189).args.includes('--cache-none'));
+});

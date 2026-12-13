@@ -16,6 +16,7 @@ const Library = require('./library.js');
 const Own = require('./own-controls.js');
 const LocalFiles = require('./local-files.js');
 const Png = require('./png.js');
+const Wan = require('./wan.js');
 
 const MAX_COUNT = 100;
 // A LoRA row from the page as the job keeps it: its chosen trigger words bounded here too, not only by the page's form, since they
@@ -135,7 +136,8 @@ function failure(message, detail) {
 
 // options: port, root() (the folder the day folders go in when a job is given none, run's `folderOf`), workflow(name) (the read workflow, or an error), send(event), random,
 // library (main/library.js: styles(), wildcard(name); none: no styles or wildcards), log(text) (ComfyUI's error log, main/log.js:
-// a job that ended in an error, with the workflow, the run and what ComfyUI said).
+// a job that ended in an error, with the workflow, the run and what ComfyUI said), clip(frames, { fps, text }) (Cut's Create: PNGs
+// as one MP4's bytes, main/ffmpeg.js; none: no FFmpeg, so no clips), made(file) (told of each clip saved).
 function create(options) {
   const port = options.port || Comfy.PORT;
   const clientId = 'kajiba-' + Math.random().toString(36).slice(2, 10);
@@ -252,7 +254,11 @@ function create(options) {
       if (job.early) job.early.push(data);
       return;
     }
-    if (msg.type === 'progress') emit(job, 'progress', { value: d.value, max: d.max, run: job.run, runs: job.seeds.length });
+    if (msg.type === 'progress' && job.workflow.passes) {
+      // A clip's two samplers count as one; a node that is neither (the VAE) says nothing of the steps.
+      const at = Wan.stepOf(job.workflow, d);
+      if (at) emit(job, 'progress', { ...at, run: job.run, runs: job.seeds.length });
+    } else if (msg.type === 'progress') emit(job, 'progress', { value: d.value, max: d.max, run: job.run, runs: job.seeds.length });
     else if (msg.type === 'executed' && job.workflow.outputs.includes(String(d.node))) job.pictures.push(...((d.output && d.output.images) || []));
     else if (msg.type === 'execution_error') {
       const node = 'Node ' + d.node_id + (d.node_type ? ' (' + d.node_type + ')' : '') + (d.exception_type ? ', ' + d.exception_type : '');
@@ -303,6 +309,10 @@ function create(options) {
     if (how === 'interrupted') return false;
     if (!job.pictures.length) throw new Error('ComfyUI made no picture: the workflow\'s picture nodes did not run');
     const version = options.version ? options.version() : '';
+    if (job.workflow.kind === 'video') {
+      await keepClip(job, seed, made.prompt, version);
+      return true;
+    }
     const batch = job.values.batch || 1;
     for (const [i, p] of job.pictures.entries()) {
       const png = await fetchPicture(p);
@@ -321,6 +331,20 @@ function create(options) {
     return true;
   }
 
+  // A clip's frames, fetched and saved as one MP4 with its settings in it (Cut's Create).
+  async function keepClip(job, seed, prompt, version) {
+    const { width, height, frames } = job.values;
+    if (job.pictures.length !== frames) throw new Error('ComfyUI made ' + job.pictures.length + ' frames, not ' + frames);
+    emit(job, 'saving', { run: job.run, runs: job.seeds.length });
+    const pngs = [];
+    for (const p of job.pictures) pngs.push(await fetchPicture(p));
+    const text = Output.clipText({ ...job.record, prompt, seed, width, height, frames, steps: Wan.STEPS, model: job.workflow.model }, version);
+    const file = Output.saveClip(job.folder, await options.clip(pngs, { fps: Wan.FPS, text }), seed);
+    savedFiles.add(path.resolve(file));
+    if (options.made) options.made(file);
+    emit(job, 'result', { file, seed, prompt, width, height, frames, run: job.run, runs: job.seeds.length });
+  }
+
   async function interrupt(job) {
     if (!job.promptId) return;
     await Comfy.request(port, 'POST', '/queue', { delete: [job.promptId] }).catch(() => {});
@@ -332,6 +356,8 @@ function create(options) {
     const all = await objectInfo();
     const missing = missingNodes(all, job.workflow);
     if (missing.length) throw new Error('ComfyUI has no ' + missing.join(', ') + ': a node pack this workflow needs is not installed');
+    // What an earlier picture or clip left in memory goes first: Wan needs all there is.
+    if (job.workflow.kind === 'video') await Comfy.request(port, 'POST', '/free', { unload_models: true, free_memory: true }).catch(() => {});
     job.lists = { ...listsFor(all, job.workflow, (await comfyFolders()).isFinder), allLoras: lorasOf(all) };
     job.context = await promptContext(job);
     const first = Prompt.compose(job, job.seeds[0], job.context);
@@ -377,11 +403,35 @@ function create(options) {
     }
   }
 
+  // A picture or two from Cut's Create as a clip (main/wan.js). Its files are the ones ComfyUI has, so `info` must be there (clipFiles).
+  function clipJob(request, upload) {
+    if (!options.clip) throw new Error('FFmpeg is not there, and it writes the clips');
+    if (!info) throw new Error('Ask for Wan\'s files first');
+    const values = Wan.valuesOf(request.values), images = request.images || {};
+    const at = (key, what) => {
+      const png = pngIn(images[key], what, MAX_HELD);
+      if (png.readUInt32BE(16) !== values.width || png.readUInt32BE(20) !== values.height) throw new Error(what + ' must be ' + values.width + ' × ' + values.height + ', the size of the clip');
+      return upload(key, png);
+    };
+    const uploads = [at('first', 'The first frame')], loop = request.loop === true;
+    if (!loop && images.last !== undefined) uploads.push(at('last', 'The last frame'));
+    const last = loop ? uploads[0] : uploads[1];
+    const name = (key) => (typeof request[key] === 'string' ? request[key].slice(0, 200) : null);
+    return { workflow: Wan.clip(Wan.filesIn(info), values, uploads[0].name, last ? last.name : null), uploads, values, record: { from: name('from'), to: last ? name('to') : null, loop } };
+  }
+
+  // Wan's files in what ComfyUI has now, for Cut's Create: { missing } in words, none when a clip can be made.
+  async function clipFiles() {
+    forget();
+    return { missing: Wan.filesIn(await objectInfo()).missing.concat(options.clip ? [] : ['FFmpeg, which writes the clips']) };
+  }
+
   // The workflow and the pictures to upload for a job of `kind`: Generate's as it is; Refine and Inpaint made from it
   // (main/derive.js), with the page's picture and mask in ComfyUI's temp folder, each under a name made of its bytes and this run of Kajiba's key.
   function jobWorkflow(request) {
     const kind = request.kind === undefined ? 'generate' : request.kind;
     const upload = (part, png) => ({ name: clientId + '_' + crypto.createHmac('sha256', nameKey).update(png).digest('hex').slice(0, 32) + '_' + part + '.png', png });
+    if (kind === 'video') return clipJob(request, upload);
     // Edit's Image > Upscale: the picture through an upscale model, with no workflow of the user's (main/derive.js upscale).
     if (kind === 'upscale') {
       const image = upload('image', pngIn((request.images || {}).image, 'The picture'));
@@ -461,8 +511,8 @@ function create(options) {
   // when it is asked for, so that a project taken away since stops only what would write in it.
   function run(request, owner = null, folderOf = options.root) {
     const id = nextId++;
-    const { workflow, uploads, control, ownPictures } = jobWorkflow(request);
-    const values = { ...(request.values || {}) };
+    const { workflow, uploads, control, ownPictures, values: checked, record } = jobWorkflow(request);
+    const values = { ...(request.values || {}), ...checked };
     const count = request.count === undefined ? 1 : Number(request.count);
     if (!Number.isInteger(count) || count < 1 || count > MAX_COUNT) throw new Error('Count must be a whole number from 1 to ' + MAX_COUNT);
     const batch = values.batch === undefined ? 1 : Workflow.valueFor('batch', values.batch);
@@ -478,6 +528,7 @@ function create(options) {
       noLoras: request.noLoras === true, // From pictures without Use the same LoRAs: none, also none a style names
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), run: 0, cancelled: false,
       own: ownValues(workflow, request.own), ownPictures: ownPictures || {},
+      ...(record ? { record } : {}), // a clip's pictures by name, for its text
       ...(control ? { control } : {}), // ControlNet's settings for the infotext (its pictures are not kept)
       folder,
     };
@@ -647,7 +698,7 @@ function create(options) {
     return { ...got, modelFamilies, hires, background, detect, control, missingNodes: missingNodes(info, workflow), leftOut: leftOut(info, workflow) };
   }
 
-  return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, models, modelPicture, lookup, folderPaths, info: objectInfo, lists, saved };
+  return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, models, modelPicture, lookup, folderPaths, clipFiles, info: objectInfo, lists, saved };
 }
 
 module.exports = { create, listsFor, missingNodes, lorasOf, leftOut, seedsFor, rowOf, MAX_COUNT };
