@@ -66,7 +66,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   ersätta, ångra över Open project, rubrikens etikett, vilken editor en fil hör till),
   `project-ui.js` (projektrutan och ersättningsrutan), `prints.js` (fingeravtryck), `history.js`,
   `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre),
-  `menubar.js` (menyraden), `help-menu.js` (Help-menyn och felloggens ruta), `settings.js` (Settings-fönstret), `number-box.js` (sifferrutorna),
+  `menubar.js` (menyraden), `help-menu.js` (Help-menyn och felloggens ruta), `settings.js` (Settings-fönstret), `number-box.js` (sifferrutorna), `tabs.js` (flikraders tangenter),
   `leave.js` (rutan före osparat arbete lämnas).
 - **Utseendet** (John, 2026-11-23; designen i `docs/look.md`, mockups i `docs/mockups/`): `shared/theme.css`
   ger alla sidor startsidans neutrala grå; en editor har sin färg bara i detaljerna, `--accent` på
@@ -158,6 +158,15 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   editors regel för knappar med id (`#modebar button`) väger tyngre än pilarnas: undanta `.spin > button`. En pil som klickas tar
   inget fokus, så en ruta som använder talet först när den lämnas behöver en egen väg (Composes `keepSoon`). `tests/number-box.e2e.test.js`
   håller regeln i alla lägen, och mäter att varje pil sitter i rutans kant.
+  Ett tecken rutan inte tar (ett minus, ett e) får den att blinka och ger händelsen `numberrefused` med en mening, som varje editor
+  visar i statusraden. En ruta som en körning nekar (Creates och Refines) står i något med `data-bounds`: då märks ett tal utanför
+  min och max, eller med decimaler där rutan har `data-whole`, när rutan lämnas. Gränserna i HTML är reglernas
+  (`editors/bloom/tests/number-bounds.test.js`), och kod som skriver i en sådan ruta anropar `NumberBox.check`. Rutor som rättar
+  sitt tal själva har inget `data-bounds`.
+- **Statusraden är en rad** i alla tre, med hela texten i hovertexten.
+- **En flikrad får sina tangenter av `KajibaTabs.attach(rad)`** (`shared/tabs.js`: pilarna, Home och End, ett tabbstopp); sidan
+  sätter bara `aria-selected` vid klicket. Något annat än flikar i raden (Creates kryss): ge `role="tablist"` åt ett eget element
+  med `aria-owns`.
 
 ## Gemensamt för editorerna
 

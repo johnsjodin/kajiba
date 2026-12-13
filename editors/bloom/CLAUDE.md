@@ -107,6 +107,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   vid pekaren `#spot-box`, brickorna ritade med `ImageEditor.spots.draw`). Ett klick ber SAM 3 om en mask med punkter (`kind: 'spot'`,
   `Derive.spot`, `spot_plus`/`spot_minus` som bara tar heltal); Refines knapp blir `Inpaint N spots`, och varje spot görs om med
   Detailerns `redo` (`kind: 'spotpart'`, sparas inte) och Refine-gruppens Strength, Padding, Start from och Soft inpainting.
+  En mask hålls packad till sin ruta (`D.pack`, en byte per pixel), och bilden kodas en gång så länge den är densamma (`pngOf`).
   Detailer och Spots delar `BloomDetailer.jobs(kinds)`: en lyssnare per sort, så att ingen samlar på sig den andras händelser.
   En markering, en annan bild eller en ny storlek tar bort sakerna, och en ny spot tar bort markeringen; de är inga ångrasteg (som
   markeringen). Apply gör resultatet till lagret Spots och tar bort sakerna. `tests/refine.e2e.test.js`.
