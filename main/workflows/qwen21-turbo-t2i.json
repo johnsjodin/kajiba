@@ -1,0 +1,215 @@
+{
+  "name": "Qwen-Image 2.1 Turbo: text to image",
+  "family": "qwen21",
+  "kind": "generate",
+  "source": {
+    "template": "image_qwen_image_2_1_turbo_t2i (ComfyUI 0.44, comfyui_workflow_templates)",
+    "note": "The template's chain and its sampling: euler, CFG 1 and eight steps at the Turbo model's own noise levels, so there is no Steps or Scheduler. In place of the Turbo model (7.3 GB) it has Qwen-Image 2.1 with the Turbo LoRA ComfyUI's makers took out of it (qwen_image_2.1_turbo_lora_avg_rank_178_bf16, Comfy-Org/Qwen-Image-2.1). Its prompt enhancement (TextGenerate and its second text encoder) is taken out."
+  },
+  "graph": {
+    "451": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "qwen_image_2.1_int8_convrot.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    "452": {
+      "class_type": "TextEncodeQwenImage21",
+      "inputs": {
+        "prompt": "",
+        "negative_prompt": "",
+        "resolution": 1024,
+        "clip": [
+          "453",
+          0
+        ]
+      }
+    },
+    "453": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+        "type": "qwen_image",
+        "device": "default"
+      }
+    },
+    "454": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
+      }
+    },
+    "456": {
+      "class_type": "EmptyLatentImage",
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    "457": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "486",
+          0
+        ],
+        "vae": [
+          "454",
+          0
+        ]
+      }
+    },
+    "461": {
+      "class_type": "PreviewImage",
+      "inputs": {
+        "images": [
+          "457",
+          0
+        ]
+      }
+    },
+    "480": {
+      "class_type": "QwenImage21Cache",
+      "inputs": {
+        "device": "auto",
+        "dtype": "default",
+        "model": [
+          "490",
+          0
+        ]
+      }
+    },
+    "484": {
+      "class_type": "ManualSigmas",
+      "inputs": {
+        "sigmas": "1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568, 0"
+      }
+    },
+    "486": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": [
+          "488",
+          0
+        ],
+        "guider": [
+          "489",
+          0
+        ],
+        "sampler": [
+          "487",
+          0
+        ],
+        "sigmas": [
+          "484",
+          0
+        ],
+        "latent_image": [
+          "456",
+          0
+        ]
+      }
+    },
+    "487": {
+      "class_type": "KSamplerSelect",
+      "inputs": {
+        "sampler_name": "euler"
+      }
+    },
+    "488": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": 0
+      }
+    },
+    "489": {
+      "class_type": "CFGGuider",
+      "inputs": {
+        "cfg": 1,
+        "model": [
+          "480",
+          0
+        ],
+        "positive": [
+          "452",
+          0
+        ],
+        "negative": [
+          "452",
+          1
+        ]
+      }
+    },
+    "490": {
+      "class_type": "LoraLoaderModelOnly",
+      "inputs": {
+        "lora_name": "qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors",
+        "strength_model": 1,
+        "model": [
+          "451",
+          0
+        ]
+      }
+    }
+  },
+  "controls": {
+    "prompt": {
+      "node": "452",
+      "input": "prompt"
+    },
+    "negative": {
+      "node": "452",
+      "input": "negative_prompt"
+    },
+    "seed": {
+      "node": "488",
+      "input": "noise_seed"
+    },
+    "cfg": {
+      "node": "489",
+      "input": "cfg"
+    },
+    "sampler": {
+      "node": "487",
+      "input": "sampler_name"
+    },
+    "width": {
+      "node": "456",
+      "input": "width"
+    },
+    "height": {
+      "node": "456",
+      "input": "height"
+    },
+    "batch": {
+      "node": "456",
+      "input": "batch_size"
+    },
+    "model": {
+      "node": "451",
+      "input": "unet_name"
+    },
+    "text_encoders": [
+      {
+        "node": "453",
+        "input": "clip_name"
+      }
+    ],
+    "vae": {
+      "node": "454",
+      "input": "vae_name"
+    }
+  },
+  "loras": {
+    "model": [
+      "451",
+      0
+    ],
+    "clip": null
+  },
+  "outputs": [
+    "461"
+  ]
+}

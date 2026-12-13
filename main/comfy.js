@@ -48,9 +48,9 @@ function install(root, exists, apps = []) {
 }
 
 // How Bloom starts it: on this computer only, on Bloom's port, and never with a browser (a Windows standalone build opens one
-// unless told not to, comfy/cli_args.py). `way` is install()'s.
-function command(way, port = PORT) {
-  return { file: way.python, args: [way.main, ...way.args, '--port', String(port), '--listen', HOST, '--disable-auto-launch'], cwd: way.dir };
+// unless told not to, comfy/cli_args.py). `way` is install()'s; extra: a file of extra paths (main/own-nodes.js), or null.
+function command(way, port = PORT, extra = null) {
+  return { file: way.python, args: [way.main, ...way.args, '--port', String(port), '--listen', HOST, '--disable-auto-launch', ...(extra ? ['--extra-model-paths-config', extra] : [])], cwd: way.dir };
 }
 
 // Why ComfyUI cannot be started from `root`, as a sentence for the page, or null when it can.

@@ -4,6 +4,7 @@
 // ImageEditor.cutout in src/app.js.
 (function () {
   'use strict';
+  if (document.getElementById('mat-tab-model')) window.KajibaTabs.attach(document.getElementById('mat-tab-model').closest('.tabs'));
   const $ = (id) => document.getElementById(id);
   const comfy = window.kajiba && window.kajiba.comfy;
   const ed = window.ImageEditor, Gen = window.BloomGenerate, Form = window.BloomGenForm;

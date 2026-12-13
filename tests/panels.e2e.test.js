@@ -182,7 +182,7 @@ test('no panel needs scrolling and the header is one row, with each group open i
           // other boxes in place of the first. Each way the group can stand is measured, with both On, as they are widest and their
           // heading longest then (2026-12-11: the Detailer's tab was 43 px too wide, and the heading went to two lines, with both on).
           const all = await page.evaluate(() => {
-            const ids = ['gen-size', 'gen-sampling', 'gen-second', 'gen-hires-more'];
+            const ids = ['gen-size', 'gen-sampling', 'gen-second'];
             for (const id of ids) document.getElementById(id).open = true;
             // ControlNet (etapp 5c) is a third tab, for the SDXL families; its tick only where its tab is.
             const ticks = ['gen-hr-on', 'gen-ad-on', 'gen-cn-on'].map((id) => document.getElementById(id))
@@ -191,10 +191,10 @@ test('no panel needs scrolling and the header is one row, with each group open i
             const panel = document.getElementById('gen-size').closest('aside, .panel');
             const heading = (id) => document.querySelector('#' + id + ' > summary').getBoundingClientRect().height;
             const out = [];
-            const more = (on) => { if ((document.getElementById('gen-ad-more').getAttribute('aria-pressed') === 'true') !== on) document.getElementById('gen-ad-more').click(); };
-            for (const [tab, extra] of [['hires', false], ['detail', false], ['detail', true], ['control', false]]) {
+            const more = (on) => { for (const id of ['gen-hr-more', 'gen-ad-more']) if ((document.getElementById(id).getAttribute('aria-pressed') === 'true') !== on) document.getElementById(id).click(); };
+            for (const [tab, extra] of [['hires', false], ['hires', true], ['detail', false], ['detail', true], ['control', false]]) {
               document.getElementById('gen-tab-' + tab).click();
-              if (tab === 'detail') more(extra);
+              more(extra);
               if (!document.getElementById('gen-' + tab).hidden) { // gen-hires, gen-detail, gen-control
                 out.push([tab + (extra ? ' More' : ''), panel.scrollHeight, panel.clientHeight, panel.scrollWidth, panel.clientWidth, heading('gen-second'), heading('gen-size')]);
               }

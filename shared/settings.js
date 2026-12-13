@@ -111,10 +111,7 @@
 
   function show(i) {
     panels.forEach((panel, j) => { panel.hidden = j !== i; });
-    [...tabs.children].forEach((tab, j) => {
-      tab.setAttribute('aria-selected', String(j === i));
-      tab.tabIndex = j === i ? 0 : -1;
-    });
+    [...tabs.children].forEach((tab, j) => tab.setAttribute('aria-selected', String(j === i)));
   }
 
   // The box, built once: the editor's tab first, since it is what is opened for most often; General after it.
@@ -147,19 +144,14 @@
       tab.addEventListener('click', () => show(i));
       tabs.append(tab);
     });
-    // Left and Right go from tab to tab, Home and End to the first and the last, as in any tab list.
-    tabs.addEventListener('keydown', (ev) => {
-      const at = [...tabs.children].findIndex((t) => t.getAttribute('aria-selected') === 'true');
-      const to = { ArrowRight: (at + 1) % panels.length, ArrowLeft: (at + panels.length - 1) % panels.length, Home: 0, End: panels.length - 1 }[ev.key];
-      if (to === undefined) return;
-      ev.preventDefault();
-      show(to);
-      tabs.children[to].focus();
-    });
+    root.KajibaTabs.attach(tabs);
     const close = el('button', { type: 'button', textContent: 'Close', title: 'Close the settings (Escape). A change counts at once' });
     close.addEventListener('click', () => box.close());
     const heading = el('h2', { id: 'kajiba-settings-title', textContent: 'Settings', tabIndex: -1 });
     box = el('dialog', { className: 'kajiba-dialog kajiba-settings', id: 'kajiba-settings' }, heading, tabs, ...panels, status, el('div', { className: 'kajiba-dialog-buttons' }, close));
+    // What a number box here refuses is said here: the page's own line is behind the window (shared/number-box.js).
+    root.NumberBox.hear(box, say, () => status.textContent);
+    box.addEventListener('numberrefused', (ev) => ev.stopPropagation());
     box.setAttribute('aria-labelledby', 'kajiba-settings-title');
     // The editor's keys do nothing while the box is open, and a list's own Escape closes only the list.
     box.addEventListener('keydown', (ev) => ev.stopPropagation());
@@ -253,5 +245,6 @@
   // Where a control is: in the editor's own tab (#settings-<editor>), whether or not the window has been opened yet.
   const holds = (control) => !!(control && control.closest('#settings-' + editor));
 
-  root.KajibaSettings = { open, reveal, holds, onOpen: (fn) => opening.push(fn), isOpen: () => !!(box && box.open) };
+  // say(text, error): the window's line, for a control of an editor's own tab.
+  root.KajibaSettings = { open, say, reveal, holds, onOpen: (fn) => opening.push(fn), isOpen: () => !!(box && box.open) };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

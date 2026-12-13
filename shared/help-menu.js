@@ -64,9 +64,7 @@
     async function show(kind) {
       shown = kind;
       for (const tab of tabs.children) {
-        const on = tab.dataset.kind === kind;
-        tab.setAttribute('aria-selected', String(on));
-        tab.tabIndex = on ? 0 : -1;
+        tab.setAttribute('aria-selected', String(tab.dataset.kind === kind));
       }
       const got = await api.read(kind);
       if (shown !== kind) return;
@@ -82,14 +80,7 @@
       tab.addEventListener('click', () => show(kind));
       tabs.append(tab);
     }
-    // Left and Right go from tab to tab, as in any tab list.
-    tabs.addEventListener('keydown', (ev) => {
-      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
-      ev.preventDefault();
-      const i = (kinds.indexOf(shown) + (ev.key === 'ArrowRight' ? 1 : kinds.length - 1)) % kinds.length;
-      show(kinds[i]);
-      tabs.children[i].focus();
-    });
+    root.KajibaTabs.attach(tabs);
     copy.addEventListener('click', async () => {
       try {
         await root.navigator.clipboard.writeText(text.value);

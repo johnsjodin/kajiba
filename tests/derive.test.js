@@ -16,7 +16,7 @@ const files = { image: 'kajiba_1_image.png', mask: 'kajiba_1_mask.png' };
 const samplerOf = (w) => Derive.find(w).sampler;
 
 test('every workflow that comes with Kajiba can be refined and inpainted, and the workflow given is not changed', () => {
-  assert.equal(all.length, 8);
+  assert.equal(all.length, 9);
   for (const w of all) {
     assert.equal(Derive.why(w), null, w.name);
     const before = JSON.stringify(w);
@@ -49,6 +49,22 @@ test('Strength is KSampler\'s denoise, and for klein a SplitSigmasDenoise after 
   assert.deepEqual(custom.inputs.sigmas, ['kajiba_denoise', 1]);
   assert.equal(k.kajiba_denoise.inputs.denoise, 0.3);
   assert.equal(k[k.kajiba_denoise.inputs.sigmas[0]].class_type, 'Flux2Scheduler');
+});
+
+test('Qwen-Image 2.1 Turbo: the template\'s eight noise levels in Create, the last of them for Strength and Hires fix, and LoRA rows before its own', () => {
+  const turbo = byName('Qwen-Image 2.1 Turbo');
+  assert.deepEqual(['steps', 'scheduler', 'denoise'].filter((k) => turbo.controls[k]), []);
+  const g = Workflow.build(turbo, { values: { prompt: 'a fox', seed: 7, cfg: 1 }, loras: [{ name: 'mine.safetensors', weight: 0.8 }] });
+  const one = (type) => Object.entries(g).find(([, n]) => n.class_type === type);
+  assert.equal(one('ManualSigmas')[1].inputs.sigmas.split(',').length, 9);
+  assert.equal(one('RandomNoise')[1].inputs.noise_seed, 7);
+  // The model, John's row, the turbo's, the cache, the guider.
+  const own = Object.entries(g).find(([, n]) => /turbo_lora/.test(n.inputs.lora_name))[0];
+  assert.deepEqual([g.kajiba_lora_1.inputs.model, g[own].inputs.model, one('QwenImage21Cache')[1].inputs.model], [[one('UNETLoader')[0], 0], ['kajiba_lora_1', 0], [own, 0]]);
+  const r = Workflow.build(Derive.derive(turbo, 'refine', files), { values: { denoise: 0.5 } });
+  assert.deepEqual([r.kajiba_denoise.inputs.denoise, r[r.kajiba_denoise.inputs.sigmas[0]].class_type], [0.5, 'ManualSigmas']);
+  const h = Derive.hires(turbo, { upscaler: 'latent' });
+  assert.deepEqual([h.graph.kajiba_hr_schedule.class_type, 'hr_steps' in h.controls, 'hr_cfg' in h.controls], ['ManualSigmas', false, true]);
 });
 
 // Etapp 3b, measured against John's ComfyUI: klein's second pass took 1 step of its 4 at a denoise of 0.35 (SplitSigmasDenoise takes

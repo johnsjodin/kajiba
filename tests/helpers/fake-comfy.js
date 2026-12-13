@@ -73,6 +73,8 @@ const INFO = {
   // The Detailer's finder (main/derive.js detect): the black mask first, then two things found as masks of two boxes, or none when
   // the words say "nothing".
   SAM3_Detect: { input: { required: {} } }, SolidMask: { input: { required: {} } }, ImageBatch: { input: { required: {} } },
+  // A small workflow with a node pack's nodes (tests/helpers/pack-workflow.js).
+  ...require('./pack-workflow.js').NODES,
   // A node from a pack, as ComfyUI says it (python_module: the folder it was loaded from), which writes a file of its own.
   'Text Save': { input: { required: {} }, output_node: true, python_module: 'custom_nodes.was-node-suite-comfyui' },
 };
@@ -133,8 +135,10 @@ async function runAll() {
     const latent = Object.values(p.graph).find((n) => /^Empty\w*LatentImage$/.test(n.class_type));
     // Refine and Inpaint: the picture loaded gives the size, and the batch is RepeatLatentBatch's.
     const loaded = p.graph.kajiba_image; // Bloom's picture, never a reference (kajiba_ref1 and on)
+    const ownPicture = Object.values(p.graph).find((n) => uploads.has(n.inputs.image)); // a workflow's own picture
     const repeat = Object.values(p.graph).find((n) => n.class_type === 'RepeatLatentBatch');
-    const steps = sampler ? Number(sampler.inputs.steps) : 3;
+    // The steps may come from a value node beside the sampler.
+    const stepsIn = sampler && sampler.inputs.steps, steps = Number(Array.isArray(stepsIn) ? p.graph[stepsIn[0]].inputs.value : sampler ? stepsIn : 3);
     // SAM3_Detect: the black mask, then a mask for each of two things found, none when the words say "nothing".
     // With clicks and no words (a spot in Edit, main/derive.js spot): one mask, by where the first click on the thing is: in the
     // picture's left half the first shape, in its right half the second, and in its top four rows nothing (a black mask).
@@ -166,7 +170,7 @@ async function runAll() {
         // Upscale (main/derive.js upscale): the size ImageScale ends at.
         const scale = Object.values(p.graph).find((n) => n.class_type === 'ImageScale' && typeof n.inputs.width === 'number');
         const [w, h] = hr || (scale && [scale.inputs.width, scale.inputs.height])
-          || (loaded ? uploads.get(loaded.inputs.image) || [0, 0] : [latent && Number(latent.inputs.width), latent && Number(latent.inputs.height)]);
+          || (loaded || (!latent && ownPicture) ? uploads.get((loaded || ownPicture).inputs.image) || [0, 0] : [latent && Number(latent.inputs.width), latent && Number(latent.inputs.height)]);
         for (const image of images) sizes.set(image.filename, w > 0 && h > 0 ? [w, h] : [2, 2]);
         if (Object.values(p.graph).some((n) => n.class_type === 'RemoveBackground')) for (const image of images) masks.set(image.filename, 'half');
         if (found) images.forEach((image, i) => masks.set(image.filename, found[i]));

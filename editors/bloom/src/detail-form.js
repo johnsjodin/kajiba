@@ -99,6 +99,27 @@
     return area ? { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1, area } : null;
   }
 
+  // A mask kept until its part is made again: one byte a pixel and only where it is white (box: measure's), not four for the whole
+  // picture, which is 16 MB at 2048 × 2048 for a face, and up to 20 are found. unpack gives the mask back, black outside the box.
+  function pack(rgba, w, box) {
+    const data = new Uint8Array(box.width * box.height);
+    for (let y = 0; y < box.height; y++) {
+      for (let x = 0; x < box.width; x++) data[y * box.width + x] = rgba[((box.y + y) * w + box.x + x) * 4];
+    }
+    return { box, data };
+  }
+  function unpack({ box, data }, w, h) {
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
+    for (let y = 0; y < box.height; y++) {
+      for (let x = 0; x < box.width; x++) {
+        const i = ((box.y + y) * w + box.x + x) * 4;
+        rgba[i] = rgba[i + 1] = rgba[i + 2] = data[y * box.width + x];
+      }
+    }
+    return rgba;
+  }
+
   // Which parts are made again, and in what order. found: [{ box (measure's), index }] in SAM 3's order. With top > 0 only the top
   // largest (ADetailer's "Area"); then as found, left to right, or largest first.
   function choose(found, order, top) {
@@ -188,7 +209,7 @@
   // words froze the page at every start; security review 2026-12-11).
   const label = (p) => String(p.words).split(',')[0].replace(/:\s*\d+\s*$/, '').trim() || 'new';
 
-  const api = { MAX_PASSES, MOST_FOUND, NUMBERS, ORDERS, pass, defaults, clean, oneModel, number, check, samWords, measure, choose, grow, growWithin, greyToAlpha, record, label };
+  const api = { MAX_PASSES, MOST_FOUND, NUMBERS, ORDERS, pass, defaults, clean, oneModel, number, check, samWords, measure, pack, unpack, choose, grow, growWithin, greyToAlpha, record, label };
   root.BloomDetailForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

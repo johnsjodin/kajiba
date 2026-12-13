@@ -107,6 +107,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   vid pekaren `#spot-box`, brickorna ritade med `ImageEditor.spots.draw`). Ett klick ber SAM 3 om en mask med punkter (`kind: 'spot'`,
   `Derive.spot`, `spot_plus`/`spot_minus` som bara tar heltal); Refines knapp blir `Inpaint N spots`, och varje spot görs om med
   Detailerns `redo` (`kind: 'spotpart'`, sparas inte) och Refine-gruppens Strength, Padding, Start from och Soft inpainting.
+  En mask hålls packad till sin ruta (`D.pack`, en byte per pixel), och bilden kodas en gång så länge den är densamma (`pngOf`).
   Detailer och Spots delar `BloomDetailer.jobs(kinds)`: en lyssnare per sort, så att ingen samlar på sig den andras händelser.
   En markering, en annan bild eller en ny storlek tar bort sakerna, och en ny spot tar bort markeringen; de är inga ångrasteg (som
   markeringen). Apply gör resultatet till lagret Spots och tar bort sakerna. `tests/refine.e2e.test.js`.
@@ -153,6 +154,14 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   räknas i delar av en pixel (`overflow`: `scrollHeight` avrundar, och 0,67 px lämnade en rullningslist). Observatören läser bara
   höjder: rullningslisten gör allt smalare, och det krympte rutan direkt; under ett drag ger inget plats. Bara musen drar prompten
   förbi det som får plats (då rullar `#gen-panel`); tangenterna och End stannar där, och `aria-valuemax` är End.
+  **Workflowens egna reglage** (etapp 9; John, 2026-12-12: "C: egen kolumn"): `src/own-form.js` (`BloomOwnForm`, rena regler: höjden,
+  värdena, vad som är fel) och `src/own.js` (kolumnen `#gen-own` bredvid inställningarna, bara när workflowen har några). Load workflows
+  More controls kryssar dem; kolumnen får aldrig rulla, så ett kryss som inte får plats tas inte (`MOST`, `PICTURES`, `ROW`, `TEXT` är
+  höjderna i `styles.css`: ändras en, ändra den andra; `tests/own.e2e.test.js` mäter en full kolumn). Värdena sparas per workflow,
+  bilderna inte. Med kolumnen framme visar raden under bilden sju resultat, alltid med det som visas (`Form.resultsShown`). `own-form.js` laddas före
+  `png-info.js`. Samma fil laddad igen öppnas med valen den sparades med (`main/saved-workflows.js` `before`: samma noder), och
+  Replace lägger den i den gamlas ställe (den gamla filen i papperskorgen); bara användarens egna går att ersätta. Ett ställe som tar ett
+  bildsläpp själv har `data-drop`, så att ramen runt scenen inte tänds där och blir kvar.
   **Bildvisaren** (John, 2026-12-11: "Som i Forge", "Fit to screen"): ett klick på Creates sparade bild (`onStage`, inte en
   förhandsbild) öppnar `viewer.html` med `window.open`, det enda fönster en sida får öppna (`isViewer` i `main/paths.js`). Den läser
   bilderna ur sin opener (`BloomGenerate.pictures()`) vid varje steg, har pilar och Close på skärmen (John, 2026-12-11: "Ja, pilar
@@ -173,7 +182,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
-  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js`,
+  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `own-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `generate.js`,
   `ref-form.js`, `references.js`, `control-form.js`, `control.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js`, `smith.js`, `tags.js`, `enhance.js`,
   `tag-complete.js`, `gallery-form.js`, `gallery.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
@@ -382,5 +391,9 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
 - Vid `uicheck` (svitens regel, se Kajibas `CLAUDE.md`) får UI-agenten `ImageEditor.openUrl` i sin brief.
 - **Vid en egen genomgång:** börja på den tomma sidan (där är nästan allt avstängt), och ett
   påstående om alla (alla par av grupper, alla lägen) kräver att alla finns med i mätningen.
+
+**Characters-läget** (figurer för sprite sheets) ligger på grenen `characters` sedan 2026-12-13 (John: "lägg den på sin egen branch tills vi har
+nåt ställe för den"). Det var i develop en dag, så en merge av grenen ger det inte tillbaka: gör en `git revert` av committen som tog bort det.
+Biblioteket med kroppar och delar ligger i Kajibas `docs/characters/library/`.
 
 Den gamla planen för Image Editor ligger i `C:\docs-archive\CKG\image-editor\`.

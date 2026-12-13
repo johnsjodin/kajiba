@@ -52,6 +52,11 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   nodens namn och paket (`Convert.unknownNodes`): den går inte att köra senare heller, utan laddas om när paketet finns (mätt 2026-12-11). `Workflow.missing` säger vad ComfyUI saknar, och runnern
   stoppar en körning med ett värde ComfyUI inte har, också i en gren bakom en switch: ComfyUI avvisar då hela grenen och kör resten
   utan ett ord. Ett Electron-skript som använder den dolda sidan behöver `app.on('window-all-closed', () => {})`.
+  **En laddad workflows egna reglage** (etapp 9, `docs/bloom-custom-nodes.md`): `draft.js` gör utkastet, samma för rutan och verktyget;
+  `own-controls.js` (rent) säger vilka fält som blir reglage, och huvudprocessen kontrollerar varje värde mot nodens egna gränser;
+  `local-files.js` hittar filer i en annan mapp och slår av LoRAs som saknas. En bild krävs bara när körningen använder den
+  (`Own.needed`, förbi switcharna), annars får ComfyUI en tom: den kontrollerar varje nod uppströms. `own-nodes.js`: Kajibas egen
+  nodmapp (`nodes` i inställningsmappen), som bara den ComfyUI Bloom startar läser. Kajiba hämtar aldrig ett nodpaket själv: det är kod.
 - `launcher/`: startsidan, och raden överst som erbjuder den ComfyUI Kajiba hittar tills en är vald (`comfy-row.js`; den ligger
   över namnet, vars bokstäver når ovanför sin låda och tog klicken).
 - `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
@@ -61,7 +66,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   ersätta, ångra över Open project, rubrikens etikett, vilken editor en fil hör till),
   `project-ui.js` (projektrutan och ersättningsrutan), `prints.js` (fingeravtryck), `history.js`,
   `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre),
-  `menubar.js` (menyraden), `help-menu.js` (Help-menyn och felloggens ruta), `settings.js` (Settings-fönstret), `number-box.js` (sifferrutorna),
+  `menubar.js` (menyraden), `help-menu.js` (Help-menyn och felloggens ruta), `settings.js` (Settings-fönstret), `number-box.js` (sifferrutorna), `tabs.js` (flikraders tangenter),
   `leave.js` (rutan före osparat arbete lämnas).
 - **Utseendet** (John, 2026-11-23; designen i `docs/look.md`, mockups i `docs/mockups/`): `shared/theme.css`
   ger alla sidor startsidans neutrala grå; en editor har sin färg bara i detaljerna, `--accent` på
@@ -153,6 +158,15 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   editors regel för knappar med id (`#modebar button`) väger tyngre än pilarnas: undanta `.spin > button`. En pil som klickas tar
   inget fokus, så en ruta som använder talet först när den lämnas behöver en egen väg (Composes `keepSoon`). `tests/number-box.e2e.test.js`
   håller regeln i alla lägen, och mäter att varje pil sitter i rutans kant.
+  Ett tecken rutan inte tar (ett minus, ett e) får den att blinka och ger händelsen `numberrefused` med en mening som nämner rutan;
+  varje editor visar den i statusraden med `NumberBox.hear`, som tömmer raden när rutan är rätt igen. En ruta som en körning nekar (Creates och Refines) står i något med `data-bounds`: då märks ett tal utanför
+  min och max, eller med decimaler där rutan har `data-whole`, när rutan lämnas. Gränserna i HTML är reglernas
+  (`editors/bloom/tests/number-bounds.test.js`), och kod som skriver i en sådan ruta anropar `NumberBox.check`. Rutor som rättar
+  sitt tal själva har inget `data-bounds`.
+- **Statusraden är en rad** i alla tre, med hela texten i hovertexten.
+- **En flikrad får sina tangenter av `KajibaTabs.attach(rad)`** (`shared/tabs.js`: pilarna, Home och End, ett tabbstopp); sidan
+  sätter bara `aria-selected` vid klicket. Något annat än flikar i raden (Creates kryss): ge `role="tablist"` åt ett eget element
+  med `aria-owns`.
 
 ## Gemensamt för editorerna
 
@@ -227,9 +241,10 @@ har bara det som är dess eget.
   lokalt med `KAJIBA_SLOW_FRAMES=150` innan PR:en öppnas, och pusha inte till en öppen PR för varje litet steg: varje push är en körning. Lokalt körs bara testfilerna för ändringen, högst 4 åt
   gången (`--test-concurrency=4`), och e2e-filerna tas bort ur ett glob för enhetstester. En ny push på samma gren avbryter den förra körningen.
 - **Samlingsgrenen `develop`** (John, 2026-12-11: "Man kan ju även skita i att göra en PR för varje branch"; 22 körningar den dagen,
-  en per liten önskan): en arbetsgren görs från `develop` (`git worktree add .claude/worktrees/<namn> -b <gren> develop`) och mergas
-  in i `develop` lokalt, utan PR, när ändringens testfiler är gröna lokalt med `KAJIBA_SLOW_FRAMES=150`; sedan pushas `develop` och
-  arbetsgrenen tas bort. En PR `develop` → main öppnas högst en gång om dagen, en dag då något ändrats, eller när John ber om det
+  en per liten önskan): en arbetsgren görs från `develop` med `node tools/worktree.js add <namn>` (kopian i
+  `.claude/worktrees/<namn>`, med `node_modules` på plats) och mergas in i `develop` lokalt, utan PR, när ändringens testfiler är
+  gröna lokalt med `KAJIBA_SLOW_FRAMES=150`; sedan pushas `develop`, och `node tools/worktree.js remove <namn>` tar bort kopian och
+  grenen. Det körs utanför kopian, och nekar när något skulle gå förlorat (också filer git ignorerar, som en rapport i `docs/`); städa aldrig för hand. En PR `develop` → main öppnas högst en gång om dagen, en dag då något ändrats, eller när John ber om det
   ("En gång per dag är mer än tillräckligt"), och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön") med
   `gh pr merge --merge`, **aldrig `--delete-branch`**: `develop` står kvar. Kajibas mapp (`C:\CKG\apps\kajiba`) står på `develop`, så
   exen från `npm run package` där är det senaste, och den ska inte bytas till en annan gren. Repot är publikt till nyår (gratis CI);

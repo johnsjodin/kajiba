@@ -31,6 +31,8 @@ const Motrix = require('./motrix.js');
 const Convert = require('./convert.js');
 const Log = require('./log.js');
 const Guess = require('./guess.js');
+const Draft = require('./draft.js');
+const Saved = require('./saved-workflows.js');
 const Png = require('./png.js');
 const { isAppAddress } = require('./paths.js');
 
@@ -51,6 +53,7 @@ function writable(dir) {
 }
 
 // Bloom's engine and its pages: the rules, tested apart from Electron (main/comfy-setup.js).
+const OwnNodes = require('./own-nodes.js');
 const { engineOptions, forgeFolder, onNavigate, pageWrites } = require('./comfy-setup.js');
 
 function register() {
@@ -671,12 +674,12 @@ function register() {
   }
   // `read`: the file already read (Convert.read's promise), for a workflow of a file from Civitai that is picked again.
   async function toDraft(win, bytes, name, title, from, more = {}, read = null) {
-    const { api } = await (read || Convert.read(bytes, name, engineSetup.port));
-    const draft = Guess.guess(api, title);
+    const got = await (read || Convert.read(bytes, name, engineSetup.port));
     const id = watch(win);
-    const info = await runner.info(), foreign = Workflow.foreign(info, api, draft.outputs);
+    workflows = Workflow.readFolders(workflowDirs);
+    const { draft, foreign, shown } = Draft.make(got, title, await runner.info(), { before: (d) => Saved.before(workflowDirs[1], workflows, d, from) });
     drafts.set(id, { draft, from, foreign });
-    return { ...Guess.shown(draft, Workflow.missing(info, api), foreign), ...more };
+    return { ...shown, mine: Saved.names(workflowDirs[1], workflows), ...more };
   }
   // A workflow from Civitai (stage 8c; main/civitai-workflow.js): the version's file read in memory and checked against its SHA256,
   // and the first workflow in it shown as Load workflow shows a file. The others in the file are kept for this page, which shows one
@@ -733,9 +736,9 @@ function register() {
     const t = Png.isPng(bytes) ? Png.texts(bytes, ['parameters', 'kajiba']) : {};
     return { png: Png.isPng(bytes), parameters: t.parameters || '', kajiba: t.kajiba || '' };
   });
-  // Saves the draft with the page's choices in workflows/ of the settings folder, never over a file, and under a name no workflow
-  // has. Returns the name.
-  handle('comfy:saveWorkflow', (win, choices) => {
+  // Saves the draft with the page's choices in workflows/ of the settings folder (main/saved-workflows.js), under a name no workflow
+  // has, or in the place of the user's own when the page says `replace`. Returns the name.
+  handle('comfy:saveWorkflow', async (win, choices) => {
     const held = drafts.get(win.webContents.id);
     if (!held) throw new Error('No workflow is being loaded');
     const c = choices && typeof choices === 'object' ? choices : {};
@@ -744,11 +747,7 @@ function register() {
     const file = Guess.finish(held.draft, { ...c, from: held.from, when: new Date().toISOString().slice(0, 10) });
     Workflow.read(JSON.stringify(file), file.name);
     workflows = Workflow.readFolders(workflowDirs);
-    if (workflows.all.has(file.name)) throw new Error('Bloom has a workflow called ' + file.name + ' already');
-    const dir = path.join(settingsDir, 'workflows');
-    fs.mkdirSync(dir, { recursive: true });
-    const base = file.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/[. ]+$/, '') || 'workflow';
-    Files.writeNew(dir, base + '.json', JSON.stringify(file, null, 2));
+    await Saved.save(workflowDirs[1], file, workflows, { replace: c.replace === true, trash });
     drafts.delete(win.webContents.id);
     fromCivitai.delete(win.webContents.id);
     return file.name;
@@ -778,6 +777,11 @@ function register() {
   handle('comfy:reveal', (win, file) => {
     if (!runner.saved(file)) throw new Error('Bloom shows only the pictures it saved');
     shell.showItemInFolder(file);
+  });
+  // Settings, Bloom, Node packs: Kajiba's own folder of them (main/own-nodes.js), opened in File Explorer. No path comes from a page.
+  handle('comfy:openNodes', async () => {
+    const why = await shell.openPath(OwnNodes.folder(settingsDir));
+    if (why) throw new Error('The node folder could not be opened: ' + why);
   });
   // A page stops its own jobs and no other's.
   handle('comfy:cancel', (win, id) => runner.cancel(Number(id), win.webContents));

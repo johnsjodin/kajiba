@@ -80,8 +80,11 @@
     // An error goes into Bloom's error log too (Help > Error log, shared/help-menu.js).
     if (isError && window.KajibaErrorLog) window.KajibaErrorLog.report('Edit: ' + text);
   }
+  // Something a number box would not take (shared/number-box.js).
+  NumberBox.hear(window, (text) => { if (!generating()) setStatus(text); }, () => $('status').textContent);
   function showStatus() {
     setText('status', editLine.text);
+    $('status').title = editLine.text; // it is one line, so a long one is cut
     $('status').classList.toggle('error', editLine.isError);
   }
 
@@ -290,6 +293,7 @@
     const undone = Undo.current(state.history);
     state.history = Undo.undo(state.history);
     restore(Undo.current(state.history));
+    if (outpainted.has(undone)) outpainted.get(undone).undo();
     // A step that moved the selection along puts it back where it was.
     if (undone.state.selBefore && state.doc.width === undone.state.doc.width && state.doc.height === undone.state.doc.height) {
       state.sel = undone.state.selBefore;
@@ -319,6 +323,7 @@
     state.history = Undo.redo(state.history);
     const redone = Undo.current(state.history);
     restore(redone);
+    if (outpainted.has(redone)) outpainted.get(redone).redo();
     if (redone.state.selAfter) {
       state.sel = redone.state.selAfter;
       renderAll();
@@ -1377,13 +1382,24 @@
   // Outpainting (etapp 5d): the new canvas selected, OUTPAINT.overlap pixels into the picture with a soft edge of OUTPAINT.feather
   // (Forge's outpainting mk2 blurs its mask by 8; more joins a photo better), and Refine and inpaint made ready to make it.
   const OUTPAINT = { overlap: 32, feather: 16 };
+  const outpainted = new WeakMap(); // an outpainting's undo step: { undo, redo }, what gives the boxes it set back and sets them again
   function outpaint(old, plan) {
     const rings = Geom.outpaintRings(old, plan, OUTPAINT.overlap);
     if (!rings) return;
-    $('sel-feather').value = String(OUTPAINT.feather);
-    setSelection(null, rings);
-    if (window.BloomRefine) window.BloomRefine.outpaint();
-    // What was set is said, since Undo gives back the canvas but not the boxes (UX review of stage 5, L4; code review, 2).
+    const ready = (focus) => {
+      const feather = $('sel-feather').value;
+      $('sel-feather').value = String(OUTPAINT.feather);
+      setSelection(null, rings);
+      const boxes = window.BloomRefine ? window.BloomRefine.outpaint(focus) : () => {};
+      return () => {
+        if ($('sel-feather').value === String(OUTPAINT.feather)) $('sel-feather').value = feather;
+        boxes();
+      };
+    };
+    let back = ready(true);
+    // What was set is said; Undo gives it back with the canvas (UX review of stage 5, L4; code review, 2), and Redo sets it again, but
+    // leaves the focus where the keys are (UX review 2026-12-13, M3).
+    outpainted.set(Undo.current(state.history), { undo: () => back(), redo: () => { back = ready(false); } });
     setStatus('Canvas extended to ' + plan.width + ' × ' + plan.height + ', the new part selected with Soft edge ' + OUTPAINT.feather
       + ', and Refine on Fill, Whole image, Strength 1: write what is there, and Inpaint');
   }
@@ -3460,7 +3476,12 @@
   });
   $('export-quality').addEventListener('change', keepExport);
 
-  window.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.classList.add('dragover'); });
+  // The frame says the drop lands there, so it is not lit over a place that takes the picture itself (data-drop), which stops the
+  // drop from coming here to put it out (UX review 2026-12-12, M3).
+  window.addEventListener('dragover', (ev) => {
+    ev.preventDefault();
+    wrap.classList.toggle('dragover', !(ev.target && ev.target.closest && ev.target.closest('[data-drop]')));
+  });
   window.addEventListener('dragleave', () => wrap.classList.remove('dragover'));
   // A dropped file keeps the path it came from, as an opened one does.
   window.addEventListener('drop', async (ev) => {

@@ -20,6 +20,21 @@ test('every workflow that comes with Kajiba reads, and every control points at a
   }
 });
 
+test('an empty field is missing as a file, not as nothing', () => {
+  const info = { LoadImage: { input: { required: { image: [['a.png'], { image_upload: true }] } } } };
+  assert.deepEqual(Workflow.missing(info, { 1: { class_type: 'LoadImage', inputs: { image: '' } } }).values, ['a file (LoadImage)']);
+});
+
+test('a LoRA that is not here is left out of a loaded workflow only: Bloom\'s own keeps its, so that the run is refused', () => {
+  const moss = Workflow.read(fs.readFileSync(path.join(DIR, 'moss-edit.json'), 'utf8'), 'moss-edit.json'), id = moss.loras.model[0];
+  const lists = { allLoras: ['mine.safetensors'], loras: ['mine.safetensors'] };
+  assert.equal(moss.graph[id].class_type, 'LoraLoaderModelOnly', 'its LoRA rows start at its own LoRA');
+  assert.deepEqual(Workflow.build(moss, { values: {} }, lists)[id].inputs, moss.graph[id].inputs);
+  const rows = Workflow.build(moss, { values: {}, loras: [{ name: 'mine.safetensors', weight: 1 }] }, lists);
+  assert.ok(rows[rows.kajiba_lora_1.inputs.model[0]], 'the row takes the model from a node that is there');
+  assert.equal(Workflow.build({ ...moss, source: { loaded: 'moss.json' } }, { values: {} }, lists)[id], undefined);
+});
+
 test('the values go into the fields the workflow points at, and the workflow itself is not changed', () => {
   const w = krea(), before = JSON.stringify(w.graph);
   const g = Workflow.build(w, { values: { prompt: 'a red fox', seed: 1849203311, steps: 10, cfg: 1.5, width: 832, height: 1216, batch: 2, model: 'Krea2_Turbo_convrot_int8mixed.safetensors', text_encoders: ['qwen3vl_8b_int8_convrot.safetensors'] } });
@@ -114,6 +129,28 @@ test('a broken workflow file says what is wrong', () => {
   bad({ controls: { prompt: { node: '1', input: 'text' } } }, /prompt points at no field/);
   bad({ loras: { model: ['9', 0] } }, /LoRA place/);
   bad({ outputs: ['2'] }, /no node gives the pictures/);
+});
+
+test('a name every object has is refused as a node, its type, a control or the family; a control keeps only what Bloom knows', () => {
+  const file = () => JSON.parse(fs.readFileSync(path.join(DIR, 'krea2-turbo-t2i.json'), 'utf8'));
+  const refused = (change, why) => {
+    const w = file();
+    change(w);
+    assert.throws(() => Workflow.read(JSON.stringify(w), 'x.json'), why);
+  };
+  for (const name of ['constructor', 'toString', 'hasOwnProperty']) {
+    refused((w) => { w.graph[name] = w.graph['3']; }, /is not a node in the API form/);
+    refused((w) => { w.graph['3'].class_type = name; }, /node 3 is not a node in the API form/);
+    refused((w) => { w.controls[name] = w.controls.seed; }, /a control Bloom does not know/);
+    refused((w) => { w.family = name; }, /its family/);
+    refused((w) => { w.loras = { model: [name, 0] }; }, /its LoRA place/);
+    refused((w) => { w.outputs = [name]; }, /no node gives the pictures/);
+  }
+  const w = file();
+  w.controls.seed = { ...w.controls.seed, more: 'x'.repeat(1000) };
+  w.controls.text_encoders = w.controls.text_encoders.map((f) => ({ ...f, more: 1 }));
+  assert.deepEqual(Workflow.read(JSON.stringify(w), 'x.json').controls, krea().controls);
+  assert.deepEqual(krea().controls, file().controls, 'all a file of Kajiba\'s own says is kept');
 });
 
 test('a page is told each control with the workflow\'s own value; a folder\'s bad file is named and the others still read', (t) => {

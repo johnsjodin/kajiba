@@ -165,7 +165,6 @@
     for (const t of G.TABS) {
       const b = $('gen-pics-tab-' + t);
       b.setAttribute('aria-selected', String(t === tab));
-      b.tabIndex = t === tab ? 0 : -1;
     }
     const said = TITLES[source];
     $('gen-pics-tab-workflows').title = said.workflows;
@@ -832,15 +831,7 @@
       if (t === 'models') askModels();
     });
   }
-  // Left and right move between the tabs, as in a tab list, and Home and End to the first and the last.
-  $('gen-pics-tab-models').parentElement.addEventListener('keydown', (ev) => {
-    const list = G.TABS, at = list.indexOf(tab), n = list.length;
-    const to = { ArrowRight: (at + 1) % n, ArrowLeft: (at + n - 1) % n, Home: 0, End: n - 1 }[ev.key];
-    if (to === undefined) return;
-    ev.preventDefault();
-    $('gen-pics-tab-' + list[to]).click();
-    $('gen-pics-tab-' + list[to]).focus();
-  });
+  window.KajibaTabs.attach($('gen-pics-tab-models').parentElement);
   $('gen-pics-source').addEventListener('change', () => {
     source = kept.source = $('gen-pics-source').value === 'civitai' && civitai ? 'civitai' : 'local';
     keep();

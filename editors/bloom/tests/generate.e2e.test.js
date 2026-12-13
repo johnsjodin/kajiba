@@ -254,7 +254,10 @@ test('a Size button with a half-typed Width reckons with the last width the box 
   await page.fill('#gen-h', '1216');
   await page.focus('#gen-prompt');
   await page.fill('#gen-w', '10');
+  await page.focus('#gen-prompt');
+  assert.deepEqual([await text(page, 'status'), await page.getAttribute('#gen-w', 'aria-invalid')], ['Width takes a whole number from 64 to 8192', 'true']);
   await page.click('#gen-r-16-9');
+  assert.deepEqual([await text(page, 'status'), await page.getAttribute('#gen-w', 'aria-invalid')], ['', null], 'right again: neither marked nor said');
   assert.deepEqual(await size(), ['1344', '768'], 'from 832 × 1216, not 1024 × 1216 (1472 × 832)');
   await page.fill('#gen-w', '');
   await page.click('#gen-r-16-9');
@@ -501,7 +504,7 @@ test('A node ComfyUI has not got, or a ticked LoRA row whose file is not there, 
   await page.waitForFunction(() => !document.getElementById('gen-files-missing').hidden);
   const klein = await state();
   assert.equal(klein.run, true);
-  assert.match(klein.line, /(^|\. )ComfyUI has not got the nodes .*UnetLoaderGGUF.*: install the node pack, or pick another workflow\.$/);
+  assert.match(klein.line, /(^|\. )ComfyUI has not got the nodes .*UnetLoaderGGUF.*: add the node pack \(File > Settings, Bloom, Node packs\), or pick another workflow\.$/);
   // Its text encoder is not in the stand-in either: its list shows the one asked for, the mark first (L4); the others are there.
   const shown = await page.evaluate(() => [...document.querySelectorAll('#gen-files select')].map((s) => s.selectedOptions[0].textContent));
   assert.deepEqual(shown, ['flux-2-klein-9b-Q8_0', 'Missing: qwen_3_8b_fp8mixed', 'flux2-vae']);
@@ -622,9 +625,17 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
   await page.click('#gen-second > summary');
   assert.equal(await page.evaluate(() => document.getElementById('gen-hr-out').closest('summary').parentElement.id + ' ' + document.getElementById('gen-hr-out').checkVisibility()), 'gen-second true');
   await page.click('#gen-second > summary');
-  await page.click('#gen-hires-more > summary');
+  // More shows the other boxes in place of the first, as the Detailer's does.
+  assert.deepEqual([await page.isVisible('#gen-hr-scale'), await page.isVisible('#gen-hr-width')], [true, false]);
+  await page.click('#gen-hr-more');
+  assert.deepEqual([await page.isVisible('#gen-hr-scale'), await page.isVisible('#gen-hr-width'), await page.getAttribute('#gen-hr-more', 'aria-pressed')], [false, true, 'true']);
   await page.fill('#gen-hr-width', '1600');
   assert.equal(await text(page, 'gen-hr-out'), 'to 1600 × 1200');
+  // Emptied, it is 0 again: Upscale by's size (UX review 2026-12-11, L18). A wrong one says why there is no size.
+  await page.fill('#gen-hr-width', '');
+  assert.equal(await text(page, 'gen-hr-out'), 'to 2048 × 1536');
+  await page.fill('#gen-hr-width', '9000');
+  assert.deepEqual([await text(page, 'gen-hr-out'), await page.getAttribute('#gen-hr-out', 'title')], ['', 'The size Hires fix ends at, while it is on. Hires width must be from 0 to 8192']);
   await page.fill('#gen-hr-width', '0');
   // A prompt of its own, under More and kept with the workflow, is said in the heading (security review 2026-12-10-hires, 1).
   // (Krea 2 has no negative: its box is hidden.)
@@ -634,6 +645,15 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
   await page.fill('#gen-hr-prompt', ' ');
   assert.equal(await text(page, 'gen-hr-out'), 'to 2048 × 1536');
   await page.selectOption('#gen-hr-upscaler', 'model:4x_NMKD-Superscale-SP_178000_G.pth');
+  await page.click('#gen-hr-more');
+  // A wrong box under More is shown as Generate says so.
+  await page.evaluate(() => { document.getElementById('gen-hr-width').value = '9000'; });
+  await page.fill('#gen-prompt', 'a fox');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.activeElement.id === 'gen-hr-width');
+  assert.equal(await page.isVisible('#gen-hr-width'), true);
+  await page.fill('#gen-hr-width', '0');
+  await page.click('#gen-hr-more');
   await page.fill('#gen-hr-denoise', '0.35');
   await page.fill('#gen-prompt', 'a fox');
   await page.fill('#gen-seed', '5');
@@ -652,6 +672,40 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
   await page.waitForFunction(() => document.getElementById('gen-hr-upscaler').options.length > 5);
   assert.deepEqual([await page.isChecked('#gen-hr-on'), await page.inputValue('#gen-hr-upscaler'), await page.inputValue('#gen-hr-denoise')],
     [true, 'model:4x_NMKD-Superscale-SP_178000_G.pth', '0.35']);
+  assert.deepEqual(errors, []);
+});
+
+// UX review 2026-12-11, L11: ARIA's tab pattern.
+test('the tabs of Hires fix and the Detailer, and of Background, are one tab stop each, and the arrows go from one to the next', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  const tabs = (list) => page.evaluate((ids) => ids.map((id) => { const b = document.getElementById(id); return b.tabIndex + (b.getAttribute('aria-selected') === 'true' ? ' shown' : '') + (document.activeElement === b ? ' focus' : ''); }), list);
+  const second = ['gen-tab-hires', 'gen-tab-detail'];
+  assert.deepEqual(await tabs(second), ['0 shown', '-1'], 'before any is clicked');
+  await page.click('#gen-second > summary');
+  await page.click('#gen-tab-hires');
+  assert.deepEqual(await tabs(second), ['0 shown focus', '-1']);
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await tabs(second), ['-1', '0 shown focus']);
+  assert.equal(await page.isVisible('#gen-detail'), true);
+  await page.keyboard.press('ArrowRight'); // ControlNet's is not there for Krea 2
+  assert.deepEqual(await tabs(second), ['0 shown focus', '-1']);
+  await page.keyboard.press('End');
+  assert.deepEqual(await tabs(second), ['-1', '0 shown focus']);
+  // The tick is no tab: the arrows do nothing there, and a screen reader's tab list holds the tabs alone.
+  await page.focus('#gen-hr-on');
+  await page.keyboard.press('ArrowLeft');
+  assert.deepEqual(await tabs(second), ['-1', '0 shown']);
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  const list = nodes.find((n) => n.role && n.role.value === 'tablist' && /Hires fix/.test(n.name.value));
+  const role = (id) => nodes.find((n) => n.nodeId === id);
+  assert.deepEqual(list.childIds.map(role).filter((n) => n && !n.ignored).map((n) => n.role.value + ' ' + n.name.value), ['tab Hires fix', 'tab Detailer']);
+
+  await page.click('#mode-edit');
+  await page.evaluate(() => { document.getElementById('mat-tab-colour').closest('details.fold').open = true; });
+  await page.focus('#mat-tab-colour');
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await tabs(['mat-tab-colour', 'mat-tab-model']), ['-1', '0 shown focus']);
   assert.deepEqual(errors, []);
 });
 
@@ -786,7 +840,8 @@ test('Load workflow makes a ComfyUI workflow one of Bloom\'s: the guess shown, w
   await page.fill('#gen-load-name', 'Krea 2 Turbo: text to image');
   await page.click('#gen-load-save');
   await page.waitForFunction(() => document.getElementById('gen-load-status').textContent !== '');
-  assert.equal(await text(page, 'gen-load-status'), 'Bloom has a workflow called Krea 2 Turbo: text to image already');
+  assert.equal(await text(page, 'gen-load-status'), 'Bloom has a workflow called Krea 2 Turbo: text to image already: type another name');
+  assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.activeElement.getAttribute('aria-invalid'), document.getElementById('gen-load-status').classList.contains('error'), document.getElementById('gen-load-replace').hidden]), ['gen-load-name', 'true', true, true], 'Kajiba\'s own cannot be replaced');
   await page.fill('#gen-load-name', 'Mine: Krea');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => !document.getElementById('gen-load').open);

@@ -2,6 +2,7 @@
 // Bloom's queue (main/runner.js) against a stand-in ComfyUI (tests/helpers/fake-comfy.js) on a port of its own.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -13,6 +14,8 @@ const Runner = require('../main/runner.js');
 const Png = require('../main/png.js');
 const Library = require('../main/library.js');
 const Prompt = require('../editors/bloom/src/prompt.js');
+
+const Pack = require('./helpers/pack-workflow.js');
 
 const FAKE = path.join(__dirname, 'helpers', 'fake-comfy.js');
 const KREA = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8'));
@@ -294,9 +297,9 @@ test('Refine and Inpaint upload the picture and the mask to ComfyUI\'s temp fold
   await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
   assert.equal(events.find((e) => e.type === 'error'), undefined);
   const log = asked();
-  assert.match(log, /UPLOAD kajiba-\w+_1_image\.png temp 96x64/);
+  assert.match(log, /UPLOAD kajiba-\w+_image\.png temp 96x64/);
   const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(log)[1]);
-  assert.match(graph.kajiba_image.inputs.image, /^kajiba-\w+_1_image\.png \[temp\]$/);
+  assert.match(graph.kajiba_image.inputs.image, /^kajiba-\w+_image\.png \[temp\]$/);
   assert.equal(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.denoise, 0.45);
   const results = events.filter((e) => e.type === 'result');
   assert.deepEqual(results.map((r) => [r.width, r.height]), [[96, 64], [96, 64]], 'two pictures, the batch, at the picture\'s size');
@@ -308,7 +311,7 @@ test('Refine and Inpaint upload the picture and the mask to ComfyUI\'s temp fold
   await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
   assert.equal(events.find((e) => e.type === 'error'), undefined);
   const second = asked();
-  assert.match(second, /UPLOAD kajiba-\w+_2_mask\.png temp 64x64/);
+  assert.match(second, /UPLOAD kajiba-\w+_mask\.png temp 64x64/);
   const g2 = JSON.parse([...second.matchAll(/GRAPH (.*) EXTRA/g)].pop()[1]);
   assert.equal(g2.kajiba_mask.inputs.channel, 'red');
   assert.equal(g2.kajiba_soft.inputs.strength, 0.5);
@@ -322,6 +325,30 @@ test('Refine and Inpaint upload the picture and the mask to ComfyUI\'s temp fold
   assert.deepEqual([tile.kind, tile.file, tile.width], ['refine', null, 64]);
 });
 
+test('a picture ComfyUI has in temp is not sent again, another is, and a new connection starts over', async (t) => {
+  const { events, runner, until, asked } = await setUp(t);
+  const spot = async (url, x) => {
+    events.length = 0;
+    runner.run({ kind: 'spot', images: { image: url }, values: { detect_model: 'sam3.1_multiplex_fp16.safetensors', spot_plus: [{ x, y: 4 }], spot_minus: [] } });
+    await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+    assert.equal(events.find((e) => e.type === 'error'), undefined);
+  };
+  const sent = () => asked().split('\n').filter((l) => l.startsWith('UPLOAD ')).map((l) => l.split(' '));
+  await spot(pngUrl(96, 64), 4);
+  await spot(pngUrl(96, 64), 9);
+  assert.deepEqual(sent().map((l) => l[3]), ['96x64'], 'the same picture, two clicks: sent once');
+  await spot(pngUrl(48, 64), 4);
+  await spot(pngUrl(96, 64), 5);
+  assert.deepEqual(sent().map((l) => l[3]), ['96x64', '48x64']);
+  assert.notEqual(sent()[0][1], sent()[1][1], 'each under a name of its own');
+  const plain = crypto.createHash('sha256').update(Buffer.from(pngUrl(96, 64).split(',')[1], 'base64')).digest('hex').slice(0, 32);
+  assert.equal(asked().includes(plain), false, 'and the name is no fingerprint of the picture: it is kept in the picture made');
+  // As when ComfyUI starts anew, with an empty temp folder: the connection closes.
+  runner.close();
+  await spot(pngUrl(96, 64), 4);
+  assert.deepEqual(sent().map((l) => l[3]), ['96x64', '48x64', '96x64']);
+});
+
 test('Upscale sends the picture through the upscale model to the size, with no workflow, and its events say layer', async (t) => {
   const { events, runner, until, asked } = await setUp(t);
   runner.run({ kind: 'upscale', images: { image: pngUrl(48, 32) }, values: { hr_upscaler: 'OmniSR_X2_DIV2K.safetensors', width: 96, height: 64 } });
@@ -329,7 +356,7 @@ test('Upscale sends the picture through the upscale model to the size, with no w
   assert.equal(events.find((e) => e.type === 'error'), undefined);
   assert.ok(events.every((e) => e.kind === 'layer'), 'Edit\'s events, a kind no workflow file has');
   const log = asked();
-  assert.match(log, /UPLOAD kajiba-\w+_1_image\.png temp 48x32/);
+  assert.match(log, /UPLOAD kajiba-\w+_image\.png temp 48x32/);
   const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(log)[1]);
   assert.deepEqual(graph.kajiba_upscale.inputs, { upscale_model: ['kajiba_hr_model', 0], image: ['kajiba_image', 0] });
   assert.deepEqual([graph.kajiba_hr_model.inputs.model_name, graph.kajiba_scale.inputs.width, graph.kajiba_scale.inputs.height], ['OmniSR_X2_DIV2K.safetensors', 96, 64]);
@@ -540,7 +567,7 @@ test('MOSS edit changes a picture it is given: Create without one is refused; Re
   runner.run({ workflow: MOSS.name, references: [pngUrl(40, 30)], values: { prompt: 'Change only the coat', seed: 3, steps: 2, width: 64, height: 48 } });
   await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
   assert.equal(events.find((e) => e.type === 'error'), undefined);
-  assert.match(asked(), /UPLOAD kajiba-\w+_\d+_ref1\.png temp 40x30/);
+  assert.match(asked(), /UPLOAD kajiba-\w+_ref1\.png temp 40x30/);
   let graph = last();
   assert.deepEqual(texts(graph).map((n) => n.inputs['images.image_0']), [['kajiba_ref1_scale', 0], ['kajiba_ref1_scale', 0]]);
   assert.match(graph.kajiba_ref1.inputs.image, /_ref1\.png \[temp\]$/);
@@ -565,12 +592,12 @@ test('references go up to ComfyUI\'s temp folder and onto the conditioning, with
   await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
   assert.equal(events.find((e) => e.type === 'error'), undefined);
   let log = asked();
-  assert.match(log, /UPLOAD kajiba-\w+_1_ref1\.png temp 40x30/);
-  assert.match(log, /UPLOAD kajiba-\w+_1_ref2\.png temp 32x32/);
+  assert.match(log, /UPLOAD kajiba-\w+_ref1\.png temp 40x30/);
+  assert.match(log, /UPLOAD kajiba-\w+_ref2\.png temp 32x32/);
   let graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(log)[1]);
   const sampler = Object.values(graph).find((n) => n.class_type === 'KSampler');
   assert.deepEqual([sampler.inputs.positive, sampler.inputs.negative], [['kajiba_ref2_positive', 0], ['kajiba_ref2_negative', 0]]);
-  assert.match(graph.kajiba_ref1.inputs.image, /_1_ref1\.png \[temp\]$/);
+  assert.match(graph.kajiba_ref1.inputs.image, /_ref1\.png \[temp\]$/);
   // The picture is the latent's size, not a reference's.
   assert.deepEqual(events.filter((e) => e.type === 'result').map((r) => [r.width, r.height]), [[64, 48]]);
 
@@ -579,7 +606,7 @@ test('references go up to ComfyUI\'s temp folder and onto the conditioning, with
   await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
   assert.equal(events.find((e) => e.type === 'error'), undefined);
   log = asked();
-  assert.match(log, /UPLOAD kajiba-\w+_2_ref1\.png temp 32x32/);
+  assert.match(log, /UPLOAD kajiba-\w+_ref1\.png temp 32x32/);
   graph = JSON.parse([...log.matchAll(/GRAPH (.*) EXTRA/g)].pop()[1]);
   assert.deepEqual(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.positive, ['kajiba_ref1_positive', 0]);
   assert.deepEqual(events.filter((e) => e.type === 'result').map((r) => [r.width, r.height]), [[48, 48]], 'the picture\'s size');
@@ -599,6 +626,59 @@ test('references go up to ComfyUI\'s temp folder and onto the conditioning, with
   assert.equal(Workflow.describe(KREA).references, 0);
 });
 
+test('a workflow\'s own controls: values and pictures go in their nodes, a LoRA that is not here is left out, and the record keeps the values', async (t) => {
+  const { draft } = require('../main/draft.js').make({ api: Pack.API, ui: JSON.stringify(Pack.UI) }, 'Swap', Pack.INFO);
+  const file = require('../main/guess.js').finish(draft, { own: draft.own.map((c, i) => i) });
+  // The stand-in's own model names.
+  Object.assign(file.graph[1].inputs, { unet_name: 'JANK2_v1.0_INT8_CONVROT.safetensors' });
+  Object.assign(file.graph[3].inputs, { clip_name: 'qwen3vl_4b_fp8_scaled.safetensors', type: 'krea2' });
+  file.graph[7].inputs.vae_name = 'qwen_image_vae.safetensors';
+  const SWAP = Workflow.read(JSON.stringify(file));
+  const { root, events, runner, until, asked } = await setUp(t, { workflow: () => SWAP });
+  const lists = await runner.lists(SWAP.name);
+  assert.deepEqual([lists.own['2.fill'], lists.leftOut], [['grey', 'black'], ['not-here.safetensors']]);
+
+  const own = { '2.feather': 8, '2.fill': 'black', '5.value': false, '20:21.switch': true, 'no.such': 'x' };
+  runner.run({ workflow: SWAP.name, own, pictures: { '2.image': pngUrl(40, 30) }, values: { prompt: 'a fox', seed: 3, steps: 4 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(asked())[1]);
+  assert.match(asked(), /UPLOAD kajiba-\w+_own1\.png temp 40x30/);
+  assert.match(graph[2].inputs.image, /_own1\.png \[temp\]$/);
+  assert.deepEqual([graph[2].inputs.feather, graph[2].inputs.fill, graph[5].inputs.value, graph['20:21'].inputs.switch, graph['20:22'].inputs.keep, graph[6].inputs.value], [8, 'black', false, true, true, 4]);
+  assert.match(graph[8].inputs.loras, /"enabled":false/);
+  assert.deepEqual([graph[12].class_type, events.find((e) => e.type === 'result').kind], ['PreviewImage', 'other']);
+  const made = events.find((e) => e.type === 'result').file;
+  assert.ok(made.startsWith(root));
+  assert.deepEqual(JSON.parse(Png.texts(fs.readFileSync(made), ['kajiba']).kajiba).own, { '2.feather': 8, '2.fill': 'black', '5.value': false, '20:21.switch': true });
+
+  const before = asked(), run = (more) => () => runner.run({ workflow: SWAP.name, values: { prompt: 'x' }, pictures: { '2.image': pngUrl(40, 30) }, ...more });
+  assert.throws(run({ pictures: {} }), /Choose a picture for Your picture/);
+  assert.throws(run({ pictures: { '2.image': 'C:\\secret.png' } }), /Your picture must be a PNG/);
+  assert.throws(run({ own: { '2.feather': 9999 } }), /Feather must be a whole number from 0 to 512/);
+  assert.equal(asked(), before, 'nothing is sent');
+  // A name ComfyUI does not offer is said when the job runs, as for Bloom's own lists.
+  events.length = 0;
+  run({ own: { '2.fill': 'pink' } })();
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /no Fill called pink/);
+});
+
+test('a picture the workflow\'s switches leave out needs none: ComfyUI gets a blank one', async (t) => {
+  const graph = {
+    ...KREA.graph, 90: { class_type: 'LoadImage', inputs: { image: '' } }, 91: { class_type: 'PrimitiveBoolean', inputs: { value: false } },
+    92: { class_type: 'ComfySwitchNode', inputs: { switch: ['91', 0], on_false: KREA.graph[KREA.outputs[0]].inputs.images, on_true: ['90', 0] } },
+    [KREA.outputs[0]]: { class_type: 'SaveImage', inputs: { images: ['92', 0] } },
+  };
+  const flow = Workflow.read(JSON.stringify({ ...KREA, graph, own: [{ at: [{ node: '90', input: 'image' }], type: 'picture', label: 'Scene' }, { at: [{ node: '91', input: 'value' }], type: 'bool', label: 'Edit' }] }));
+  const { events, runner, until, asked } = await setUp(t, { workflow: () => flow });
+  assert.throws(() => runner.run({ workflow: flow.name, own: { '91.value': true }, values: { prompt: 'x' } }), /Choose a picture for Scene/);
+  runner.run({ workflow: flow.name, own: { '91.value': false }, values: { prompt: 'x', seed: 1, steps: 2 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.match(asked(), /UPLOAD kajiba-\w+_own1\.png temp 64x64/);
+});
+
 test('ControlNet: its picture goes up and onto the sampler, its settings into the infotext; anything wrong is refused before anything is sent', async (t) => {
   const SDXL = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'sdxl-t2i.json'), 'utf8'));
   const { events, runner, until, asked } = await setUp(t, { workflow: (name) => { if (name === SDXL.name) return SDXL; if (name === KREA.name) return KREA; throw new Error('No workflow called ' + name); } });
@@ -613,7 +693,7 @@ test('ControlNet: its picture goes up and onto the sampler, its settings into th
   await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
   assert.equal(events.find((e) => e.type === 'error'), undefined);
   const log = asked();
-  assert.match(log, /UPLOAD kajiba-\w+_1_control\.png temp 40x30/);
+  assert.match(log, /UPLOAD kajiba-\w+_control\.png temp 40x30/);
   const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(log)[1]);
   assert.deepEqual(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.positive, ['kajiba_cn_apply', 0]);
   assert.deepEqual([graph.kajiba_cn_canny.inputs.low_threshold, graph.kajiba_cn_canny.inputs.high_threshold, graph.kajiba_cn_apply.inputs.start_percent], [0.4, 0.8, 0], 'the defaults');

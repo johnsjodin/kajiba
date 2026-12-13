@@ -4,6 +4,7 @@
 (function (root) {
   'use strict';
   const Prompt = root.BloomPrompt || require('./prompt.js');
+  const OwnForm = root.BloomOwnForm || require('./own-form.js');
 
   // The bounds of each number box, as the main process checks them (main/workflow.js valueFor), so that a box refuses at once.
   const NUMBERS = {
@@ -20,9 +21,10 @@
     // Hires fix (main/derive.js hires). Steps 0 and an empty CFG are the first pass's; a size of 0 is Upscale by's.
     hr_scale: { min: 1, max: 4, whole: false, name: 'Upscale by' },
     hr_denoise: { min: 0, max: 1, whole: false, name: 'Hires denoise' },
-    hr_steps: { min: 0, max: 1000, whole: true, name: 'Hires steps' },
-    hr_width: { min: 0, max: 8192, whole: true, name: 'Hires width' },
-    hr_height: { min: 0, max: 8192, whole: true, name: 'Hires height' },
+    // An emptied box of these is its 0 (UX review 2026-12-11, L18: the size in the heading went without a word).
+    hr_steps: { min: 0, max: 1000, whole: true, name: 'Hires steps', empty: 0 },
+    hr_width: { min: 0, max: 8192, whole: true, name: 'Hires width', empty: 0 },
+    hr_height: { min: 0, max: 8192, whole: true, name: 'Hires height', empty: 0 },
     hr_cfg: { min: 0, max: 100, whole: false, name: 'Hires CFG' },
   };
   const SIDE_STEP = 64;
@@ -40,9 +42,11 @@
   };
   // A workflow's Hires fix as it starts: Forge's, with its family's steps and CFG (another family's: the first pass's, 0 and empty),
   // and its upscaler where Forge's does not suit it.
-  function hiresDefaults(family) {
-    const f = HIRES_FAMILY[family];
-    return { ...HIRES, hr_steps: f ? f.steps : 0, hr_cfg: f ? f.cfg : '', ...(f && f.upscaler ? { hr_upscaler: f.upscaler } : {}) };
+  // values: the workflow's own. One without Steps has its noise levels fixed (Qwen-Image 2.1 Turbo), and the second pass takes its CFG:
+  // the family's is for the model without its turbo.
+  function hiresDefaults(family, values) {
+    const f = HIRES_FAMILY[family], fixed = !!values && !('steps' in values) && 'cfg' in values;
+    return { ...HIRES, hr_steps: f && !fixed ? f.steps : 0, hr_cfg: fixed ? values.cfg : f ? f.cfg : '', ...(f && f.upscaler ? { hr_upscaler: f.upscaler } : {}) };
   }
   // The size the second pass ends at, as Forge's (processing.py calculate_target_resolution): the size times Upscale by, or Width to
   // and Height to (one of them alone keeps the shape), each rounded to John's Forge's step of 16 (res_step), from 64 to 8192.
@@ -102,6 +106,7 @@
   function number(key, text) {
     const b = NUMBERS[key];
     const v = Number(String(text).trim());
+    if (String(text).trim() === '' && b.empty !== undefined) return { value: b.empty };
     if (String(text).trim() === '' || !Number.isFinite(v)) return { error: b.name + ' must be a number' };
     if (b.whole && !Number.isInteger(v)) return { error: b.name + ' must be a whole number' };
     if (v < b.min || v > b.max) return { error: b.name + ' must be from ' + b.min + ' to ' + b.max };
@@ -171,7 +176,8 @@
   // The job for the queue from what the form holds: { request } or { error, field } (the box: a value's key, 'count', or 'lora' with
   // the row's name in lora). form: { workflow, values: { key: text }, files:
   // { model, vae, text_encoders: [] }, loras: [{ name, on, weight, words? }], styles: [names], count }; d: the workflow described (which keys
-  // it takes). With hires (the default) and Hires fix ticked in form.values.hr_on, the job has its second pass; Edit's Refine asks
+  // it takes). own: what is in the boxes of the workflow's own controls (src/own-form.js); an error in one has its id in `own`.
+  // With hires (the default) and Hires fix ticked in form.values.hr_on, the job has its second pass; Edit's Refine asks
   // without, and the Hires fix boxes are not read.
   // The trigger words a row was given in the gallery (src/prompt.js chosenWords), as text, each once, a few hundred at most; a row
   // with none chosen sends none, and adds all of the LoRA's when generating.
@@ -203,6 +209,11 @@
     if (count.error) return { error: count.error, field: 'count' };
     const styles = 'prompt' in d.values ? (form.styles || []).slice() : [];
     const out = { workflow: d.name, values, loras, styles, count: count.value };
+    if (d.own && d.own.length) {
+      const o = OwnForm.request(d.own, form.own);
+      if (o.error) return { error: o.error, field: 'own', own: o.id };
+      out.own = o.own;
+    }
     if (hires && form.values.hr_on && hiresFits(d)) {
       const h = hiresRequest(form, d, values);
       if (h.error) return h;
@@ -244,6 +255,11 @@
   const timeLine = (elapsed, left) => clock(elapsed) + (left === null ? '' : ', about ' + clock(Math.ceil(left / 1000) * 1000) + ' left');
 
   // The header's line for a result: its file's name, its size and its seed.
+  // The results the row has room for, oldest first: the latest ones, with the one on the stage among them.
+  function resultsShown(results, shown, most) {
+    const last = results.slice(Math.max(0, results.length - most));
+    return results.includes(shown) && !last.includes(shown) ? [shown, ...last.slice(1)] : last;
+  }
   const resultLine = (r) => String(r.file || '').replace(/^.*[\\/]/, '') + ', ' + r.width + ' × ' + r.height + ', seed ' + r.seed;
 
   // The workflows in groups by family, the families in the order they first come.
@@ -323,6 +339,24 @@
     return name + ', ' + why.join(', ');
   }
 
+  // Those nodes as lines for Load workflow: a pack's plain nodes are one line with how many kinds there are (John's AusBoss workflows
+  // have a dozen kinds each, 2026-12-12), and a node that does something more, or is not there, has its own. [{ text, title }].
+  function foreignLines(nodes) {
+    const alone = (n) => n.missing || n.online || n.output || !n.pack, lines = [];
+    for (const pack of [...new Set(nodes.filter((n) => !alone(n)).map((n) => n.pack))]) {
+      const mine = nodes.filter((n) => !alone(n) && n.pack === pack), kinds = [...new Set(mine.map((n) => n.type))];
+      if (kinds.length < 2) lines.push({ text: foreignLine(mine[0]), title: '' });
+      else lines.push({ text: 'From the node pack ' + pack + ': ' + kinds.length + ' kinds of node', title: kinds.join(', ') });
+    }
+    const said = new Set(); // the same node several times over is one line
+    for (const n of nodes.filter(alone)) {
+      const text = foreignLine(n);
+      if (!said.has(text)) lines.push({ text, title: '' });
+      said.add(text);
+    }
+    return lines;
+  }
+
   function loadRows(fields) {
     return Object.keys(LOAD_LABELS).filter((key) => fields[key] && fields[key].list.length).map((key) => {
       const f = fields[key];
@@ -359,7 +393,7 @@
     return out;
   }
 
-  const api = { fitHeights, HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, modelLine, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
+  const api = { fitHeights, HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, foreignLines, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, modelLine, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, resultsShown, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

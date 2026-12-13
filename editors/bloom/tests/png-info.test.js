@@ -87,6 +87,11 @@ test('when several workflows list the model (ComfyUI lists all of diffusion_mode
   assert.equal(Info.plan({ parameters: FORGE }, { current: 'Krea 2', workflows: two, lists: { ...lists, 'Krea 2': { model: unets } } }).target, 'Krea 2');
 });
 
+test('the ticked rows of a workflow\'s own controls are put together', () => {
+  const rows = [{ set: { own: { a: true } }, on: true }, { set: { own: { b: 'x' } }, on: true }, { set: { own: { c: 'y' } }, on: false }];
+  assert.deepEqual(Info.picked(rows).own, { a: true, b: 'x' });
+});
+
 test('Bloom\'s own picture gives back its workflow, template, styles and LoRA rows, and its seed makes the same picture', () => {
   const job = {
     workflow: 'Illustrious', values: { prompt: 'a red fox, sharp', negative: 'blurry', steps: 20, cfg: 5, sampler: 'euler', scheduler: 'normal', width: 832, height: 1216, model: 'wai.safetensors' },

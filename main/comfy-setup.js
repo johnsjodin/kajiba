@@ -7,6 +7,7 @@ const Comfy = require('./comfy.js');
 const ComfyFind = require('./comfy-find.js');
 const Library = require('./library.js');
 const Log = require('./log.js');
+const OwnNodes = require('./own-nodes.js');
 
 // Bloom's engine (main/engine.js). KAJIBA_COMFY is for the tests: "off" (a test app starts no ComfyUI, tests/helpers/app.js), or
 // a stand-in's script (tests/helpers/fake-comfy.js), run by this program as Node, with KAJIBA_COMFY_PORT and KAJIBA_COMFY_ARGS.
@@ -17,7 +18,7 @@ function engineOptions(settings, settingsDir, env = process.env, node = process.
     const more = env.KAJIBA_COMFY_ARGS ? env.KAJIBA_COMFY_ARGS.split(' ') : [];
     return { port, command: { file: node, args: [env.KAJIBA_COMFY, '--port', String(port), ...more], env: { ELECTRON_RUN_AS_NODE: '1' } } };
   }
-  return { port, root: settings.comfyRoot || Comfy.DEFAULT_ROOT, apps: ComfyFind.apps(env), log: path.join(settingsDir, 'comfy.log') };
+  return { port, root: settings.comfyRoot || Comfy.DEFAULT_ROOT, apps: ComfyFind.apps(env), log: path.join(settingsDir, 'comfy.log'), extra: () => OwnNodes.prepare(settingsDir) };
 }
 
 // Where Bloom imports Forge's styles and wildcards from. KAJIBA_FORGE is for the tests: "off" (a test app imports nothing from

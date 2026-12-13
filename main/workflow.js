@@ -8,10 +8,13 @@
 //     The VAE may have builtin: [node, slot], the checkpoint's own VAE output; its value "" is that one (the loader at node is
 //     taken out of the graph, and what took it takes the checkpoint's), a file's name a loader of its own (L12, design varv 7).
 //   loras: { model: [node, slot], clip: [node, slot] or null }: the outputs the LoRA chain starts from; null: no LoRAs.
-//   outputs: the ids of the nodes that give the pictures (SaveImage or PreviewImage).
+//   outputs: the ids of the nodes that give the pictures (SaveImage, PreviewImage, or a node pack's own with `images`).
+//   own: the workflow's own controls, the fields Create shows beside Bloom's (main/own-controls.js); none: it has none.
 'use strict';
 const Families = require('./families.js');
 const Derive = require('./derive.js');
+const Own = require('./own-controls.js');
+const LocalFiles = require('./local-files.js');
 // A LoRA's weight has its bounds in one place, Bloom's form rules (ComfyUI's own: -100 to 100), so the page and this agree.
 const WEIGHT = require('../editors/bloom/src/gen-form.js').NUMBERS.weight;
 
@@ -39,7 +42,10 @@ const MAX_BATCH = 16;
 const MAX_LORAS = 32;
 const MAX_OVER = 4096; // the most steps a schedule takes (ComfyUI's Flux2Scheduler and BasicScheduler: 4096 and 10000)
 
-const isId = (v) => typeof v === 'string' && /^[A-Za-z0-9_:.-]{1,64}$/.test(v);
+// A name every object has ("constructor"): as a node's id, its type or the family it would find something in any table it is looked up
+// in (main/derive.js, /object_info), so a file with one is refused here, where every workflow comes in.
+const isBuiltIn = (v) => v in {};
+const isId = (v) => typeof v === 'string' && /^[A-Za-z0-9_:.-]{1,64}$/.test(v) && !isBuiltIn(v);
 const isLink = (v) => Array.isArray(v) && v.length === 2 && isId(String(v[0])) && Number.isInteger(v[1]) && v[1] >= 0;
 const field = (v) => v && typeof v === 'object' && isId(String(v.node)) && typeof v.input === 'string';
 
@@ -57,27 +63,32 @@ function read(text, from = 'the workflow') {
   if (!KINDS.includes(w.kind)) bad('its kind is not one of ' + KINDS.join(', '));
   if (!w.graph || typeof w.graph !== 'object' || !Object.keys(w.graph).length) bad('it has no graph');
   for (const [id, node] of Object.entries(w.graph)) {
-    if (!isId(id) || !node || typeof node.class_type !== 'string' || !node.inputs || typeof node.inputs !== 'object') bad('node ' + id + ' is not a node in the API form');
+    if (!isId(id) || !node || typeof node.class_type !== 'string' || isBuiltIn(node.class_type) || !node.inputs || typeof node.inputs !== 'object') bad('node ' + id + ' is not a node in the API form');
   }
   const has = (f) => Object.prototype.hasOwnProperty.call(w.graph, String(f.node)) && Object.prototype.hasOwnProperty.call(w.graph[f.node].inputs, f.input);
-  const controls = w.controls || {};
-  for (const [key, f] of Object.entries(controls)) {
-    if (!KEYS[key]) bad('it has a control Bloom does not know: ' + key);
-    const fields = KEYS[key] === 'choices' ? f : [f];
+  const controls = {};
+  // Only what Bloom knows of a control is kept: a file can say more, and it would go along to the page and into the saved picture.
+  const kept = (f) => ({ node: String(f.node), input: f.input, ...(f.builtin === undefined ? {} : { builtin: f.builtin }) });
+  for (const [key, f] of Object.entries(w.controls || {})) {
+    if (!Object.hasOwn(KEYS, key)) bad('it has a control Bloom does not know: ' + key);
+    const many = KEYS[key] === 'choices', fields = many ? f : [f];
     if (!Array.isArray(fields) || !fields.every((one) => field(one) && has(one))) bad('its control ' + key + ' points at no field in the graph');
     if (f.builtin !== undefined) {
       if (key !== 'vae') bad(key + ' cannot be in the checkpoint');
       if (!isLink(f.builtin) || !w.graph[f.builtin[0]]) bad('vae: its place in the checkpoint is not a node\'s output');
     }
+    controls[key] = many ? f.map(kept) : kept(f);
   }
   if (w.loras) {
     if (!isLink(w.loras.model) || !w.graph[w.loras.model[0]]) bad('its LoRA place is not a node\'s output');
     if (w.loras.clip && (!isLink(w.loras.clip) || !w.graph[w.loras.clip[0]])) bad('its LoRA place for the text encoder is not a node\'s output');
   }
-  if (!Array.isArray(w.outputs) || !w.outputs.length || !w.outputs.every((id) => w.graph[id])) bad('it says no node gives the pictures');
+  if (!Array.isArray(w.outputs) || !w.outputs.length || !w.outputs.every((id) => Object.hasOwn(w.graph, String(id)))) bad('it says no node gives the pictures');
+  const own = Own.read(w.own, w.graph, bad), family = String(w.family || '');
+  if (isBuiltIn(family)) bad('its family is not a name for one');
   return {
-    name: w.name.trim(), family: String(w.family || ''), kind: w.kind, source: w.source || {}, graph: w.graph,
-    controls, loras: w.loras || null, outputs: w.outputs.map(String),
+    name: w.name.trim(), family, kind: w.kind, source: w.source || {}, graph: w.graph,
+    controls, loras: w.loras || null, outputs: w.outputs.map(String), own,
   };
 }
 
@@ -126,9 +137,14 @@ function valueFor(key, v, list) {
   }
 }
 
-// The graph for a job. job: { values: { <key>: value }, loras: [{ name, weight }] }. lists: { <key>: [names] } for choices and
-// loras, from ComfyUI's /object_info (names it does not have are refused, so that a page can only pick what is there). The workflow
-// is never changed.
+// Made from somebody else's file (main/guess.js finish), not one that comes with Kajiba. Those need the files they name: MOSS edit
+// without its LoRA changes nothing, so its run is refused instead.
+const isLoaded = (workflow) => typeof workflow.source.loaded === 'string';
+
+// The graph for a job. job: { values: { <key>: value }, loras: [{ name, weight }], own: { <id>: value }, pictures: { <id>: the uploaded
+// picture } } (main/own-controls.js fill). lists: { <key>: [names] } for choices and loras, and own: { <id>: [names] }, from ComfyUI's
+// /object_info (names it does not have are refused, so that a page can only pick what is there); allLoras: every LoRA ComfyUI has,
+// when a loaded workflow's own LoRAs that are not among them are left out. The workflow is never changed.
 function build(workflow, job, lists = {}) {
   const graph = JSON.parse(JSON.stringify(workflow.graph));
   const values = (job && job.values) || {};
@@ -156,6 +172,8 @@ function build(workflow, job, lists = {}) {
     const by = workflow.controls[at.over], d = by ? Number(graph[by.node].inputs[by.input]) : 1;
     if (d > 0 && d < 1) graph[at.node].inputs[at.input] = Math.min(MAX_OVER, Math.floor(Number(graph[at.node].inputs[at.input]) / d));
   }
+  if (workflow.own && job) Own.fill(graph, workflow.own, job.own, job.pictures, lists.own);
+  if (lists.allLoras && isLoaded(workflow)) LocalFiles.leaveOut(graph, lists.allLoras);
   for (const at of Object.values(workflow.controls)) if (at.builtin && graph[at.node].inputs[at.input] === '') useBuiltin(graph, at);
   chainLoras(graph, workflow.loras, (job && job.loras) || [], lists.loras || null);
   for (const id of workflow.outputs) {
@@ -227,13 +245,15 @@ function describe(workflow) {
     references: workflow.kind === 'generate' ? Derive.takesReferences(workflow) : 0,
     // Whether it takes a ControlNet (main/derive.js takesControl): the SDXL families'.
     control: workflow.kind === 'generate' && Derive.takesControl(workflow),
+    // The controls of the workflow's own, in a column of Create's.
+    own: Own.describe(workflow.own || [], workflow.graph),
   };
 }
 
 // The workflows in these folders, by name: the ones that come with Kajiba first, then the user's (Load workflow). A file that
-// does not read is left out and named in `broken`, so that one bad file does not take the others with it.
+// does not read is left out and named in `broken`, so that one bad file does not take the others with it. files: each one's path.
 function readFolders(dirs, fs = require('fs'), path = require('path')) {
-  const all = new Map(), broken = [];
+  const all = new Map(), files = new Map(), broken = [];
   for (const dir of dirs) {
     let names = [];
     try { names = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.json')); } catch { continue; }
@@ -242,13 +262,16 @@ function readFolders(dirs, fs = require('fs'), path = require('path')) {
         const w = read(fs.readFileSync(path.join(dir, f), 'utf8'), f);
         // The first of a name is the one listed; another with it is named, so its file is not left out without a word (codecheck 2026-12-09).
         if (all.has(w.name)) broken.push(f + ': there is a workflow called ' + w.name + ' already');
-        else all.set(w.name, w);
+        else {
+          all.set(w.name, w);
+          files.set(w.name, path.join(dir, f));
+        }
       } catch (err) {
         broken.push(String(err.message));
       }
     }
   }
-  return { all, broken };
+  return { all, files, broken };
 }
 
 // The names ComfyUI offers for a node's input, from its /object_info (both ways it writes a list), or null: not a list.
@@ -274,7 +297,7 @@ function missing(info, graph, uploaded = []) {
     for (const [input, v] of Object.entries(node.inputs)) {
       if (typeof v !== 'string' || uploaded.includes(v)) continue;
       const options = optionsOf(info, node.class_type, input);
-      if (options && !options.includes(v)) values.add(v + ' (' + String((node._meta && node._meta.title) || node.class_type) + ')');
+      if (options && !options.includes(v)) values.add((v || 'a file') + ' (' + String((node._meta && node._meta.title) || node.class_type) + ')');
     }
   }
   return { nodes: [...nodes], values: [...values] };
@@ -305,4 +328,4 @@ function foreign(info, graph, outputs = []) {
   return out;
 }
 
-module.exports = { KINDS, KEYS, HIRES_KEYS, kindOf, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, valueFor, newSeed, nodeTypes, optionsOf, missing, foreign, describe, readFolders };
+module.exports = { KINDS, KEYS, HIRES_KEYS, kindOf, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, isLoaded, valueFor, newSeed, nodeTypes, optionsOf, missing, foreign, describe, readFolders };

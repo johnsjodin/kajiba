@@ -6,12 +6,16 @@
 // run's seed, embeddings), from Bloom's library (main/library.js) and what ComfyUI says about its folders. No Electron; tested in node with a stand-in ComfyUI (tests/runner.test.js).
 'use strict';
 const path = require('path');
+const crypto = require('crypto');
 const Comfy = require('./comfy.js');
 const Workflow = require('./workflow.js');
 const Derive = require('./derive.js');
 const Output = require('./output.js');
 const Prompt = require('../editors/bloom/src/prompt.js');
 const Library = require('./library.js');
+const Own = require('./own-controls.js');
+const LocalFiles = require('./local-files.js');
+const Png = require('./png.js');
 
 const MAX_COUNT = 100;
 // A LoRA row from the page as the job keeps it: its chosen trigger words bounded here too, not only by the page's form, since they
@@ -31,8 +35,15 @@ function listsFor(info, workflow) {
     if (kind === 'choices') lists.text_encoders = f.length ? at(f[0]) : [];
   }
   if (workflow.loras) lists.loras = options(workflow.loras.clip ? 'LoraLoader' : 'LoraLoaderModelOnly', 'lora_name');
+  // The workflow's own lists, by the control's id.
+  const choices = (workflow.own || []).filter((c) => c.type === 'choice');
+  if (choices.length) lists.own = Object.fromEntries(choices.map((c) => [Own.idOf(c), at(c.at[0])]));
   return lists;
 }
+// Every LoRA ComfyUI has, or null: it does not say.
+const lorasOf = (info) => Workflow.optionsOf(info, 'LoraLoader', 'lora_name') || Workflow.optionsOf(info, 'LoraLoaderModelOnly', 'lora_name');
+// The LoRAs in a loaded workflow's own graph that are not on this computer, which each run leaves out.
+const leftOut = (info, workflow) => (lorasOf(info) && Workflow.isLoaded(workflow) ? LocalFiles.leaveOut(JSON.parse(JSON.stringify(workflow.graph)), lorasOf(info)) : []);
 
 // The node types the workflow needs that ComfyUI has not got (a node pack that is not installed).
 const missingNodes = (info, workflow) => Workflow.nodeTypes(workflow).filter((t) => !info[t]);
@@ -92,6 +103,16 @@ function pngIn(url, what, most = MAX_PICTURE) {
   return png;
 }
 
+// The values a page sent for the workflow's own controls, checked, and no others: they go into the picture's record.
+function ownValues(workflow, sent) {
+  const out = {};
+  for (const c of workflow.own || []) {
+    const id = Own.idOf(c);
+    if (c.type !== 'picture' && sent && Object.hasOwn(sent, id)) out[id] = Own.valueFor(c, sent[id]);
+  }
+  return out;
+}
+
 // An error with more for the error log than the page shows (ComfyUI's traceback, its node_errors).
 function failure(message, detail) {
   const err = new Error(message);
@@ -114,6 +135,13 @@ function create(options) {
   const saved = (file) => typeof file === 'string' && savedFiles.has(path.resolve(file));
   const queue = [];
   let socket = null, info = null, folders = null, current = null, nextId = 1;
+  // The names of the pictures in this ComfyUI's temp folder. A name says what is in it (jobWorkflow), so one that is there is not sent
+  // again: each click on a spot sent the whole picture, and a part of the Detailer every reference. ComfyUI empties temp when it
+  // starts; its websocket closes then, and a new one forgets the names (connect).
+  const uploaded = new Set();
+  // The names go into the saved picture's own text (ComfyUI writes the whole graph there), so they say nothing about the pictures sent:
+  // a bare fingerprint would tie two shared pictures made from one private reference together (security review 2026-12-13).
+  const nameKey = crypto.randomBytes(32);
   const library = options.library || { styles: () => [], wildcard: () => null };
 
   // Every event goes with the job's owner (the page that asked), which the runner only carries, and says the job's kind, so that
@@ -156,6 +184,7 @@ function create(options) {
   // The one websocket, opened on the first job and kept: ComfyUI sends progress and previews only to the client that asked.
   function connect() {
     if (socket && socket.readyState <= 1) return Promise.resolve(socket);
+    uploaded.clear(); // the old one closed: perhaps ComfyUI started anew
     return new Promise((resolve, reject) => {
       const ws = new WebSocket('ws://' + Comfy.HOST + ':' + port + '/ws?clientId=' + clientId);
       ws.binaryType = 'arraybuffer';
@@ -212,7 +241,7 @@ function create(options) {
   async function runOnce(job, seed) {
     const made = Prompt.compose({ values: job.values, loras: job.loras, styles: job.styles }, seed, job.context);
     const values = { ...job.values, prompt: made.prompt, negative: made.negative, seed };
-    const graph = Workflow.build(job.workflow, { values, loras: made.loras }, job.lists);
+    const graph = Workflow.build(job.workflow, { values, loras: made.loras, own: job.own, pictures: job.ownPictures }, job.lists);
     job.pictures = [];
     const finished = new Promise((done, fail) => { job.waiting = { done, fail }; });
     job.promptId = null; // not the run before's
@@ -245,7 +274,7 @@ function create(options) {
     for (const [i, p] of job.pictures.entries()) {
       const png = await fetchPicture(p);
       const own = seed + Math.min(i, batch - 1);
-      const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras }, ...(job.control ? { control: job.control } : {}) };
+      const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras }, ...(job.control ? { control: job.control } : {}), ...(Object.keys(job.own).length ? { own: job.own } : {}) };
       // A part of Edit's image (Upscale's layers, Refine in tiles' tiles), not a picture of its own: not saved in output (no file).
       // With the Detailer it is held, under a number of its own, until the page gives the detailed picture back (keep).
       const held = job.hold ? nextHeld++ : null;
@@ -272,17 +301,19 @@ function create(options) {
         const all = await objectInfo();
         const missing = missingNodes(all, job.workflow);
         if (missing.length) throw new Error('ComfyUI has no ' + missing.join(', ') + ': a node pack this workflow needs is not installed');
-        job.lists = listsFor(all, job.workflow);
+        job.lists = { ...listsFor(all, job.workflow), allLoras: lorasOf(all) };
         job.context = await promptContext(job);
         const first = Prompt.compose({ values: job.values, loras: job.loras, styles: job.styles }, job.seeds[0], job.context);
-        const graph = Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras }, job.lists); // refused before anything starts
+        const graph = Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras, own: job.own, pictures: job.ownPictures }, job.lists); // refused before anything starts
         // ComfyUI refuses a whole branch for one file it has not got, even one a switch leaves out, and runs the rest without a word.
         const lacking = Workflow.missing(all, graph, job.uploads.map((up) => Derive.temp(up.name))).values;
         if (lacking.length) throw new Error('ComfyUI has not got ' + lacking.join(', '));
         await connect();
         for (const up of job.uploads) {
+          if (uploaded.has(up.name)) continue;
           const as = await Comfy.upload(port, up.name, up.png);
           if (as !== up.name) throw new Error('ComfyUI kept the picture as ' + as + ', not ' + up.name);
+          uploaded.add(up.name);
         }
         job.uploads = []; // the bytes are not kept while the runs go on
         emit(job, 'start', { runs: job.seeds.length, seed: job.seeds[0] });
@@ -305,30 +336,30 @@ function create(options) {
   }
 
   // The workflow and the pictures to upload for a job of `kind`: Generate's as it is; Refine and Inpaint made from it
-  // (main/derive.js), with the page's picture and mask under names of the job's own in ComfyUI's temp folder.
-  function jobWorkflow(request, id) {
+  // (main/derive.js), with the page's picture and mask in ComfyUI's temp folder, each under a name made of its bytes and this run of Kajiba's key.
+  function jobWorkflow(request) {
     const kind = request.kind === undefined ? 'generate' : request.kind;
-    const name = (part) => clientId + '_' + id + '_' + part + '.png';
+    const upload = (part, png) => ({ name: clientId + '_' + crypto.createHmac('sha256', nameKey).update(png).digest('hex').slice(0, 32) + '_' + part + '.png', png });
     // Edit's Image > Upscale: the picture through an upscale model, with no workflow of the user's (main/derive.js upscale).
     if (kind === 'upscale') {
-      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      const image = upload('image', pngIn((request.images || {}).image, 'The picture'));
       return { workflow: Derive.upscale(image.name), uploads: [image] };
     }
     // Edit's Background with a model: the picture's mask from a background removal model (main/derive.js background).
     if (kind === 'background') {
-      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      const image = upload('image', pngIn((request.images || {}).image, 'The picture'));
       return { workflow: Derive.background(image.name), uploads: [image] };
     }
     // The Detailer's finder: a mask for each thing SAM 3 finds that the words name (main/derive.js detect).
     if (kind === 'detect') {
-      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      const image = upload('image', pngIn((request.images || {}).image, 'The picture'));
       // Its size from its IHDR (the first chunk of every PNG), for the black mask that comes first.
       return { workflow: Derive.detect(image.name, image.png.readUInt32BE(16), image.png.readUInt32BE(20)), uploads: [image] };
     }
     // A spot in Edit: the thing clicked on, as one mask (main/derive.js spot). It takes at least one click on the thing.
     if (kind === 'spot') {
       Workflow.valueFor('spot_plus', (request.values || {}).spot_plus);
-      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      const image = upload('image', pngIn((request.images || {}).image, 'The picture'));
       return { workflow: Derive.spot(image.name), uploads: [image] };
     }
     // A part the Detailer makes again (src/detailer.js), or a spot (src/spots.js), is an inpaint of a kind of its own: its events are
@@ -348,20 +379,32 @@ function create(options) {
     // refused; Refine, Inpaint, a Detailer part or a spot without one changes its own picture, which is then image 1.
     const needs = !refs.length && Derive.needsReferences(workflow);
     if (needs && kind === 'generate') throw new Error(workflow.name + ' changes a picture: put it in References as image 1, with From Edit');
-    const refUploads = refs.map((url, i) => ({ name: name('ref' + (i + 1)), png: pngIn(url, 'Reference ' + (i + 1), MAX_HELD) }));
+    const refUploads = refs.map((url, i) => upload('ref' + (i + 1), pngIn(url, 'Reference ' + (i + 1), MAX_HELD)));
     const withRefs = (w, own) => Derive.references(w, needs ? [own] : refUploads.map((up) => up.name));
     if (request.control !== undefined && kind !== 'generate') throw new Error('ControlNet goes with Create only');
     if (kind === 'generate') {
+      // The workflow's own pictures (main/own-controls.js): a box it uses needs one; one its switches leave out gets a blank, since
+      // ComfyUI refuses the workflow without any.
+      const boxes = (workflow.own || []).filter((o) => o.type === 'picture'), given = request.pictures || {};
+      const set = boxes.length ? JSON.parse(JSON.stringify(workflow.graph)) : {};
+      if (boxes.length) Own.fill(set, workflow.own, ownValues(workflow, request.own));
+      const used = Own.needed(set, boxes, workflow.outputs);
+      const ownUploads = boxes.map((o, i) => {
+        const id = Own.idOf(o), there = Object.hasOwn(given, id);
+        if (!there && used.includes(id)) throw new Error('Choose a picture for ' + o.label);
+        return upload('own' + (i + 1), there ? pngIn(given[id], o.label, MAX_HELD) : Png.blank());
+      });
+      const ownPictures = Object.fromEntries(boxes.map((o, i) => [Own.idOf(o), Derive.temp(ownUploads[i].name)]));
       // ControlNet (main/derive.js control): its picture uploaded like the references, put on before Hires fix, so both passes take it.
       const c = request.control === undefined ? null : controlOf(request.control, workflow);
-      const cnUpload = c && { name: name('control'), png: pngIn(request.control.image, 'The control picture', MAX_HELD) };
+      const cnUpload = c && upload('control', pngIn(request.control.image, 'The control picture', MAX_HELD));
       const made = c ? Derive.control(withRefs(workflow), { ...c, image: cnUpload.name }) : withRefs(workflow);
-      return { workflow: request.hires ? Derive.hires(made, hiresOf(request.hires)) : made, uploads: refUploads.concat(cnUpload ? [cnUpload] : []), control: c };
+      return { workflow: request.hires ? Derive.hires(made, hiresOf(request.hires)) : made, uploads: refUploads.concat(cnUpload ? [cnUpload] : [], ownUploads), control: c, ownPictures };
     }
     if (workflow.kind !== 'generate') throw new Error('Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind);
     const images = request.images || {};
-    const uploads = [{ name: name('image'), png: pngIn(images.image, 'The picture') }];
-    if (as === 'inpaint') uploads.push({ name: name('mask'), png: pngIn(images.mask, 'The mask') });
+    const uploads = [upload('image', pngIn(images.image, 'The picture'))];
+    if (as === 'inpaint') uploads.push(upload('mask', pngIn(images.mask, 'The mask')));
     const soft = request.soft === undefined ? 0 : Number(request.soft);
     if (!Number.isFinite(soft) || soft < 0 || soft > 1) throw new Error('Soft strength must be a number from 0 to 1');
     const derived = withRefs(Derive.derive(workflow, as, { image: uploads[0].name, mask: uploads[1] && uploads[1].name }, soft), uploads[0].name);
@@ -369,13 +412,14 @@ function create(options) {
   }
 
   // A job from a page: { workflow: name, kind (generate, refine, inpaint), images: { image, mask } (PNG data URLs), soft, values,
-  // loras, styles: [names], count }. Returns its id at once; the rest comes as events.
+  // loras, styles: [names], own: { <id>: value } and pictures: { <id>: a PNG data URL } for the workflow's own controls (Create's
+  // pictures only: Refine's part of them keeps the workflow's), count }. Returns its id at once; the rest comes as events.
   // `folder`: where its pictures go (the page's project's, docs/first-run.md), decided when it is asked for.
   // `folderOf()` says where the job's pictures go (the page's project, main/ipc.js picturesFor); asked only for a job that saves one,
   // when it is asked for, so that a project taken away since stops only what would write in it.
   function run(request, owner = null, folderOf = options.root) {
     const id = nextId++;
-    const { workflow, uploads, control } = jobWorkflow(request, id);
+    const { workflow, uploads, control, ownPictures } = jobWorkflow(request);
     const values = { ...(request.values || {}) };
     const count = request.count === undefined ? 1 : Number(request.count);
     if (!Number.isInteger(count) || count < 1 || count > MAX_COUNT) throw new Error('Count must be a whole number from 1 to ' + MAX_COUNT);
@@ -390,6 +434,7 @@ function create(options) {
       hold: request.hold === true && workflow.kind === 'generate', loras: Array.isArray(request.loras) ? request.loras.map(rowOf) : [],
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
+      own: ownValues(workflow, request.own), ownPictures: ownPictures || {},
       ...(control ? { control } : {}), // ControlNet's settings for the infotext (its picture is not kept)
       folder,
     };
@@ -535,10 +580,10 @@ function create(options) {
       models: Workflow.optionsOf(info, 'ControlNetLoader', 'control_net_name') || [], types: Workflow.optionsOf(info, 'SetUnionControlNetType', 'type') || [],
       modules: Derive.CONTROL_MODULES.filter((m) => (m === 'canny' ? !!info.Canny : m === 'depth' ? da3 : true)),
     };
-    return { ...got, modelFamilies, hires, background, detect, control, missingNodes: missingNodes(info, workflow) };
+    return { ...got, modelFamilies, hires, background, detect, control, missingNodes: missingNodes(info, workflow), leftOut: leftOut(info, workflow) };
   }
 
   return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, models, modelPicture, lookup, folderPaths, info: objectInfo, lists, saved };
 }
 
-module.exports = { create, listsFor, missingNodes, seedsFor, rowOf, MAX_COUNT };
+module.exports = { create, listsFor, missingNodes, lorasOf, leftOut, seedsFor, rowOf, MAX_COUNT };
