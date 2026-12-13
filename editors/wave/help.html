@@ -490,13 +490,13 @@
   <dd>How finely the height of the wave is stored, from 1 to 16. Fewer bits means fewer steps between silence and full volume, and the wave turns into a staircase, which is heard as a gritty buzz around the sound. At few bits the quietest parts fall under the lowest step and become silent, so a quiet sound should be made loud first.
     <p class="example"><b>Example:</b> 16 changes nothing. 8 (the starting value) is an old console: a little grit, most easily heard in quiet parts. 4 is very harsh. 2 leaves little but a rasp. Click <span class="ui">Normalize</span> before you crush.</p></dd>
 
-  <dt data-for="crush-rate">Sample rate (Hz)</dt>
+  <dt data-for="crush-rate">Rate (Hz)</dt>
   <dd>How often the wave is measured each second, from 500 to 192000. A lower number makes the sound duller and adds a metallic, ringing edge. A number at or above the sound's own rate (see <i>Format</i> under the wave) changes nothing. Only the sound is changed: the file keeps its own rate, so it plays, mixes and exports as usual.
     <p class="example"><b>Example:</b> 11000 (the starting value) is an early computer sound card. 4000 is a cheap toy or a walkie-talkie. 1000 is hardly recognisable. To crush only the bits, type 192000 here; to change only this, type 16 in <span class="ui">Bits</span>.</p></dd>
 
   <dt data-for="btn-crush-preview btn-crush">Preview, Apply</dt>
   <dd><span class="ui">Preview</span> plays the result, at most the first 15 seconds of it, without changing anything. <span class="ui">Apply</span> makes the change.
-    <p class="example"><b>Example:</b> a clean recorded "game over" with Bits 6 and Sample rate 8000 sounds as if an arcade machine said it.</p></dd>
+    <p class="example"><b>Example:</b> a clean recorded "game over" with Bits 6 and Rate 8000 sounds as if an arcade machine said it.</p></dd>
 </dl>
 
 <h3 id="ref-mix">Mix in file</h3>
@@ -1035,7 +1035,7 @@
   <li>Set <span class="ui">Wave</span> to Sine, <span class="ui">Seconds</span> to 0.15, <span class="ui">From (Hz)</span> to 880, leave <span class="ui">To (Hz)</span> empty, and set <span class="ui">Level (%)</span> to 50.</li>
   <li>Click <span class="ui">Preview</span> to hear it. Change the pitch until you like it, then click <span class="ui">New sound</span>. The beep is now a sound of its own.</li>
   <li>Click <span class="ui">Normalize</span>, so that the crush has the whole height of the wave to work on.</li>
-  <li>Under Bit crush, type 4 in <span class="ui">Bits</span> and 8000 in <span class="ui">Sample rate (Hz)</span>. Click its <span class="ui">Preview</span>, then its <span class="ui">Apply</span>. The soft tone now has the buzz of an old machine.</li>
+  <li>Under Bit crush, type 4 in <span class="ui">Bits</span> and 8000 in <span class="ui">Rate (Hz)</span>. Click its <span class="ui">Preview</span>, then its <span class="ui">Apply</span>. The soft tone now has the buzz of an old machine.</li>
   <li>Press <kbd>End</kbd>, hold <kbd>Shift</kbd> and click about a third of the way from the end, and click <span class="ui">Fade out</span>. The beep now dies away instead of stopping dead.</li>
   <li>Export with <span class="ui">WAV</span>.</li>
 </ol>

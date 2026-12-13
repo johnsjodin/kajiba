@@ -50,6 +50,7 @@
   const bytesOf = async (blob) => new Uint8Array(await blob.arrayBuffer());
   const project = () => KajibaProject.current();
 
+  window.addEventListener('numberrefused', (ev) => setStatus(ev.detail)); // something a number box would not take (shared/number-box.js)
   function setStatus(text, isError) {
     $('status').textContent = text;
     $('status').title = text; // it is one line, so a long one is cut

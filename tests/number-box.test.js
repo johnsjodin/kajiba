@@ -33,6 +33,18 @@ test('stepped: up and down by the step, within min and max, without float noise'
   assert.equal(N.stepped('-', 1, {}), '0', 'a box with only a minus starts from 0');
 });
 
+test('what a box refuses is said with the numbers it takes; a wrong number is one outside them, or not whole where it must be', () => {
+  assert.equal(N.refusal('-', '0', '1'), 'This box takes a number from 0 to 1, so "-" was left out');
+  assert.equal(N.refusal(' e ', '1', null), 'This box takes a number from 1, so "e" was left out');
+  assert.equal(N.refusal('x'.repeat(40), null, null), 'This box takes a number of any size, so "xxxxxxxxxxxx" was left out');
+  assert.equal(N.range('-1', String(2 ** 53 - 1)), 'from -1', 'a max nobody reads is not said');
+  const bounds = { min: '0', max: '1' };
+  for (const ok of ['', '0', '1', '.5', '1.']) assert.equal(N.wrong(ok, bounds), false, ok);
+  for (const bad of ['2', '1.01', '-1', '-', '.']) assert.equal(N.wrong(bad, bounds), true, bad);
+  assert.equal(N.wrong('12.5', { min: '0', max: '1024' }), false);
+  assert.equal(N.wrong('12.5', { min: '0', max: '1024', whole: true }), true);
+});
+
 test('is: a text box with inputmode decimal, and nothing else', () => {
   const box = (inputMode) => ({ tagName: 'INPUT', inputMode });
   assert.equal(N.is(box('decimal')), true);

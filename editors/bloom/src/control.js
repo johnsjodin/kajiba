@@ -34,7 +34,10 @@
     fill($('gen-cn-model'), o.models, (m) => window.BloomGenForm.stem(m), settings.model);
     fill($('gen-cn-module'), o.modules, (m) => C.MODULES[m] || m, settings.module);
     fill($('gen-cn-type'), o.types.length ? o.types : ['auto'], (t) => (t === 'auto' ? 'Auto' : t), settings.type);
-    for (const b of BOXES) if (document.activeElement !== $('gen-cn-' + b)) $('gen-cn-' + b).value = settings[b];
+    for (const b of BOXES) {
+      if (document.activeElement !== $('gen-cn-' + b)) $('gen-cn-' + b).value = settings[b];
+      window.NumberBox.check($('gen-cn-' + b));
+    }
     $('gen-cn-on').checked = !!settings.on;
     renderPicture();
   }

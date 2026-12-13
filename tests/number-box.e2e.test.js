@@ -52,6 +52,11 @@ test('number boxes: a point, no letters, the arrows step', async (t) => {
       await fresh(id, '-');
       const min = Number(await page.getAttribute('#' + id, 'min'));
       assert.equal(await value(id), min < 0 ? '-' : '', 'a minus only where the min is below zero');
+      // What is refused is said in the status line, which is one line with all of it in its hover text.
+      await fresh(id, '1e');
+      const status = await page.evaluate(() => { const s = document.getElementById('status'); return { text: s.textContent, title: s.title, error: s.classList.contains('error') }; });
+      assert.match(status.text, /^This box takes a number from -?[\d.]+( to -?[\d.]+)?, so "e" was left out$/);
+      assert.deepEqual([status.title, status.error], [status.text, false]);
     });
   }
 
@@ -162,6 +167,53 @@ test('number boxes: a point, no letters, the arrows step', async (t) => {
     await page.click('#brush-size ~ .spin-down', { modifiers: ['Shift'] });
     assert.equal(await value('brush-size'), '15', 'ten steps with Shift');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'brush-size', 'the focus stays in the box');
+  });
+
+  await t.test('a long message keeps the status line one line high', async () => {
+    for (const editor of ['cut', 'bloom', 'wave']) {
+      await page.goto('kajiba://app/editors/' + editor + '/index.html');
+      await page.waitForSelector('#status');
+      const tall = await page.evaluate(() => {
+        const s = document.getElementById('status'), h = () => s.getBoundingClientRect().height, before = h();
+        s.textContent = 'a long answer from a server '.repeat(40);
+        return [before, h(), document.documentElement.scrollWidth <= innerWidth];
+      });
+      assert.deepEqual(tall.slice(1), [tall[0], true], editor);
+    }
+  });
+
+  await t.test('in Create a wrong number is marked as its box is left, with no word typed over, and not in the boxes Edit puts right itself', async () => {
+    await page.goto('kajiba://app/editors/bloom/index.html');
+    await page.click('#mode-gen');
+    await page.waitForFunction(() => document.getElementById('gen-workflow').value);
+    const mark = (id) => page.getAttribute('#' + id, 'aria-invalid');
+    await page.click('#gen-second > summary');
+    await page.click('#gen-tab-detail');
+    await page.check('#gen-ad-on');
+    await fresh('gen-ad-confidence', '2');
+    assert.equal(await mark('gen-ad-confidence'), null, 'not while it is typed in');
+    await page.keyboard.press('Tab');
+    assert.equal(await mark('gen-ad-confidence'), 'true');
+    // The next pass has its own number in the same box; back on the first the mark is there again.
+    await page.click('#gen-ad-passes button:nth-child(2)');
+    assert.equal(await mark('gen-ad-confidence'), null, 'another pass');
+    await page.click('#gen-ad-passes button:nth-child(1)');
+    assert.equal(await mark('gen-ad-confidence'), 'true', 'the first again');
+    await fresh('gen-ad-confidence', '0.5');
+    assert.equal(await mark('gen-ad-confidence'), null, 'typing takes it away');
+    await fresh('gen-ad-padding', '12.5');
+    await page.keyboard.press('Tab');
+    assert.equal(await mark('gen-ad-padding'), 'true', 'a whole number only');
+    await page.focus('#gen-ad-padding');
+    await page.keyboard.press('ArrowUp');
+    await page.fill('#gen-ad-padding', '32');
+    await page.keyboard.press('Tab');
+    assert.equal(await mark('gen-ad-padding'), null);
+    await page.click('#gen-ad-more');
+    await fresh('gen-ad-size', '');
+    await page.keyboard.press('Tab');
+    assert.equal(await mark('gen-ad-size'), null, 'an empty box is not wrong');
+    await page.uncheck('#gen-ad-on');
   });
 
   await t.test('no page reported an error', () => {

@@ -80,8 +80,11 @@
     // An error goes into Bloom's error log too (Help > Error log, shared/help-menu.js).
     if (isError && window.KajibaErrorLog) window.KajibaErrorLog.report('Edit: ' + text);
   }
+  // Something a number box would not take (shared/number-box.js).
+  window.addEventListener('numberrefused', (ev) => { if (!generating()) setStatus(ev.detail); });
   function showStatus() {
     setText('status', editLine.text);
+    $('status').title = editLine.text; // it is one line, so a long one is cut
     $('status').classList.toggle('error', editLine.isError);
   }
 
@@ -290,6 +293,7 @@
     const undone = Undo.current(state.history);
     state.history = Undo.undo(state.history);
     restore(Undo.current(state.history));
+    if (outpainted.has(undone)) outpainted.get(undone)();
     // A step that moved the selection along puts it back where it was.
     if (undone.state.selBefore && state.doc.width === undone.state.doc.width && state.doc.height === undone.state.doc.height) {
       state.sel = undone.state.selBefore;
@@ -1377,13 +1381,19 @@
   // Outpainting (etapp 5d): the new canvas selected, OUTPAINT.overlap pixels into the picture with a soft edge of OUTPAINT.feather
   // (Forge's outpainting mk2 blurs its mask by 8; more joins a photo better), and Refine and inpaint made ready to make it.
   const OUTPAINT = { overlap: 32, feather: 16 };
+  const outpainted = new WeakMap(); // an outpainting's undo step: what gives the boxes it set back
   function outpaint(old, plan) {
     const rings = Geom.outpaintRings(old, plan, OUTPAINT.overlap);
     if (!rings) return;
+    const feather = $('sel-feather').value;
     $('sel-feather').value = String(OUTPAINT.feather);
     setSelection(null, rings);
-    if (window.BloomRefine) window.BloomRefine.outpaint();
-    // What was set is said, since Undo gives back the canvas but not the boxes (UX review of stage 5, L4; code review, 2).
+    const back = window.BloomRefine ? window.BloomRefine.outpaint() : () => {};
+    outpainted.set(Undo.current(state.history), () => {
+      if ($('sel-feather').value === String(OUTPAINT.feather)) $('sel-feather').value = feather;
+      back();
+    });
+    // What was set is said; Undo gives it back with the canvas (UX review of stage 5, L4; code review, 2).
     setStatus('Canvas extended to ' + plan.width + ' × ' + plan.height + ', the new part selected with Soft edge ' + OUTPAINT.feather
       + ', and Refine on Fill, Whole image, Strength 1: write what is there, and Inpaint');
   }

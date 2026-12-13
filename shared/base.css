@@ -71,7 +71,9 @@ a.button {
 button { cursor: pointer; white-space: nowrap; border-bottom: 1px solid var(--control-border); }
 button.ic-only, .menu-item, .pick-list button { border-bottom: 0; }
 button:hover:not(:disabled), a.button:hover { background: var(--hover); }
-button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: default; }
+button:disabled, select:disabled, input:disabled { opacity: 0.45; }
+/* Over every editor's own cursor: a box nothing can be typed in has no text cursor. */
+:is(button, select, input, textarea):disabled { cursor: default !important; }
 /* What is chosen or pressed, and the one main action, are filled with the accent. */
 button.primary, button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-bottom-color: var(--accent); }
 button.primary:hover:not(:disabled), button[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
@@ -136,5 +138,9 @@ footer {
   border-top: 1px solid var(--seam);
   color: var(--muted);
   font-size: 12px;
-  overflow-wrap: anywhere; /* a word without spaces (a server's answer) wraps, and never makes the page scroll sideways */
+  /* One line, whatever it says: two took room from the panels (UX review 2026-12-11-4). All of it is in the hover text. */
+  flex: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

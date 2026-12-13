@@ -625,6 +625,11 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
   await page.click('#gen-hires-more > summary');
   await page.fill('#gen-hr-width', '1600');
   assert.equal(await text(page, 'gen-hr-out'), 'to 1600 × 1200');
+  // Emptied, it is 0 again: Upscale by's size (UX review 2026-12-11, L18). A wrong one says why there is no size.
+  await page.fill('#gen-hr-width', '');
+  assert.equal(await text(page, 'gen-hr-out'), 'to 2048 × 1536');
+  await page.fill('#gen-hr-width', '9000');
+  assert.deepEqual([await text(page, 'gen-hr-out'), await page.getAttribute('#gen-hr-out', 'title')], ['', 'The size Hires fix ends at, while it is on. Hires width must be from 0 to 8192']);
   await page.fill('#gen-hr-width', '0');
   // A prompt of its own, under More and kept with the workflow, is said in the heading (security review 2026-12-10-hires, 1).
   // (Krea 2 has no negative: its box is hidden.)
@@ -652,6 +657,39 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
   await page.waitForFunction(() => document.getElementById('gen-hr-upscaler').options.length > 5);
   assert.deepEqual([await page.isChecked('#gen-hr-on'), await page.inputValue('#gen-hr-upscaler'), await page.inputValue('#gen-hr-denoise')],
     [true, 'model:4x_NMKD-Superscale-SP_178000_G.pth', '0.35']);
+  assert.deepEqual(errors, []);
+});
+
+// UX review 2026-12-11, L11: ARIA's tab pattern.
+test('the tabs of Hires fix and the Detailer, and of Background, are one tab stop each, and the arrows go from one to the next', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  const tabs = (list) => page.evaluate((ids) => ids.map((id) => { const b = document.getElementById(id); return b.tabIndex + (b.getAttribute('aria-selected') === 'true' ? ' shown' : '') + (document.activeElement === b ? ' focus' : ''); }), list);
+  const second = ['gen-tab-hires', 'gen-tab-detail'];
+  await page.click('#gen-second > summary');
+  await page.click('#gen-tab-hires');
+  assert.deepEqual(await tabs(second), ['0 shown focus', '-1']);
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await tabs(second), ['-1', '0 shown focus']);
+  assert.equal(await page.isVisible('#gen-detail'), true);
+  await page.keyboard.press('ArrowRight'); // ControlNet's is not there for Krea 2
+  assert.deepEqual(await tabs(second), ['0 shown focus', '-1']);
+  await page.keyboard.press('End');
+  assert.deepEqual(await tabs(second), ['-1', '0 shown focus']);
+  // The tick is no tab: the arrows do nothing there, and a screen reader's tab list holds the tabs alone.
+  await page.focus('#gen-hr-on');
+  await page.keyboard.press('ArrowLeft');
+  assert.deepEqual(await tabs(second), ['-1', '0 shown']);
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  const list = nodes.find((n) => n.role && n.role.value === 'tablist' && /Hires fix/.test(n.name.value));
+  const role = (id) => nodes.find((n) => n.nodeId === id);
+  assert.deepEqual(list.childIds.map(role).filter((n) => n && !n.ignored).map((n) => n.role.value + ' ' + n.name.value), ['tab Hires fix', 'tab Detailer']);
+
+  await page.click('#mode-edit');
+  await page.evaluate(() => { document.getElementById('mat-tab-colour').closest('details.fold').open = true; });
+  await page.focus('#mat-tab-colour');
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await tabs(['mat-tab-colour', 'mat-tab-model']), ['-1', '0 shown focus']);
   assert.deepEqual(errors, []);
 });
 

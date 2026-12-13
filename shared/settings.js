@@ -111,10 +111,7 @@
 
   function show(i) {
     panels.forEach((panel, j) => { panel.hidden = j !== i; });
-    [...tabs.children].forEach((tab, j) => {
-      tab.setAttribute('aria-selected', String(j === i));
-      tab.tabIndex = j === i ? 0 : -1;
-    });
+    [...tabs.children].forEach((tab, j) => tab.setAttribute('aria-selected', String(j === i)));
   }
 
   // The box, built once: the editor's tab first, since it is what is opened for most often; General after it.
@@ -147,15 +144,7 @@
       tab.addEventListener('click', () => show(i));
       tabs.append(tab);
     });
-    // Left and Right go from tab to tab, Home and End to the first and the last, as in any tab list.
-    tabs.addEventListener('keydown', (ev) => {
-      const at = [...tabs.children].findIndex((t) => t.getAttribute('aria-selected') === 'true');
-      const to = { ArrowRight: (at + 1) % panels.length, ArrowLeft: (at + panels.length - 1) % panels.length, Home: 0, End: panels.length - 1 }[ev.key];
-      if (to === undefined) return;
-      ev.preventDefault();
-      show(to);
-      tabs.children[to].focus();
-    });
+    root.KajibaTabs.attach(tabs);
     const close = el('button', { type: 'button', textContent: 'Close', title: 'Close the settings (Escape). A change counts at once' });
     close.addEventListener('click', () => box.close());
     const heading = el('h2', { id: 'kajiba-settings-title', textContent: 'Settings', tabIndex: -1 });

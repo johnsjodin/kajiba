@@ -256,7 +256,6 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
 .row label input { font-size: 14px; }
 
 /* One line, always: a long message must not move the wave. The whole of it is its hover text. */
-footer { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
 footer.error { color: #ff8f8f; }
 /* Over the end of the status line, so that nothing moves when it comes. */
 #btn-stop-job { position: fixed; right: 0; bottom: 0; height: 28px; padding: 0 16px; }

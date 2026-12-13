@@ -64,7 +64,10 @@
     fill($('gen-ad-model'), got && got.detect, p.model, false);
     fill($('gen-ad-sampler'), got && got.sampler, p.sampler, true);
     fill($('gen-ad-checkpoint'), got && got.model, p.checkpoint, true);
-    for (const [key, id] of Object.entries(BOXES)) if ($(id).tagName !== 'SELECT' && $(id).value !== p[key]) $(id).value = p[key];
+    for (const [key, id] of Object.entries(BOXES)) {
+      if ($(id).tagName !== 'SELECT' && $(id).value !== p[key]) $(id).value = p[key];
+      window.NumberBox.check($(id)); // another pass's number is another number
+    }
     $('gen-ad-order').value = p.order;
     $('gen-ad-on').checked = settings.on;
     $('gen-ad-pass-on').checked = p.on;

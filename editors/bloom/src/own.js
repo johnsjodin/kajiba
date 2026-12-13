@@ -124,6 +124,7 @@
       box.spellcheck = false;
       if (c.type === 'int' || c.type === 'float') {
         box.inputMode = 'decimal';
+        if (c.type === 'int') box.dataset.whole = '';
         box.min = String(c.min);
         box.max = String(c.max);
         box.step = String(c.step || (c.type === 'int' ? 1 : 0.1));

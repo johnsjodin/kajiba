@@ -110,6 +110,28 @@ test('Refine makes all of the picture again with Create\'s workflow, shows it, a
   assert.deepEqual(errors, []);
 });
 
+// UX review 2026-12-09-2: the row under the picture came with the first result and changed the zoom just as it was to be compared.
+test('the picture has the zoom it was run at when the first result comes', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--step 60');
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 832;
+    c.height = 1216;
+    await window.ImageEditor.openUrl(c.toDataURL('image/png'), 'tall.png');
+  });
+  const zoom = () => page.evaluate(() => window.ImageEditor.state.view.zoom);
+  const first = await zoom();
+  assert.equal(await page.isVisible('#ref-results'), false, 'no row before anything is made');
+  await page.click('#ref-run');
+  await page.waitForFunction((z) => window.ImageEditor.state.view.zoom < z, first);
+  assert.equal(await page.isVisible('#ref-results'), true, 'the row from the start of the run');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.ref-thumb').length), 0);
+  const running = await zoom();
+  await done(page, 1);
+  assert.equal(await zoom(), running);
+  assert.deepEqual(errors, []);
+});
+
 // UX review 2026-12-09-2: H1, M1, M3, M4, M5 and the keys of a shown result.
 // John 2026-12-10: From read "What s". Each box in the group shows its longest choice whole, and a number box its value.
 test('every box in the group shows the whole of its longest choice', { skip }, async (t) => {
@@ -739,6 +761,34 @@ test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size,
 });
 
 // Outpainting (etapp 5d): Canvas > Nothing, selected for Inpaint selects the new canvas and makes Refine and inpaint ready for it.
+test('Undo after outpainting gives Refine\'s boxes and the Soft edge back, but not one changed since', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  const boxes = () => page.evaluate(() => ['ref-start', 'ref-area', 'ref-strength', 'sel-feather'].map((id) => document.getElementById(id).value));
+  const outpaint = async () => {
+    await page.click('#menu-canvas summary');
+    await page.fill('#add-right', '64');
+    await page.selectOption('#add-fill', 'outpaint');
+    await page.click('#btn-extend');
+    await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint');
+  };
+  const undo = async () => {
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => window.ImageEditor.state.doc.width === 128);
+  };
+  await page.fill('#ref-strength', '0.45');
+  const was = await boxes();
+  await outpaint();
+  assert.deepEqual(await boxes(), ['fill', 'whole', '1', '16']);
+  await undo();
+  assert.deepEqual(await boxes(), was);
+  await outpaint();
+  await page.fill('#ref-strength', '0.9');
+  await undo();
+  assert.deepEqual(await boxes(), [was[0], was[1], '0.9', was[3]], 'the one changed by hand stays');
+  assert.deepEqual(errors, []);
+});
+
 test('outpainting: the new canvas is selected a little into the picture, Inpaint makes it, and Apply fills only it', { skip }, async (t) => {
   const { page, errors, asked } = await open(t);
   await page.click('#menu-canvas summary');

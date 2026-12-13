@@ -685,7 +685,7 @@ body:not([data-mode="generate"]) [aria-invalid="true"] { border-bottom-color: #f
 .gen-progress-line { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gen-progress-track { height: 8px; background: var(--panel-2); }
 .run-progress-bar { height: 100%; background: var(--accent); width: var(--done, 0%); }
-#gen-results, #ref-results { display: flex; align-items: center; gap: 4px; min-height: 68px; padding: 6px 10px; background: var(--panel); }
+#gen-results, #ref-results { display: flex; align-items: center; gap: 4px; min-height: 72px; /* as high empty as with a thumbnail, so that the first one moves nothing */ padding: 6px 10px; background: var(--panel); }
 #ref-results[hidden], body[data-mode="generate"] #ref-results { display: none; }
 #gen-thumbs, #ref-thumbs { display: flex; gap: 4px; /* twelve and the ring fit in John's window (6 px was 6 px short) */ min-width: 0; overflow: hidden; padding: 2px; }
 .gen-thumb, .ref-thumb { width: 56px; height: 56px; padding: 0; border: 0; background: var(--stage); flex: none; }

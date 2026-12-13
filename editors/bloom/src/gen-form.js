@@ -21,9 +21,10 @@
     // Hires fix (main/derive.js hires). Steps 0 and an empty CFG are the first pass's; a size of 0 is Upscale by's.
     hr_scale: { min: 1, max: 4, whole: false, name: 'Upscale by' },
     hr_denoise: { min: 0, max: 1, whole: false, name: 'Hires denoise' },
-    hr_steps: { min: 0, max: 1000, whole: true, name: 'Hires steps' },
-    hr_width: { min: 0, max: 8192, whole: true, name: 'Hires width' },
-    hr_height: { min: 0, max: 8192, whole: true, name: 'Hires height' },
+    // An emptied box of these is its 0 (UX review 2026-12-11, L18: the size in the heading went without a word).
+    hr_steps: { min: 0, max: 1000, whole: true, name: 'Hires steps', empty: 0 },
+    hr_width: { min: 0, max: 8192, whole: true, name: 'Hires width', empty: 0 },
+    hr_height: { min: 0, max: 8192, whole: true, name: 'Hires height', empty: 0 },
     hr_cfg: { min: 0, max: 100, whole: false, name: 'Hires CFG' },
   };
   const SIDE_STEP = 64;
@@ -105,6 +106,7 @@
   function number(key, text) {
     const b = NUMBERS[key];
     const v = Number(String(text).trim());
+    if (String(text).trim() === '' && b.empty !== undefined) return { value: b.empty };
     if (String(text).trim() === '' || !Number.isFinite(v)) return { error: b.name + ' must be a number' };
     if (b.whole && !Number.isInteger(v)) return { error: b.name + ' must be a whole number' };
     if (v < b.min || v > b.max) return { error: b.name + ' must be from ' + b.min + ' to ' + b.max };

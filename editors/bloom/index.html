@@ -65,7 +65,7 @@
         <p id="upscale-using" class="note model-using">No model yet (File &gt; Settings)</p>
         <label class="check" title="After the model, make the picture again tile by tile with Refine's Model, Prompt, Strength and From, as Forge's SD upscale: new detail at the new size. The result is a new layer, Refined"><input id="upscale-tiles" type="checkbox"> Refine in tiles</label>
         <div class="row upscale-overlap-row">
-          <label title="Pixels each tile shares with the next, blended so that no seam shows">Overlap <input id="upscale-overlap" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="512" step="8" value="64"></label>
+          <label data-bounds title="Pixels each tile shares with the next, blended so that no seam shows">Overlap <input id="upscale-overlap" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="512" step="8" value="64"></label>
         </div>
         <div class="row upscale-go">
           <button id="btn-upscale" title="Make the image the Width and Height above through the upscale model in ComfyUI: sharper than Scale. Each layer goes through it; a Mask layer is scaled. The model is chosen in Settings">Upscale</button>
@@ -195,19 +195,19 @@
     </div>
   </aside>
 
-  <aside id="gen-settings" class="panel" aria-label="Generate settings" hidden>
+  <aside id="gen-settings" data-bounds class="panel" aria-label="Generate settings" hidden>
     <details class="fold" id="gen-size" open>
       <summary class="ic-text ic-frame-corners" title="How big the picture is, in pixels">Size</summary>
       <div class="group-body">
         <div class="row gen-slide">
           <label title="The picture's width in pixels. The slider goes from 256 to 2048; type 64 to 8192 in the box"><span class="gen-slide-name">Width</span> <input id="gen-w-slide" class="fill" type="range" min="256" max="2048" step="64" value="1024" data-box="gen-w" data-number="width" title="The picture's width in pixels. The slider goes from 256 to 2048; type 64 to 8192 in the box"></label>
           <label for="gen-w" class="visually-hidden">Width</label>
-          <input id="gen-w" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="8192" step="64" value="1024" title="The picture's width in pixels, 64 to 8192">
+          <input id="gen-w" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="8192" step="64" value="1024" title="The picture's width in pixels, 64 to 8192">
         </div>
         <div class="row gen-slide">
           <label title="The picture's height in pixels. The slider goes from 256 to 2048; type 64 to 8192 in the box"><span class="gen-slide-name">Height</span> <input id="gen-h-slide" class="fill" type="range" min="256" max="2048" step="64" value="1024" data-box="gen-h" data-number="height" title="The picture's height in pixels. The slider goes from 256 to 2048; type 64 to 8192 in the box"></label>
           <label for="gen-h" class="visually-hidden">Height</label>
-          <input id="gen-h" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="8192" step="64" value="1024" title="The picture's height in pixels, 64 to 8192">
+          <input id="gen-h" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="8192" step="64" value="1024" title="The picture's height in pixels, 64 to 8192">
         </div>
         <div class="row gen-ratios" role="group" aria-label="Shape">
           <button id="gen-r-1-1" data-ratio="1:1" aria-pressed="false" title="Make it 1:1, with about as many pixels as now">1:1</button><button id="gen-r-4-3" data-ratio="4:3" aria-pressed="false" title="Make it 4:3, with about as many pixels as now">4:3</button><button id="gen-r-3-4" data-ratio="3:4" aria-pressed="false" title="Make it 3:4, with about as many pixels as now">3:4</button><button id="gen-r-16-9" data-ratio="16:9" aria-pressed="false" title="Make it 16:9, with about as many pixels as now">16:9</button><button id="gen-r-9-16" data-ratio="9:16" aria-pressed="false" title="Make it 9:16, with about as many pixels as now">9:16</button><button id="gen-r-3-2" data-ratio="3:2" aria-pressed="false" title="Make it 3:2, with about as many pixels as now">3:2</button><button id="gen-r-2-3" data-ratio="2:3" aria-pressed="false" title="Make it 2:3, with about as many pixels as now">2:3</button>
@@ -230,7 +230,7 @@
         <div class="row gen-slide" data-key="steps">
           <label title="How many steps the sampler takes. The slider goes to 150; type more in the box, up to 1000"><span class="gen-slide-name">Steps</span> <input id="gen-steps-slide" class="fill" type="range" min="1" max="150" step="1" value="8" data-box="gen-steps" title="How many steps the sampler takes. The slider goes to 150; type more in the box, up to 1000"></label>
           <label for="gen-steps" class="visually-hidden">Steps</label>
-          <input id="gen-steps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="8" title="How many steps the sampler takes, 1 to 1000">
+          <input id="gen-steps" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="8" title="How many steps the sampler takes, 1 to 1000">
         </div>
         <div class="row gen-slide" data-key="cfg">
           <label title="CFG: how closely the picture follows the prompt. The slider goes from 1 to 30; type 0 to 100 in the box"><span class="gen-slide-name">CFG</span> <input id="gen-cfg-slide" class="fill" type="range" min="1" max="30" step="0.5" value="1" data-box="gen-cfg" title="CFG: how closely the picture follows the prompt. The slider goes from 1 to 30; type 0 to 100 in the box"></label>
@@ -238,7 +238,7 @@
           <input id="gen-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="1" title="CFG: how closely the picture follows the prompt. At 1 the negative does nothing">
         </div>
         <div class="row" data-key="seed">
-          <label title="The seed: the same seed, settings and prompt make the same picture. -1 takes a new one">Seed <input id="gen-seed" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-1" max="9007199254740991" step="1" value="-1" title="The seed: the same seed, settings and prompt make the same picture. -1 takes a new one"></label>
+          <label title="The seed: the same seed, settings and prompt make the same picture. -1 takes a new one">Seed <input id="gen-seed" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-1" max="9007199254740991" step="1" value="-1" title="The seed: the same seed, settings and prompt make the same picture. -1 takes a new one"></label>
           <button id="gen-seed-random" class="ic-only ic-dice-five" title="A new seed each time (-1)">New seed</button>
           <button id="gen-seed-reuse" class="ic-only ic-arrow-square-in" title="The seed of the picture shown">Seed of the picture</button>
         </div>
@@ -250,7 +250,9 @@
         <div class="row tabs-row">
           <!-- Each tab has its own tick, named by the tab (John, 2026-12-11: "Ja, i flikarna"; an On at the end of the row was
                read as the pass's On under it). -->
-          <div class="tabs" role="tablist" aria-label="Hires fix, Detailer or ControlNet">
+          <!-- The tab list owns the tabs and not the ticks beside them, which are no tabs (UX review 2026-12-11, L11). -->
+          <span class="visually-hidden" role="tablist" aria-label="Hires fix, Detailer or ControlNet" aria-owns="gen-tab-hires gen-tab-detail gen-tab-control"></span>
+          <div class="tabs">
             <span class="tab" id="gen-tab-hires-box"><input id="gen-hr-on" type="checkbox" aria-labelledby="gen-tab-hires" title="Hires fix on: run a second pass after the first picture, at the larger size in the group's heading"><button id="gen-tab-hires" role="tab" aria-selected="true" aria-controls="gen-hires" title="Hires fix: make the picture again at a larger size, from the first one, for more detail. Click to show its settings">Hires fix</button></span>
             <span class="tab" id="gen-tab-detail-box"><input id="gen-ad-on" type="checkbox" aria-labelledby="gen-tab-detail" title="Detailer on: run the passes that are on, on each picture made, before it is saved"><button id="gen-tab-detail" role="tab" aria-selected="false" aria-controls="gen-detail" title="Detailer: find faces, hands or anything you name in each picture and make each again at a larger size, as Forge's ADetailer. Click to show its settings">Detailer</button></span>
             <span class="tab" id="gen-tab-control-box"><input id="gen-cn-on" type="checkbox" aria-labelledby="gen-tab-control" title="ControlNet on: the control picture steers the shape of each picture made"><button id="gen-tab-control" role="tab" aria-selected="false" aria-controls="gen-control" title="ControlNet: a picture whose edges, lines or depth the new picture follows, as Forge's ControlNet. Click to show its settings">ControlNet</button></span>
@@ -263,14 +265,14 @@
         <div class="row stack">
           <label title="How much larger: 2 doubles the width and the height, 1 to 4">Upscale by <input id="gen-hr-scale" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="4" step="0.05" value="2" title="How much larger: 2 doubles the width and the height, 1 to 4"></label>
           <label title="How much of the larger picture is made again: 0 keeps it, 1 makes it anew (Forge's Denoising strength)">Denoise <input id="gen-hr-denoise" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.6" title="How much of the larger picture is made again: 0 keeps it, 1 makes it anew"></label>
-          <label title="Steps for the second pass. 0 takes the first pass's">Steps <input id="gen-hr-steps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1000" step="1" value="0" title="Steps for the second pass, 0 to 1000. 0 takes the first pass's"></label>
+          <label title="Steps for the second pass. 0 takes the first pass's">Steps <input id="gen-hr-steps" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1000" step="1" value="0" title="Steps for the second pass, 0 to 1000. 0 takes the first pass's"></label>
         </div>
         <details class="sub" id="gen-hires-more">
           <summary title="The second pass's own size, CFG, sampler, scheduler and prompt">More</summary>
           <div class="group-body">
             <div class="row stack">
-              <label title="Make it this wide instead of Upscale by. 0 uses Upscale by; with Height to 0, the shape is kept">Width to <input id="gen-hr-width" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this wide instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
-              <label title="Make it this tall instead of Upscale by. 0 uses Upscale by; with Width to 0, the shape is kept">Height to <input id="gen-hr-height" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this tall instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
+              <label title="Make it this wide instead of Upscale by. 0 uses Upscale by; with Height to 0, the shape is kept">Width to <input id="gen-hr-width" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this wide instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
+              <label title="Make it this tall instead of Upscale by. 0 uses Upscale by; with Width to 0, the shape is kept">Height to <input id="gen-hr-height" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this tall instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
               <label data-key="cfg" title="CFG for the second pass. Empty takes the first pass's">CFG <input id="gen-hr-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for the second pass, 0 to 100. Empty takes the first pass's"></label>
             </div>
             <div class="row">
@@ -300,22 +302,22 @@
         <label class="gen-hr-text" title="The prompt each part is made again with. Empty takes the picture's own prompt">Prompt <textarea id="gen-ad-prompt" rows="2" spellcheck="false" data-tags placeholder="Empty: the picture's prompt" title="The prompt each part is made again with. Empty takes the picture's own prompt"></textarea></label>
         <div class="row stack">
           <label title="How much of each part is made again: 0 keeps it, 1 makes it anew (ADetailer's denoising strength)">Denoise <input id="gen-ad-denoise" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.4" title="How much of each part is made again, 0 to 1"></label>
-          <label title="Pixels of the picture round each part that are made with it, so that it fits in (ADetailer's inpaint padding)">Padding <input id="gen-ad-padding" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1024" step="8" value="32" title="Pixels round each part that are made with it, 0 to 1024"></label>
+          <label title="Pixels of the picture round each part that are made with it, so that it fits in (ADetailer's inpaint padding)">Padding <input id="gen-ad-padding" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1024" step="8" value="32" title="Pixels round each part that are made with it, 0 to 1024"></label>
         </div>
         </div>
         <div id="gen-ad-extra" class="gen-ad-view" hidden>
             <label class="gen-hr-text" title="The negative each part is made with. Empty takes Create's negative">Negative <textarea id="gen-ad-negative" rows="1" spellcheck="false" data-tags placeholder="Empty: Create's negative" title="The negative each part is made with. Empty takes Create's negative"></textarea></label>
             <div class="row stack">
-              <label title="How soft the edge of each part's mask is, in pixels, 0 to 200">Mask blur <input id="gen-ad-blur" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="200" step="1" value="4" title="How soft the edge of each part's mask is, in pixels, 0 to 200"></label>
-              <label title="Grow each mask by this many pixels, or shrink it with a minus, -128 to 128 (ADetailer's dilate erode)">Grow <input id="gen-ad-grow" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-128" max="128" step="4" value="4" title="Grow each mask by this many pixels, or shrink it with a minus, -128 to 128"></label>
-              <label title="Only the largest parts, this many. 0 makes all that are found">Keep top <input id="gen-ad-top" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="20" step="1" value="0" title="Only the largest parts, 0 to 20. 0 makes all"></label>
+              <label title="How soft the edge of each part's mask is, in pixels, 0 to 200">Mask blur <input id="gen-ad-blur" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="200" step="1" value="4" title="How soft the edge of each part's mask is, in pixels, 0 to 200"></label>
+              <label title="Grow each mask by this many pixels, or shrink it with a minus, -128 to 128 (ADetailer's dilate erode)">Grow <input id="gen-ad-grow" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-128" max="128" step="4" value="4" title="Grow each mask by this many pixels, or shrink it with a minus, -128 to 128"></label>
+              <label title="Only the largest parts, this many. 0 makes all that are found">Keep top <input id="gen-ad-top" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="20" step="1" value="0" title="Only the largest parts, 0 to 20. 0 makes all"></label>
             </div>
             <div class="row">
               <label title="The order the parts are made in. As found is the model's order, the surest first for each word">Order <select id="gen-ad-order" title="The order the parts are made in"><option value="found">As found</option><option value="left">Left to right</option><option value="largest">Largest first</option></select></label>
             </div>
             <div class="row stack">
-              <label title="Each part is made at about this many pixels square, in the part's shape, then put back. Empty: as many pixels as Create's size, never smaller than the part">Make at <input id="gen-ad-size" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="2048" step="64" value="" title="Each part is made at about this size square, 64 to 2048. Empty: Create's size"></label>
-              <label title="Steps for each part. Empty takes Create's">Steps <input id="gen-ad-steps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="" title="Steps for each part, 1 to 1000. Empty takes Create's"></label>
+              <label title="Each part is made at about this many pixels square, in the part's shape, then put back. Empty: as many pixels as Create's size, never smaller than the part">Make at <input id="gen-ad-size" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="2048" step="64" value="" title="Each part is made at about this size square, 64 to 2048. Empty: Create's size"></label>
+              <label title="Steps for each part. Empty takes Create's">Steps <input id="gen-ad-steps" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="" title="Steps for each part, 1 to 1000. Empty takes Create's"></label>
               <label data-key="cfg" title="CFG for each part. Empty takes Create's">CFG <input id="gen-ad-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for each part, 0 to 100. Empty takes Create's"></label>
             </div>
             <div class="row">
@@ -353,7 +355,7 @@
     </details>
   </aside>
   <!-- A loaded workflow's own controls, in a column of their own (John, 2026-12-12: "C: egen kolumn"): src/own-form.js, src/own.js. -->
-  <aside id="gen-own" class="panel" aria-labelledby="gen-own-name" hidden>
+  <aside id="gen-own" data-bounds class="panel" aria-labelledby="gen-own-name" hidden>
     <p class="fold-title ic-text ic-sliders-horizontal"><span id="gen-own-name"></span></p>
     <div id="gen-own-body" class="own-body"></div>
   </aside>
@@ -462,7 +464,7 @@
   <aside id="tools" class="panel" aria-label="Refine and inpaint, selection, light and colour, background, filters and mask">
     <!-- Refine and inpaint (docs/bloom-generate.md, varv 4 and etapp 2): ComfyUI makes the picture again with Create's model,
          LoRAs and sampling (src/refine.js). -->
-    <details class="fold" id="grp-refine">
+    <details class="fold" id="grp-refine" data-bounds>
       <summary class="ic-text ic-image" title="Make the picture again with ComfyUI, with the model, LoRAs and sampling of Create or a model of its own: all of it (Refine, Forge's img2img), or the part that is selected or painted on the Mask layer (Inpaint)">Refine and inpaint <span id="ref-what" aria-live="polite"></span></summary>
       <div class="group-body">
         <div class="row stack">
@@ -486,13 +488,13 @@
             <div class="row stack">
               <label title="What goes in: the picture as it shows, every visible layer but the Mask layer together, or the active layer alone">From <select id="ref-from"><option value="shown">What shows</option><option value="active">Active layer</option></select></label>
               <label title="Make it at this share of its size, 0.25 to 4, then scale it back. Above 1 adds detail and takes longer">Scale <input id="ref-scale" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.25" max="4" step="0.25" value="1"></label>
-              <label title="Pixels around the masked part that are made with it, so that the new part fits in. Only for Inpaint with Area Masked part">Padding <input id="ref-pad" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1024" step="8" value="32"></label>
+              <label title="Pixels around the masked part that are made with it, so that the new part fits in. Only for Inpaint with Area Masked part">Padding <input id="ref-pad" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1024" step="8" value="32"></label>
             </div>
           </div>
         </details>
         <div class="row ref-go">
           <button id="ref-run" class="primary ic-text ic-sparkle" title="Refine with ComfyUI (Ctrl+Enter). The result shows on the picture; Apply makes it a layer">Refine</button>
-          <label title="How many to make, one after another, each with the next seed">Count <input id="ref-count" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="1"></label>
+          <label title="How many to make, one after another, each with the next seed">Count <input id="ref-count" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="1"></label>
         </div>
       </div>
     </details>
@@ -701,7 +703,7 @@
       </div>
     </details>
   </aside>
-  <aside id="gen-panel" class="panel" aria-label="Generate" hidden>
+  <aside id="gen-panel" data-bounds class="panel" aria-label="Generate" hidden>
     <div class="gen-top">
       <div class="gen-workflow-row">
         <label class="wide" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it">Workflow <select id="gen-workflow" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it"></select></label>
@@ -743,8 +745,8 @@
     <!-- Generate right under the negative (John, 2026-12-09), where the eye is after writing the prompt -->
     <div class="gen-go">
       <button id="gen-run" class="primary ic-text ic-sparkle" title="Generate with the workflow (Ctrl+Enter)">Generate</button>
-      <label id="gen-count-box" title="How many times to run, one after another, each with the next seed">Count <input id="gen-count" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="1" title="How many times to run, one after another, each with the next seed"></label>
-      <label id="gen-batch-box" data-key="batch" title="How many pictures one run makes at once, side by side on the graphics card">Batch <input id="gen-batch" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="16" step="1" value="1" title="How many pictures one run makes at once, side by side on the graphics card"></label>
+      <label id="gen-count-box" title="How many times to run, one after another, each with the next seed">Count <input id="gen-count" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="1" title="How many times to run, one after another, each with the next seed"></label>
+      <label id="gen-batch-box" data-key="batch" title="How many pictures one run makes at once, side by side on the graphics card">Batch <input id="gen-batch" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="16" step="1" value="1" title="How many pictures one run makes at once, side by side on the graphics card"></label>
     </div>
     <div class="fold-head gen-loras-head" id="gen-loras-head">
       <p class="fold-title ic-text ic-stack" title="LoRAs: small models that change the main one. Each row is a LoRA and its weight">LoRAs</p>
@@ -962,6 +964,7 @@
 <script src="../../shared/keys.js"></script>
 <script src="../../shared/number-box.js"></script>
 <script src="../../shared/menubar.js"></script>
+<script src="../../shared/tabs.js"></script>
 <script src="../../shared/help-menu.js"></script>
 <script src="../../shared/settings.js"></script>
 <script src="../../shared/session.js"></script>

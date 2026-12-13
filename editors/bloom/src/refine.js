@@ -430,7 +430,9 @@
   }
 
   function renderResults() {
-    $('ref-results').hidden = !results.length;
+    // There from the start of the first run, not from its result: the row takes 72 px of the view, and the picture, which follows the
+    // view's size, changed zoom just as the result came to be compared with it (2026-12-09-2).
+    $('ref-results').hidden = !results.length && !job;
     $('ref-apply').disabled = !shown || Ed.busy();
     $('ref-hide').disabled = !shown;
     // Spots' results are not saved (Export saves the picture).
@@ -521,15 +523,21 @@
     render,
     // Canvas > Nothing, selected for Inpaint (src/app.js, etapp 5d): the new canvas is made anew from the colours around it, with the
     // whole picture made so that the model sees what it joins, and Strength 1. The group opens with the focus in its prompt.
+    // Returns what gives the boxes back as they were (Undo), each one still as it was set here.
     outpaint() {
-      $('ref-start').value = 'fill';
-      $('ref-area').value = 'whole';
-      $('ref-strength').value = '1';
-      for (const id of ['ref-start', 'ref-area']) $(id).dispatchEvent(new Event('change'));
-      $('ref-strength').dispatchEvent(new Event('input'));
+      const set = { 'ref-start': 'fill', 'ref-area': 'whole', 'ref-strength': '1' }, was = {};
+      const write = (id, value) => {
+        $(id).value = value;
+        $(id).dispatchEvent(new Event($(id).tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); // kept, as when it is chosen
+      };
+      for (const [id, value] of Object.entries(set)) {
+        was[id] = $(id).value;
+        write(id, value);
+      }
       $('grp-refine').open = true;
       render();
       $('ref-prompt').focus();
+      return () => { for (const [id, value] of Object.entries(set)) if ($(id).value === value) write(id, was[id]); };
     },
     takePrompt(text) {
       if (typeof text === 'string') $('ref-prompt').value = text;

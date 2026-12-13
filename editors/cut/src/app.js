@@ -178,8 +178,9 @@
   const snapshot = () => ({ clips: state.clips, pos: state.pos, crop: state.crop });
 
   // An error said here goes into Cut's error log too (Help > Error log, shared/help-menu.js).
+  window.addEventListener('numberrefused', (ev) => setStatus(ev.detail)); // something a number box would not take (shared/number-box.js)
   function setStatus(text, isError) {
-    $('status').textContent = text;
+    $('status').textContent = $('status').title = text; // it is one line, so a long one is cut
     $('status').classList.toggle('error', !!isError);
     if (isError && window.KajibaErrorLog) window.KajibaErrorLog.report(text);
   }

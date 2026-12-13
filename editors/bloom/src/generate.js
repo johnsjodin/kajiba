@@ -42,7 +42,7 @@
   // line said Edit's). Each mode keeps its own line; the bar shows the one of the mode shown (Edit's is app.js's showStatus).
   let line = { text: '', error: false };
   const showLine = () => {
-    $('status').textContent = line.text;
+    $('status').textContent = $('status').title = line.text; // one line, so a long one is cut
     $('status').classList.toggle('error', line.error);
   };
   const say = (text, error) => {
@@ -51,6 +51,9 @@
     // An error goes into Bloom's error log too (Help > Error log, shared/help-menu.js); ComfyUI's own words are in its tab.
     if (line.error && window.KajibaErrorLog) window.KajibaErrorLog.report('Create: ' + line.text);
   };
+
+  // Something a number box would not take (shared/number-box.js).
+  window.addEventListener('numberrefused', (ev) => { if (document.body.dataset.mode === 'generate') say(ev.detail); });
 
   // --- The engine, in the header ---------------------------------------------------------------------------------------------
 
@@ -234,6 +237,7 @@
     fillUpscaler(values.hr_upscaler);
     fillSame($('gen-hr-sampler'), null, values.hr_sampler);
     fillSame($('gen-hr-scheduler'), null, values.hr_scheduler);
+    for (const box of document.querySelectorAll('#gen-settings input, .gen-go input')) window.NumberBox.check(box);
     buildFiles(values);
     $('gen-loras').textContent = '';
     for (const row of loras) addLora(row);
@@ -1335,7 +1339,8 @@
     // 2026-12-10-hires, 1; the heading: John, 2026-12-10, UX review L8).
     const own = [$('gen-hr-prompt').value.trim() && 'prompt', $('gen-hr-negative').value.trim() && 'negative'].filter(Boolean);
     $('gen-hr-out').textContent = size ? 'to ' + size.width + ' × ' + size.height + (own.length ? ', own ' + own.join(' and ') : '') : '';
-    $('gen-hr-out').title = 'The size Hires fix ends at, while it is on' + ($('gen-hr-out').textContent ? ': ' + $('gen-hr-out').textContent : '');
+    const wrong = $('gen-hr-on').checked ? parts.find((p) => p.error) : null;
+    $('gen-hr-out').title = 'The size Hires fix ends at, while it is on' + (wrong ? '. ' + wrong.error : $('gen-hr-out').textContent ? ': ' + $('gen-hr-out').textContent : '');
     // The boxes are greyed out while the tick is not in, as Bloom's other boxes that belong to a tick (John, 2026-12-10, UX review L11).
     const off = !$('gen-hr-on').checked;
     for (const box of $('gen-hires').querySelectorAll('input, select, textarea')) if (box.id !== 'gen-hr-on') box.disabled = off;
@@ -1369,6 +1374,7 @@
     }
   }
   for (const [t] of TABS) $('gen-tab-' + t).addEventListener('click', () => showTab(t));
+  window.KajibaTabs.attach($('gen-tab-hires').closest('.tabs'));
   $('gen-hr-on').addEventListener('change', () => showTab('hires'));
   $('gen-ad-on').addEventListener('change', () => showTab('detail'));
   $('gen-cn-on').addEventListener('change', () => showTab('control'));

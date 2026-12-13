@@ -11,6 +11,11 @@
 // and max, as a number box did, and so do arrow buttons beside it (data-step,
 // data-box; John, 2026-12-05). The rules are pure (tested in node); attach()
 // puts them on a page, and runs by itself when this file loads in one.
+//
+// What a box refuses is said: it blinks, and the page gets the event
+// 'numberrefused' with the sentence for its status line ("-1" became 1 without
+// a word, UX review 2026-12-09-2, L7). Inside an element with data-bounds a box
+// left with a number its min, max or data-whole does not allow is marked.
 (function (root) {
   'use strict';
 
@@ -37,6 +42,22 @@
     return accepts(next, min) ? next : null;
   }
 
+  // The numbers a box takes, in words: "from 0 to 1", "from 0", "any number".
+  function range(min, max) {
+    const lo = num(min), hi = num(max);
+    if (lo === null) return hi === null ? 'any number' : 'up to ' + hi;
+    return 'from ' + lo + (hi === null || hi >= 2 ** 31 ? '' : ' to ' + hi);
+  }
+  // The sentence for something a box refused (typed or pasted).
+  const refusal = (data, min, max) => 'This box takes a number ' + range(min, max).replace(/^any number$/, 'of any size') + ', so "' + String(data).trim().slice(0, 12) + '" was left out';
+
+  // Whether a box's text is a number it may not hold: outside min and max, or (whole) not a whole one. Empty is not wrong here.
+  function wrong(text, { min, max, whole } = {}) {
+    if (num(text) === null) return false;
+    const v = Number(text), lo = num(min), hi = num(max);
+    return !Number.isFinite(v) || (lo !== null && v < lo) || (hi !== null && v > hi) || (!!whole && !Number.isInteger(v));
+  }
+
   // The decimals a step has (0.05 -> 2), so a stepped value is written without float noise.
   function decimals(step) {
     const m = /\.(\d+)$/.exec(String(step));
@@ -56,6 +77,21 @@
     if (hi !== null) v = Math.min(hi, v);
     const places = Math.max(decimals(size), Number.isFinite(now) ? decimals(text) : 0);
     return String(Number(v.toFixed(places)));
+  }
+
+  // Marks a box inside [data-bounds] whose number is wrong, and takes the mark away when it no longer is; a mark the page set itself
+  // (an error about the box) is left to the page. A page that writes a box by code calls it for that box.
+  const marked = new WeakSet();
+  function check(el) {
+    // Not while it is typed in: when it is left, and nor when only the window is (the box keeps the focus then).
+    if (!is(el) || !el.closest('[data-bounds]') || el.ownerDocument.activeElement === el) return;
+    if (wrong(el.value, { min: el.getAttribute('min'), max: el.getAttribute('max'), whole: el.hasAttribute('data-whole') })) {
+      marked.add(el);
+      el.setAttribute('aria-invalid', 'true');
+    } else clear(el);
+  }
+  function clear(el) {
+    if (marked.delete(el)) el.removeAttribute('aria-invalid');
   }
 
   // Puts the rules on the number boxes of `doc` (all of them, also ones added later).
@@ -100,6 +136,9 @@
       const end = el.selectionEnd === null ? start : el.selectionEnd;
       if (typed(el.value, start, end, data, el.getAttribute('min')) === null) {
         ev.preventDefault();
+        if (!String(data).trim()) return; // a space is nothing to speak of
+        if (el.animate) el.animate([{ backgroundColor: '#7a2e2e' }, {}], { duration: 500 });
+        el.dispatchEvent(new (doc.defaultView || root).CustomEvent('numberrefused', { bubbles: true, detail: refusal(data, el.getAttribute('min'), el.getAttribute('max')) }));
         return;
       }
       // A comma or a padded paste goes in as the box takes it.
@@ -109,6 +148,9 @@
         fire(el);
       }
     }, true);
+    // A wrong number is marked when the box is left, not while it is typed ("1344" passes 1 and 13), and no longer once it is changed.
+    doc.addEventListener('focusout', (ev) => check(ev.target), true);
+    doc.addEventListener('input', (ev) => { if (is(ev.target)) clear(ev.target); }, true);
     doc.addEventListener('keydown', (ev) => {
       const el = ev.target;
       if (!is(el) || ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey) return;
@@ -149,7 +191,7 @@
     }
   }
 
-  const api = { is, accepts, clean, typed, stepped, attach, arrows };
+  const api = { is, accepts, clean, typed, stepped, range, refusal, wrong, check, attach, arrows };
   root.NumberBox = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (root.document && root.document.addEventListener) {
