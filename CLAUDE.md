@@ -244,8 +244,7 @@ har bara det som är dess eget.
   en per liten önskan): en arbetsgren görs från `develop` med `node tools/worktree.js add <namn>` (kopian i
   `.claude/worktrees/<namn>`, med `node_modules` på plats) och mergas in i `develop` lokalt, utan PR, när ändringens testfiler är
   gröna lokalt med `KAJIBA_SLOW_FRAMES=150`; sedan pushas `develop`, och `node tools/worktree.js remove <namn>` tar bort kopian och
-  grenen. Det körs utanför kopian, och nekar när något skulle gå förlorat (också filer git ignorerar, som en rapport i `docs/`); städa aldrig för hand. En PR `develop` → main öppnas högst en gång om dagen, en dag då något ändrats, eller när John ber om det
-  ("En gång per dag är mer än tillräckligt"), och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön") med
+  grenen. Det körs utanför kopian, och nekar när något skulle gå förlorat (också filer git ignorerar, som en rapport i `docs/`); städa aldrig för hand. En PR `develop` → main öppnas när en ändring är klar, utan dagsgräns så länge repot är publikt (John, 2026-12-13: "Du kan köra CI:n förresten, vi är ju public. En gång per dag-regeln gäller bara efter nyår när det är private igen"), och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön") med
   `gh pr merge --merge`, **aldrig `--delete-branch`**: `develop` står kvar. Kajibas mapp (`C:\CKG\apps\kajiba`) står på `develop`, så
   exen från `npm run package` där är det senaste, och den ska inte bytas till en annan gren. Repot är publikt till nyår (gratis CI);
   sedan privat igen, och då högst en körning per dygn ur kontots 2 000 minuter.
