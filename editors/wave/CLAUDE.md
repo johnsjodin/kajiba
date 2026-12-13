@@ -68,6 +68,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
     kanalerna som skickas dit lämnas över: skicka en kopia (`DSP.crop`). Ett jobb gör Edits paneler och ljud, och de andra lägenas delar,
     `inert` från början (`updateCompose`), men syns (dämpat, Cancel, procenten) först efter `SHOWN_AFTER` (300 ms), så att ett kort inte
     blinkar. Render-knappen blir Cancel bara för en rendering (`isRendering`). Escape stänger en öppen meny före ett jobb. `src/shell/projects.js`: spara och öppna projekt.
+    `src/shell/copies.js`: kopian av osparat arbete (WAV i bitar, `WAV.encodeWavSlowly`; ett exporterat ljud har `outDoc` tills projektet sparats).
   - `src/edit/`: Edit. `doc.js` (ljudet, historiken, hur en ändring görs), `screen.js` (vågformen, vyn, musen),
     `player.js` (uppspelning, Preview), `files.js` (öppna, exportera), `controls.js` (`updateUi`), `tools.js`
     (verktygen), `generate.js` (Generate: Tone och Game sound), `split.js`, `tabs.js` (ljudens flikar, Duplicate).

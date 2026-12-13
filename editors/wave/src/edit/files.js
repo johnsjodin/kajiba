@@ -205,7 +205,7 @@
         });
         if (!written) { setStatus('Export cancelled'); return; }
       }
-      if (!sel) sound.savedDoc = doc;
+      if (!sel) WaveSounds.exported(sound, doc);
       const note = WaveProject.loopNote(kind, loop ? WaveProject.offsetOf(loop, doc.sr) : '');
       setStatus('Exported ' + written + ' (' + Math.round(bytes.length / 1024) + ' kB)' + (note ? '. ' + note : ''));
     } catch (err) {
@@ -244,7 +244,7 @@
         const used = where ? await kajiba.projects.export(where, EDITOR, name, bytes) : await kajiba.files.writeNew(dir, name, bytes);
         if (used !== name) numbered++;
         if (loop) looped.push(used + ' ' + WaveProject.offsetOf(loop, doc.sr));
-        sound.savedDoc = doc;
+        WaveSounds.exported(sound, doc);
         written++;
       }
       setStatus(WaveProject.exportedText({ count: written, kind, where: where ? 'the project ' + where : dir, numbered, left: tabs.length - sounds.length, loops: WaveSong.fewNames(looped) }));

@@ -362,7 +362,7 @@
     $('gen-from-run').title = not || 'Make it with the model and settings here (Ctrl+Enter). The box closes, and the picture comes in Create';
     // The size too while More stands in its place (UX review of From pictures, M3).
     const size = $('gen-from-extra').hidden ? null : $('gen-from-size').selectedOptions[0];
-    $('gen-from-count').textContent = [size && 'Size ' + size.text, P.howMany(create())].filter(Boolean).join('. ');
+    $('gen-from-count').textContent = [size && 'Size: ' + size.text.replace(/^As (image \d+): /, 'as $1, '), P.howMany(create())].filter(Boolean).join('. ');
   }
   $('gen-from-more').addEventListener('click', () => renderRun());
 

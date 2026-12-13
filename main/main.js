@@ -165,7 +165,7 @@ function guard(contents) {
       detail: 'Your changes will be lost.',
     });
     if (choice !== 0) return;
-    if (recovery) recovery.drop(contents); // the copy kept in case of a crash: the changes are let go
+    if (recovery) recovery.drop(contents, true, true).catch(() => {}); // the copy kept in case of a crash: the changes are let go
     ev.preventDefault();
   });
   // A page that stopped (out of memory, most likely) says so and goes back to

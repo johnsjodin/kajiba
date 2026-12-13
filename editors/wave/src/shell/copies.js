@@ -34,6 +34,8 @@
     const hasSong = WaveSounds.hasSong(work);
     const sounds = work.sounds.filter((s) => s.doc || s.stored).map(({ id, name, doc, source, stored, tab }) => ({ id, name, doc, source, stored, tab }));
     const list = [], paths = [], beside = {};
+    // Before the sounds: a song can refuse, and they are large.
+    const songFile = hasSong ? await fileFor(song, '.json', () => new TextEncoder().encode(App.textOf(song))) : null;
     for (const { id, name, doc, source, stored, tab } of sounds) {
       // One whose files are missing keeps what its project says of it, so that a save does not lose it.
       const edit = doc ? await fileFor(doc, '.wav', () => WAV.encodeWavSlowly(doc.chs, doc.sr, () => new Promise((done) => setTimeout(done)))) : stored.edit;
@@ -41,7 +43,6 @@
       list.push({ ...shape, id, name, source: null, edit, tab });
       beside[id] = { source: source && { entry: source.entry || null, at: source.path ? paths.push(source.path) - 1 : null }, stored: doc ? null : stored.project };
     }
-    const songFile = hasSong ? await fileFor(song, '.json', () => new TextEncoder().encode(App.textOf(song))) : null;
     const data = WaveProject.record({ nextId, shown, song: songFile, sounds: list });
     WaveProject.read(data); // never keep what could not be opened
     const kept = [...sounds.map((s) => s.doc), hasSong && song].filter(Boolean).map((thing) => [thing, files.get(thing)]);
@@ -51,15 +52,15 @@
   }
 
   const copies = KajibaRecover.attach({
-    unsaved, busy: () => state.busy, write, say: setStatus,
+    unsaved: () => unsaved() || WaveSounds.onlyOut(state.work), busy: () => state.busy, write, say: setStatus,
     now: () => [state.work, state.work.song, WaveSounds.mark(state.work.sounds), ...state.work.sounds.map((s) => s.doc)],
   });
 
   // Opens the copy the start page offered. Nothing in it is saved, so each sound and the song count as changed, and Save project
   // asks before it replaces what the project has.
   async function openCopy(id) {
-    const opened = await App.busyWhile('Could not open the copy', async () => {
-      const got = await R.take(id), { project: saved, beside } = JSON.parse(got.data);
+    await App.busyWhile('Could not open the copy', () => KajibaRecover.opening(id, async (got) => {
+      const { project: saved, beside } = JSON.parse(got.data);
       const { work, problems } = await App.readWork(null, WaveProject.read(saved), {
         folder: '', check: (prints) => R.check(prints), list: () => R.names(), read: (name) => R.read(name),
       });
@@ -77,9 +78,7 @@
       App.setMode(WaveSounds.hasSong(work) ? 'compose' : 'edit');
       copies.adopted();
       setStatus([KajibaRecover.openedText(got), ...problems].join('. '), problems.length > 0);
-      return true;
-    });
-    if (!opened) await R.back();
+    }));
   }
 
   Object.assign(App, { copies, openCopy });

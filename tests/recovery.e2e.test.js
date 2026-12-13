@@ -132,11 +132,25 @@ test('Bloom: undo to an earlier step after a copy keeps that step\'s pixels too;
   const said = JSON.parse(JSON.parse(fs.readFileSync(path.join(at.inCopy('image'), 'project.json'), 'utf8')).data);
   assert.deepEqual(said.layers.map((l) => l.file.name.slice(7)).sort(), fs.readdirSync(at.inCopy('image/layers')).sort());
 
+  // An export is no reason to let it go while the page is open: the layers are nowhere else. Leaving is, and nothing is asked.
+  await answerDialogs(app, { file: path.join(at.work, 'out.png') });
+  await page.keyboard.press('Control+Shift+e');
+  await status(page, /^Exported/);
+  assert.equal(await page.evaluate(() => window.ImageEditor.unsaved()), false);
+  await soon();
+  assert.equal(at.copies().length, 1);
+  await page.click('#btn-home');
+  await page.waitForSelector('#recover-row[data-looked]', { state: 'attached' });
+  assert.deepEqual([await row(page), at.copies()], [null, []]);
+
   // Don't save lets it go.
+  await page.goto('kajiba://app/editors/bloom/index.html');
+  await paint(page);
+  await soon();
   await page.click('#btn-home');
   await page.click('#btn-leave-discard');
   await page.waitForSelector('#recover-row[data-looked]', { state: 'attached' });
-  assert.deepEqual([await row(page), at.copies()], [null, []]);
+  assert.deepEqual([await row(page), at.copies(), fs.existsSync(path.join(at.userData, 'recycled'))], [null, [], false]);
 
   // The page stops: Kajiba goes back to the start page, which offers the copy. (The box is answered.)
   await page.goto('kajiba://app/editors/bloom/index.html');
@@ -182,6 +196,11 @@ test('Cut: the sequence comes back with its trims, from the videos where they ar
   // A trim as the app makes one: a new list.
   await page.evaluate(() => { const { state } = window.VideoEditor; state.clips = state.clips.map((c, i) => (i ? c : { ...c, first: 2, last: 9, reverse: true })); });
   const before = await clips();
+  // Exported: leaving would not ask, but the sequence is in no project, so there is a copy of it.
+  await answerDialogs(app.app, { file: path.join(at.work, 'out.mp4') });
+  await page.keyboard.press('Control+Shift+e');
+  await status(page, /^Exported/);
+  assert.equal(await page.evaluate(() => window.VideoEditor.unsaved()), false);
   await page.evaluate(() => window.VideoEditor.copies.soon());
   await at.crash();
 
@@ -201,7 +220,7 @@ test('Cut: the sequence comes back with its trims, from the videos where they ar
   await page.click('#btn-recover-open');
   await open();
   assert.deepEqual((await clips()).map((c) => c[1]), [path.join(two, 'walk.mp4')]);
-  assert.match(await page.textContent('#status'), /Could not open walk\.mp4: .*Its clips were left out\. 1 clip is not in it$/);
+  assert.match(await page.textContent('#status'), /asks where\. walk\.mp4 is not where it was\. 1 clip is not in it$/);
   await at.crash();
 
   // With none of them there, nothing is opened, and the copy stays.
@@ -210,7 +229,7 @@ test('Cut: the sequence comes back with its trims, from the videos where they ar
   page = app.page;
   await page.click('#btn-recover-open');
   await open();
-  assert.match(await page.textContent('#status'), /^Could not open the copy: /);
+  assert.match(await page.textContent('#status'), /Could not open the copy: walk\.mp4 is not where it was\. walk\.mp4 is not where it was\. The copy is still on the start page$/);
   await page.click('#btn-home');
   await page.waitForSelector('#recover-row:not([hidden])');
   assert.equal(at.copies().length, 1);

@@ -130,11 +130,12 @@ function makeNumberedFolder(dir, base) {
   throw new Error('Every folder name from ' + clean + '_1 to ' + clean + '_' + MAX_NUMBER + ' is taken in ' + dir);
 }
 
-// Writes a file whole or not at all: a write that fails halfway leaves the old file as it was.
+// Writes a file whole or not at all: a write that fails halfway leaves the old file as it was. The bytes are on the disk before the
+// file takes its name, since a computer that stops may keep a new name and not what Windows still held for it.
 function writeWhole(file, bytes) {
   const temp = file + '.' + process.pid + '.' + Date.now() + '.part';
-  fs.writeFileSync(temp, bytes);
   try {
+    fs.writeFileSync(temp, bytes, { flush: true });
     fs.renameSync(temp, file);
   } catch (err) {
     fs.rmSync(temp, { force: true });

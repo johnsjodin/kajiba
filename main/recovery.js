@@ -23,12 +23,13 @@ function isAlive(pid) {
 
 // trash(folder) puts a folder in the Recycle Bin. The rest is for the tests.
 function create({ dir, trash, pid = process.pid, now = Date.now, alive = isAlive, booted = Date.now() - os.uptime() * 1000 }) {
-  const slots = new Map(); // which copy is whose: a page (its id) to { id, editor }
+  const slots = new Map(); // which copy is whose: a page (its id) to { id, editor, opened } (opened: after a crash)
+  const closed = new Set(); // the pages that are going away with nothing to keep: what they had on its way is not written
 
   const fileOf = (id, editor) => path.join(dir, id, Projects.folderOf(editor), Projects.PROJECT_FILE);
   const pidIn = (id) => Number((/-(\d+)(?:_\d+)?$/.exec(id) || [])[1]);
   const editorIn = (id) => id.slice(0, id.indexOf('-'));
-  // What a copy says, or null when there is none whole.
+  // What a copy says, or null when there is none whole. `opened`: when a page took it (take), which may be another Kajiba's.
   function read(id) {
     try {
       const said = JSON.parse(Projects.load(dir, id, editorIn(id)));
@@ -42,10 +43,11 @@ function create({ dir, trash, pid = process.pid, now = Date.now, alive = isAlive
   function inUse(id, said) {
     if ([...slots.values()].some((slot) => slot.id === id)) return true;
     const of = said ? said.pid : pidIn(id);
-    return of !== pid && (said ? said.saved : fs.statSync(path.join(dir, id)).mtimeMs) > booted && alive(of);
+    return of !== pid && (said ? said.opened || said.saved : fs.statSync(path.join(dir, id)).mtimeMs) > booted && alive(of);
   }
 
   function slotOf(owner, editor) {
+    if (closed.has(owner)) throw new Error('This page has let its work go');
     const had = slots.get(owner);
     if (had && had.editor === editor) return had.id;
     if (had) throw new Error('This page keeps a copy for ' + had.editor);
@@ -83,19 +85,32 @@ function create({ dir, trash, pid = process.pid, now = Date.now, alive = isAlive
     for (const name of filesIn(id, editor)) if (!keep.has(name)) fs.rmSync(Projects.fileIn(dir, id, editor, name), { force: true });
   }
 
-  // Its work is saved, or let go: the page's copy is of no more use.
-  function drop(owner) {
+  // Its work is saved, or let go: the page's copy is of no more use. `leaving`: the page goes away too, and a copy it is in the
+  // middle of is not to come after this. What the copy says goes first, so that one half removed is not offered. `lost`: its work
+  // is not saved. One opened after a crash then goes to the Recycle Bin, as with Throw away: it may only have been looked at.
+  async function drop(owner, leaving = false, lost = false) {
+    if (leaving) closed.add(owner);
     const slot = slots.get(owner);
     if (!slot) return;
+    if (lost && slot.opened) {
+      await trash(path.join(dir, slot.id));
+      slots.delete(owner);
+      return;
+    }
+    const gone = { recursive: true, force: true, maxRetries: 3, retryDelay: 50 };
+    fs.rmSync(fileOf(slot.id, slot.editor), gone);
     slots.delete(owner);
-    fs.rmSync(path.join(dir, slot.id), { recursive: true, force: true });
+    fs.rmSync(path.join(dir, slot.id), gone);
   }
 
-  // The page went away. A copy it did not drop is left, and is offered.
-  const leave = (owner) => slots.delete(owner);
+  // The page went away, or is not going after all. A copy it did not drop is left, and is offered.
+  function leave(owner) {
+    slots.delete(owner);
+    closed.delete(owner);
+  }
 
-  // The copies that are left, newest first: { id, editor, label, project, saved }. A folder with no whole copy in it (a crash
-  // during its first) holds nothing that can be opened, and is cleared away.
+  // The copies that are left, newest first: { id, editor, label, project, saved }. A folder with no copy in it (a crash during its
+  // first) holds nothing that can be opened, and is cleared away. One that cannot be read is `broken`, and can only be thrown away.
   function list() {
     const out = [];
     if (!fs.existsSync(dir)) return out;
@@ -103,24 +118,29 @@ function create({ dir, trash, pid = process.pid, now = Date.now, alive = isAlive
       if (!entry.isDirectory() || !Object.hasOwn(Projects.FOLDERS, editorIn(entry.name))) continue;
       const said = read(entry.name);
       if (inUse(entry.name, said)) continue;
+      const file = fileOf(entry.name, editorIn(entry.name));
       if (said) out.push({ id: said.id, editor: said.editor, label: said.label, project: said.project, saved: said.saved });
-      else if (!fs.existsSync(fileOf(entry.name, editorIn(entry.name)))) fs.rmSync(path.join(dir, entry.name), { recursive: true, force: true });
+      else if (fs.existsSync(file)) out.push({ id: entry.name, editor: editorIn(entry.name), broken: true, saved: fs.statSync(file).mtimeMs });
+      else fs.rmSync(path.join(dir, entry.name), { recursive: true, force: true });
     }
     return out.sort((a, b) => b.saved - a.saved);
   }
 
+  // The one of these the start page means.
   function left(id) {
-    const said = typeof id === 'string' && Files.isSafeName(id) && Object.hasOwn(Projects.FOLDERS, editorIn(id)) ? read(id) : null;
-    if (!said || inUse(id, said)) throw new Error('That copy is not there any more');
-    return said;
+    const one = list().find((copy) => copy.id === id);
+    if (!one) throw new Error('That copy is not there any more');
+    return one;
   }
 
   // A copy that is left becomes the page's own, which goes on keeping it. Gives what it says.
   function take(owner, id) {
-    const said = left(id);
+    if (left(id).broken) throw new Error('It cannot be read');
     if (slots.has(owner)) throw new Error('This page keeps a copy already');
-    slots.set(owner, { id, editor: said.editor });
-    return said;
+    const { editor, id: _, ...said } = read(id);
+    Projects.save(dir, id, editor, { ...said, pid, opened: now() }); // so that another Kajiba does not offer it
+    slots.set(owner, { id, editor, opened: true });
+    return { ...said, editor };
   }
 
   // One that is left, thrown away: to the Recycle Bin.

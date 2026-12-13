@@ -202,6 +202,7 @@
     KajibaProject.setCurrent(name);
     for (const { sound, doc, here, entry, edit, note } of saving) {
       sound.savedDoc = doc;
+      sound.outDoc = null;
       sound.stored = { project: name, doc, edit, shape: here && here.shape, told: note };
       // From now on the source is the copy in the project, which stays where it is.
       if (entry && sound.source.path) sound.source = { path: KajibaPrints.join(folder, entry.name), entry };

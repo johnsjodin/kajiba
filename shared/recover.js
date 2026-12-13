@@ -2,7 +2,8 @@
 // the folder). The same for all three editors: when a copy is due is decided here, what is in it by the editor.
 //
 //   const copies = KajibaRecover.attach({ unsaved, busy, now, write, say })
-//     unsaved()  true while there is work to lose (the editor's own, as for shared/leave.js)
+//     unsaved()  true while there is work that a crash would take: as for shared/leave.js, and also what has only been exported,
+//                whose layers, clips or sounds are in no project (UX review 2026-12-13-6, M2)
 //     busy()     true while the work is half way through something: the copy waits
 //     now()      what the work is, as a list of values never changed in place: the same values are the same work
 //     write(fresh)  writes the copy (kajiba.recovery); awaited. fresh: there is none, so none of its files either. False when it
@@ -11,6 +12,7 @@
 //   copies.end()      the page is being left and nothing is to be kept: the copy goes; awaited (shared/leave.js)
 //   copies.gone()     the page goes away now, with nothing unsaved: the same, with no time to wait
 //   copies.adopted()  a copy has been opened (kajiba.recovery.take): it is this page's, and it is the work as it is now
+//   KajibaRecover.opening(id, work)  takes a copy and opens it with work(what it says); when that fails the copy is given back
 //   KajibaRecover.asked()  the copy the start page opened the editor with (?recover=), once
 (function (root) {
   'use strict';
@@ -27,22 +29,38 @@
   function attach({ unsaved, busy, now, write, say }) {
     const api = root.kajiba && root.kajiba.recovery;
     let kept = null, seen = null, since = null, told = false, ended = false;
+    let failed = null;  // { values, at }: the work a copy could not be made of; the same work waits for MOST before the next try
     let working = null; // the copy being written
+    let going = false;  // gone() was called: the main process takes no more from this page
 
     async function copy(values) {
+      let done = false;
       try {
-        if ((await write(!kept)) === false) return;
-        kept = values;
-        since = null;
-        told = false;
+        if (going) { // and yet the page is here: what it went to opened somewhere else
+          await api.back();
+          going = false;
+        }
+        done = (await write(!kept)) !== false;
+        if (going) return;
+        if (done) {
+          kept = values;
+          since = null;
+          told = false;
+        }
       } catch (err) {
+        if (going) return;
+        failed = { values, at: Date.now() };
         if (!told) say('No copy of the unsaved work could be kept, in case of a crash: ' + err.message, true);
         told = true;
       }
+      if (!done && !kept) await api.drop().catch(() => {}); // the files of a first one that did not come about
     }
+    // One that could not be removed is tried again at the next look.
     async function drop() {
-      kept = null;
-      await api.drop().catch(() => {});
+      try {
+        await api.drop();
+        kept = null;
+      } catch { /* it is still there, and still this page's */ }
     }
     const run = (job) => (working = job.finally(() => { working = null; }));
 
@@ -54,6 +72,7 @@
       }
       if (busy()) return null;
       const values = now(), at = Date.now();
+      if (failed && same(values, failed.values) && at - failed.at < MOST) return null;
       if (since === null) since = at;
       const yes = soon ? !same(values, kept) : due({ values, kept, seen, since, at });
       seen = values;
@@ -69,11 +88,25 @@
       async end() {
         ended = true;
         await working;
-        await drop();
+        if (kept) await api.drop(true, unsaved()).catch(() => {});
       },
-      // What the page has asked for is done in the order it asked, so a copy on its way goes too.
-      gone() { if (kept || working) api.drop().catch(() => {}); },
+      gone() {
+        if (!kept && !working) return;
+        going = true;
+        kept = null;
+        api.drop(true, unsaved()).catch(() => {});
+      },
     };
+  }
+
+  async function opening(id, work) {
+    const api = root.kajiba.recovery, got = await api.take(id);
+    try {
+      return await work(got);
+    } catch (err) {
+      await api.back();
+      throw new Error(err.message.replace(/\.$/, '') + '. The copy is still on the start page');
+    }
   }
 
   function asked() {
@@ -84,16 +117,16 @@
     return id;
   }
 
-  // "14:32", or "13 December, 14:32" when it was not today.
+  // "14:32", or "13 Dec 2026, 14:32" when it was not today.
   function when(ms, today = new Date()) {
     const at = new Date(ms), time = String(at.getHours()).padStart(2, '0') + ':' + String(at.getMinutes()).padStart(2, '0');
-    return at.toDateString() === today.toDateString() ? time : at.getDate() + ' ' + at.toLocaleString('en', { month: 'long' }) + ', ' + time;
+    return at.toDateString() === today.toDateString() ? time : at.getDate() + ' ' + at.toLocaleString('en', { month: 'short' }) + ' ' + at.getFullYear() + ', ' + time;
   }
-  // What the status line says when a copy has been opened.
-  const openedText = ({ saved, project }) => 'Opened the copy from ' + when(saved) + '. It is not saved: Save project '
-    + (project ? 'puts it in ' + project : 'asks where');
+  // What the status line says when a copy has been opened. `was`: the project it was open in, when it does not go back there.
+  const openedText = ({ saved, project, was }) => 'Opened the copy from ' + when(saved) + '. It is not saved: Save project '
+    + (project ? 'puts it in ' + project : 'asks where' + (was ? ', because ' + was + ' has been saved later or is gone' : ''));
 
-  const api = { TICK, MOST, same, due, attach, asked, when, openedText };
+  const api = { TICK, MOST, same, due, attach, opening, asked, when, openedText };
   root.KajibaRecover = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

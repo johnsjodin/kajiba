@@ -76,7 +76,7 @@ h2 { margin: 0; font-size: 17px; font-weight: 600; }
 .top-row[hidden] { display: none; }
 .top-row .ic { width: 20px; height: 20px; color: var(--accent); }
 .top-row p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.top-row p:focus { outline: none; }
+.top-row p:focus:not(:focus-visible) { outline: none; }
 .comfy-folder { display: inline-block; max-width: 24em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; vertical-align: bottom; }
 #btn-comfy-choose { min-width: 9em; }
 .top-row p.error { color: #ff8a8a; }

@@ -43,6 +43,7 @@
     pending: null,   // a Video Editor project that waits for its video files: { project, name, sources }
     loading: [],     // sources read for a project that is being opened, not in the sequence yet
     mark: null,      // the sequence as it was last opened, saved or exported (Project.changed)
+    onlyOut: false,  // exported and not saved in a project since (markExported)
     leftOut: null,   // what Open project left out ({ project, count }, Project.leftOutOf): Save asks before it drops that
     playing: null,
     busy: false,
@@ -57,7 +58,16 @@
 
   // What the sequence is now, to compare with state.mark.
   const sequenceNow = () => ({ clips: state.clips, fps: fps(), crop: cropNow() });
-  const markSaved = () => { state.mark = sequenceNow(); };
+  const markSaved = () => {
+    state.mark = sequenceNow();
+    state.onlyOut = false;
+  };
+  // Exported counts as saved, but the sequence itself is in no project: the copy in case of a crash stays.
+  const markExported = () => {
+    const onlyOut = state.onlyOut || unsaved();
+    markSaved();
+    state.onlyOut = onlyOut;
+  };
   // Whether the sequence has changed since it was opened, saved or exported.
   const unsaved = () => Project.changed(state.mark, sequenceNow());
 
@@ -971,7 +981,7 @@
   // The copy of the sequence kept in case of a crash (shared/recover.js): its project.json, and where the videos are. They are
   // files on the disk already, so they are not copied.
   const copies = KajibaRecover.attach({
-    unsaved,
+    unsaved: () => state.onlyOut || unsaved(),
     busy: () => state.busy,
     now: () => [state.clips, fps(), JSON.stringify(cropNow())],
     async write() {
@@ -991,41 +1001,42 @@
   // Opens the copy the start page offered. It is not saved anywhere yet, so leaving asks; Save asks before it drops what the copy
   // could not bring back.
   async function openCopy(id) {
-    const { recovery, files } = window.kajiba;
     setBusy(true);
     try {
-      const got = await recovery.take(id), { saved, names, without } = JSON.parse(got.data);
-      const project = Project.parse(saved), notes = [];
-      const read = []; // { name, source, frames }: a source by its name in the copy, for buildSome
-      for (const [i, print] of Project.prints(project).entries()) {
-        const path = got.paths[i], name = names[i];
-        try {
-          if (!path) throw new Error('Kajiba may not read it');
-          const source = await readVideo({ name, path, bytes: await files.read(path) }, setStatus);
-          live.add(source);
-          state.loading.push(source);
-          if (source.sha256 !== print.sha256) throw new Error('it has changed since the copy was made');
-          read.push({ name: print.name, source, frames: source.frames });
-          notes.push(...readNotes(source));
-        } catch (err) {
-          notes.push('Could not open ' + name + ': ' + err.message.replace(/\.$/, '') + '. Its clips were left out');
+      await KajibaRecover.opening(id, async (got) => {
+        const { saved, names, without } = JSON.parse(got.data), project = Project.parse(saved), notes = [];
+        const read = []; // { name, source, frames }: a source by its name in the copy, for buildSome
+        for (const [i, print] of Project.prints(project).entries()) {
+          const path = got.paths[i], name = names[i];
+          try {
+            if (!path) throw new Error('Kajiba may not read it');
+            const source = await readVideo({ name, path, bytes: await window.kajiba.files.read(path) }, setStatus);
+            live.add(source);
+            state.loading.push(source);
+            if (source.sha256 !== print.sha256) throw new Error('it has changed since the copy was made');
+            read.push({ name: print.name, source, frames: source.frames });
+            notes.push(...readNotes(source));
+          } catch (err) {
+            notes.push(name + (/ENOENT/.test(err.message) ? ' is not where it was' : ' could not be opened: ' + err.message.replace(/\.$/, '')));
+          }
         }
-      }
-      const built = Project.buildSome(project, read);
-      notes.push(...built.wrong);
-      if (!built.clips.length) throw new Error(notes.join('. '));
-      state.clips = built.clips.map((clip) => ({ ...clip, source: clip.source.source }));
-      state.pos = 0;
-      state.crop = project.crop;
-      if (project.fps !== null) setFps(project.fps);
-      KajibaProject.setCurrent(got.project);
-      const missing = without + saved.clips.length - built.clips.length;
-      if (missing) notes.push(missing + (missing === 1 ? ' clip is' : ' clips are') + ' not in it');
-      if (missing && got.project) state.leftOut = { project: got.project, count: missing };
-      copies.adopted();
-      setStatus([KajibaRecover.openedText(got)].concat(notes).join('. '), missing > 0);
+        const built = Project.buildSome(project, read);
+        notes.push(...built.wrong);
+        if (!built.clips.length) throw new Error(notes.join('. '));
+        state.clips = built.clips.map((clip) => ({ ...clip, source: clip.source.source }));
+        state.pos = 0;
+        state.crop = project.crop;
+        if (project.fps !== null) setFps(project.fps);
+        KajibaProject.setCurrent(got.project);
+        const missing = without + saved.clips.length - built.clips.length;
+        if (missing) {
+          notes.push(missing + (missing === 1 ? ' clip is' : ' clips are') + ' not in it');
+          state.leftOut = { project: got.project, count: missing };
+        }
+        copies.adopted();
+        setStatus([KajibaRecover.openedText(got)].concat(notes).join('. '), missing > 0);
+      });
     } catch (err) {
-      await recovery.back();
       setStatus('Could not open the copy: ' + err.message, true);
     } finally {
       state.loading = [];
@@ -1521,7 +1532,7 @@
         setStatus('Export cancelled');
         return;
       }
-      markSaved();
+      markExported();
       setStatus('Exported ' + saved + ' (' + made.note + ', ' + Output.megabytes(made.blob.size) + ')');
     } catch (err) {
       setStatus('Export failed: ' + err.message, true);
@@ -1659,7 +1670,7 @@
         saved++;
         setStatus('Saving frame ' + saved + ' of ' + n);
       }
-      markSaved();
+      markExported();
       setStatus('Exported ' + n + ' PNG files of ' + width + ' × ' + height + ' to ' + dir
         + ' (' + frameFileName(0, n) + ' to ' + frameFileName(n - 1, n) + ')');
     } catch (err) {

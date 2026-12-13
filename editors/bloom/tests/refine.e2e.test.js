@@ -1001,6 +1001,28 @@ test('Undo after outpainting gives Refine\'s boxes and the Soft edge back, but n
   // Strength was typed in before: the browser's own Ctrl+Z took that back from here, and moved the focus to it.
   assert.deepEqual([await boxes(), was[2]], [was, '0.45']);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'ref-prompt', 'the focus stays');
+  // With words in it, and another box typed in since: the browser's next step is that box's, and the picture is left alone too
+  // (UX review 2026-12-13-6, M4).
+  await page.click('#btn-layer-add');
+  const layers = () => page.evaluate(() => window.ImageEditor.state.doc.layers.length);
+  const had = await layers();
+  await page.click('#ref-prompt');
+  await page.keyboard.type('a cat');
+  await page.click('#ref-strength');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('0.45');
+  await page.click('#ref-prompt');
+  await page.keyboard.press('Control+z');
+  assert.deepEqual([await page.inputValue('#ref-prompt'), await page.inputValue('#ref-strength'), await layers()], ['a cat', '0.45', had]);
+  await page.fill('#ref-prompt', '');
+  // The layer's Name box says the layer that is active after it (L7).
+  await page.click('#layer-name');
+  const name = await page.inputValue('#layer-name');
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction((n) => window.ImageEditor.state.doc.layers.length === n - 1, had);
+  const now = await page.evaluate(() => { const { doc } = window.ImageEditor.state; return doc.layers.find((l) => l.id === doc.active).name; });
+  assert.notEqual(now, name);
+  assert.equal(await page.inputValue('#layer-name'), now);
   // Refine opened by outpainting makes room for itself: no scrolling, and Selection, which the Soft edge is in, is still open.
   await page.evaluate(() => { for (const g of document.querySelectorAll('#tools > details')) g.open = true; });
   await outpaint();

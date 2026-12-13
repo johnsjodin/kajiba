@@ -80,6 +80,7 @@
         <li><a href="#flow-beat">A drum beat with your own snare</a></li>
         <li><a href="#flow-mixing">A song that is ready for a game</a></li>
         <li><a href="#flow-project">Stop now, go on tomorrow</a></li>
+        <li><a href="#flow-crash">If Kajiba or the computer stops</a></li>
         <li><a href="#flow-video">The sound of a video</a></li>
       </ul>
     </li>
@@ -1173,7 +1174,17 @@
   <li>When it is done, click <span class="ui">WAV</span> under Export: <code>laugh-edit.wav</code> is written beside the others in the project's <code>audio</code> folder.</li>
 </ol>
 <p>The undo steps are not saved with the project: opened again tomorrow, undo starts there. Within one sitting, undo can go back past <span class="ui">Open project</span> too, to the sounds and the project that were open before it, until something is done in the opened one.</p>
-<p id="crash"><b>If Kajiba or the computer stops.</b> While there is work that is not saved, Kajiba keeps a copy of it, made when you have stopped for a few seconds and at least every half minute while you go on. If it all stops before you have saved, the start page offers the copy the next time: <i>Open copy</i> opens it here, still not saved, and <i>Throw away</i> puts it in the Recycle Bin. The copy has every sound and the song, but not the undo steps. Saving, or leaving with <i>Don't save</i>, takes the copy away, so it does not take the place of <span class="ui">Save project</span>.</p>
+</section>
+
+<section class="flow" id="flow-crash">
+<h3>If Kajiba or the computer stops</h3>
+<p>While there is work that is in no project, Kajiba keeps a copy of it, made when you have stopped for a few seconds and at least every half minute while you go on. The copy has every sound and the song, but not the undo steps.</p>
+<ol>
+  <li>Start Kajiba again. A row at the top of the start page says which editor had unsaved work, when the copy was made and what is in it. With more than one, <i>Next</i> shows the others.</li>
+  <li>Click <i>Open copy</i>. The work is back, still not saved.</li>
+  <li>Click <span class="ui">Save project</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>). It goes to the project it was open in, or asks where if that one has been saved later or is gone.</li>
+</ol>
+<p><i>Throw away</i> puts the copy in the Recycle Bin, and so does <i>Don't save</i> when you leave a copy you have opened. Otherwise the copy goes when you save the project or leave the editor. An export does not save the project, so the copy stays until you leave.</p>
 </section>
 
 <section class="flow" id="flow-video">

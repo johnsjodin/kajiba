@@ -49,6 +49,7 @@
     crop: null,
     sel: null,        // the selection: { rings, feather } (see select.js; a rectangle or lasso is one ring), or null
     savedEntry: null, // the history entry that was last opened, saved or copied out
+    outEntry: null,   // the one that was only exported or copied out: its layers are in no project, so a crash would take them
     pointer: null,   // where the pointer is over the view, in screen pixels
     busy: false,
   };
@@ -994,6 +995,7 @@
       await window.kajiba.projects.prune(name, EDITOR, BloomProject.FOLDER, files.map((file) => file.slice(BloomProject.FOLDER.length + 1)));
       KajibaProject.setCurrent(name);
       state.savedEntry = entry;
+      state.outEntry = null;
       setStatus('Saved the project ' + name + ': ' + doc.layers.length + (doc.layers.length === 1 ? ' layer' : ' layers') + ', ' + doc.width + ' × ' + doc.height);
     } catch (err) {
       setStatus('Could not save the project: ' + err.message, true);
@@ -1088,7 +1090,10 @@
   // only shown is not in a step, and so not in the copy.
   const bloomCopies = BloomCopies.create({ recovery: window.kajiba.recovery, fingerprint });
   const copies = KajibaRecover.attach({
-    unsaved: () => !!state.doc && Undo.current(state.history) !== state.savedEntry,
+    unsaved() {
+      const entry = state.doc && Undo.current(state.history);
+      return !!entry && (entry !== state.savedEntry || entry === state.outEntry);
+    },
     busy: () => state.busy || !!drag,
     now: () => [Undo.current(state.history)],
     write: (fresh) => bloomCopies.write(Undo.current(state.history).state, project(), fresh),
@@ -1097,18 +1102,17 @@
 
   // Opens the copy the start page offered. It is not saved anywhere yet, so leaving asks.
   async function openCopy(id) {
-    const { recovery } = window.kajiba;
     setBusy(true);
     try {
-      const got = await recovery.take(id);
-      const saved = BloomProject.read(JSON.parse(got.data));
-      const { doc, pix, problems } = await readLayers(saved, (file) => recovery.read(file));
-      KajibaProject.setCurrent(got.project);
-      replaceDocument(doc, pix, saved.name, saved.source, 'Open the copy', false);
-      copies.adopted();
-      setStatus([KajibaRecover.openedText(got)].concat(problems.map(BloomProject.note)).join('. '), problems.length > 0);
+      await KajibaRecover.opening(id, async (got) => {
+        const saved = BloomProject.read(JSON.parse(got.data));
+        const { doc, pix, problems } = await readLayers(saved, (file) => window.kajiba.recovery.read(file));
+        KajibaProject.setCurrent(got.project);
+        replaceDocument(doc, pix, saved.name, saved.source, 'Open the copy', false);
+        copies.adopted();
+        setStatus([KajibaRecover.openedText(got)].concat(problems.map(BloomProject.note)).join('. '), problems.length > 0);
+      });
     } catch (err) {
-      await recovery.back();
       setStatus('Could not open the copy: ' + err.message, true);
     } finally {
       setBusy(false);
@@ -1125,7 +1129,7 @@
     // The menu bar closes the File menu and gives the focus back (shared/menubar.js): closed here, it was lost with the greyed command.
     if (state.doc) {
       settlePending(true);
-      const saved = !unsaved();
+      const saved = !unsaved(), out = saved && Undo.current(state.history) === state.outEntry;
       const { doc, snaps, name: picture, source } = Undo.current(state.history).state;
       state.history = Undo.push(state.history, {
         label: Session.CLOSE_LABEL,
@@ -1133,12 +1137,19 @@
         items: Array.from(snaps.values()).map((snap) => ({ key: snap, bytes: snap.bytes })),
       });
       if (saved) state.savedEntry = Undo.current(state.history); // the picture is no less saved than it was
+      if (out) state.outEntry = state.savedEntry;
     }
     KajibaProject.setCurrent(null);
     renderAll();
     // Both modes' lines: it counts in both, and Create's says where its pictures go now.
     setStatus(Session.closedSaid(name));
     if (window.BloomGenerate) window.BloomGenerate.say(Session.closedSaid(name) + ". Create saves in Kajiba's Pictures folder");
+  }
+
+  // Exported or copied out counts as saved: the picture has left the app. Its layers have not.
+  function hasLeft(entry) {
+    if (entry !== state.savedEntry) state.outEntry = entry;
+    state.savedEntry = entry;
   }
 
   // Export: the finished picture, all layers merged, in the format beside
@@ -1159,8 +1170,7 @@
         setStatus('Export cancelled');
         return;
       }
-      // The picture has left the app, as with Copy.
-      state.savedEntry = entry;
+      hasLeft(entry);
       setStatus('Exported ' + Values.lastPart(where) + (name ? ' into ' + name : '') + ' (' + made.width + ' × ' + made.height + ', ' + megabytes(made.blob.size) + ')');
     } catch (err) {
       setStatus('Could not export: ' + err.message, true);
@@ -1176,7 +1186,7 @@
       const entry = Undo.current(state.history);
       const made = await buildImage('png');
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': made.blob })]);
-      state.savedEntry = entry; // copied out counts as saved: the picture has left the app
+      hasLeft(entry);
       setStatus('Copied the image to the clipboard (' + made.width + ' × ' + made.height + ')');
     } catch (err) {
       setStatus('Could not copy the image: ' + err.message, true);
@@ -3627,18 +3637,25 @@
   // prompt, and the key did nothing (UX review 2026-12-13, L8). The browser says what it takes back with a beforeinput
   // event, before the next task. It has one history for the whole page: with nothing left in this box it went on with the one typed in
   // before it, out of sight, and moved the focus there (measured 2026-12-13: Strength, from the empty prompt), so that is stopped.
+  // In a box that has words one has typed nothing happens then: its own steps lie behind the other box's (UX review 2026-12-13-6, M4).
   // A key held down stops at the box's own, so that it never runs on into the picture's steps.
+  const typedIn = new WeakSet(); // the boxes one has written in
+  window.addEventListener('input', (ev) => { if (ev.isTrusted) typedIn.add(ev.target); }, true);
   function orPicture(ev, fn) {
     const box = ev.target;
     let took = false;
     const heard = (e) => {
-      if (e.target === box) took = true;
-      else e.preventDefault();
+      if (e.target === box || (box.value && typedIn.has(box))) took = true;
+      if (e.target !== box) e.preventDefault();
     };
     window.addEventListener('beforeinput', heard, true);
     setTimeout(() => {
       window.removeEventListener('beforeinput', heard, true);
-      if (!took && !ev.repeat) fn();
+      if (took || ev.repeat) return;
+      fn();
+      // The box of the layer's name is left alone while one is in it (renderLayers), and another layer may be the active one now.
+      const layer = box.id === 'layer-name' && state.doc && Layers.activeLayer(state.doc);
+      if (layer) box.value = layer.name;
     });
   }
 

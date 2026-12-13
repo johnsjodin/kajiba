@@ -610,10 +610,12 @@
     for (const [i, r] of results.entries()) {
       const b = document.createElement('button');
       // A line before the first one made from another picture than those before it.
-      b.className = 'ref-thumb' + (i && results[i - 1].place.attempt !== r.place.attempt ? ' from-another' : '');
+      const another = i > 0 && results[i - 1].place.attempt !== r.place.attempt;
+      b.className = 'ref-thumb' + (another ? ' from-another' : '');
       b.dataset.key = r.key;
+      b.dataset.number = r.number;
       const name = 'Result ' + r.number + ': ' + r.place.name + ', seed ' + r.seed;
-      b.title = name + '. Click to have it in the layer';
+      b.title = name + (another ? '. Made from another picture than those before it' : '') + '. Click to have it in the layer';
       b.setAttribute('aria-current', String(r.key === key));
       const img = document.createElement('img');
       img.alt = name;

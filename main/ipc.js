@@ -515,12 +515,12 @@ function register() {
   handle('recovery:save', (win, editor, { label, project, data, files, paths }) => {
     recovery.save(win.webContents, editor, { label, project, root: root(), data, files, paths: (paths || []).map((file) => (access.canRead(file) ? file : null)) });
   });
-  handle('recovery:drop', (win) => { recovery.drop(win.webContents); });
+  handle('recovery:drop', (win, leaving, lost) => recovery.drop(win.webContents, leaving === true, lost === true));
   handle('recovery:list', () => recovery.list());
   handle('recovery:take', (win, id) => {
     const said = recovery.take(win.webContents, id), paths = said.paths || [];
     for (const file of paths) if (file) access.grantFile(file);
-    return { data: said.data, saved: said.saved, paths, project: recovery.homeOf(said, root()) };
+    return { data: said.data, saved: said.saved, paths, project: recovery.homeOf(said, root()), was: said.project };
   });
   handle('recovery:back', (win) => { recovery.leave(win.webContents); });
   handle('recovery:discard', (win, id) => recovery.discard(id));

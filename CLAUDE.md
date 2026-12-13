@@ -57,7 +57,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   `local-files.js` hittar filer i en annan mapp och slår av LoRAs som saknas. En bild krävs bara när körningen använder den
   (`Own.needed`, förbi switcharna), annars får ComfyUI en tom: den kontrollerar varje nod uppströms. `own-nodes.js`: Kajibas egen
   nodmapp (`nodes` i inställningsmappen), som bara den ComfyUI Bloom startar läser. Kajiba hämtar aldrig ett nodpaket själv: det är kod.
-- `launcher/`: startsidan, och raden överst som erbjuder den ComfyUI Kajiba hittar tills en är vald (`comfy-row.js`; den ligger
+- `launcher/`: startsidan, raden överst som erbjuder kopian av osparat arbete efter en krasch (`recover-row.js`), och raden som
+  erbjuder den ComfyUI Kajiba hittar tills en är vald (`comfy-row.js`; den ligger
   över namnet, vars bokstäver når ovanför sin låda och tog klicken).
 - `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
   `apps/video-editor`, `apps/image-editor` och `apps/audio-editor` (2026-11-22). Varje editor har
@@ -67,7 +68,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   `project-ui.js` (projektrutan och ersättningsrutan), `prints.js` (fingeravtryck), `history.js`,
   `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre),
   `menubar.js` (menyraden), `help-menu.js` (Help-menyn och felloggens ruta), `settings.js` (Settings-fönstret), `number-box.js` (sifferrutorna), `tabs.js` (flikraders tangenter),
-  `leave.js` (rutan före osparat arbete lämnas).
+  `leave.js` (rutan före osparat arbete lämnas), `recover.js` (när en kopia av osparat arbete ska göras).
 - **Utseendet** (John, 2026-11-23; designen i `docs/look.md`, mockups i `docs/mockups/`): `shared/theme.css`
   ger alla sidor startsidans neutrala grå; en editor har sin färg bara i detaljerna, `--accent` på
   `<html data-editor="...">` (Bloom amber, Cut rosa, Wave ärggrön; John, 2026-11-23: "bakgrunden i alla
@@ -136,6 +137,13 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   till sidan (`kajiba.window.onCloseRequest`, `close`). Allt annat som lämnar en sida (ett tests
   `page.goto`) möter `beforeunload` och huvudprocessens tysta reservruta, Leave eller Cancel.
   `before-quit` (också testernas `app.close()`) lämnar utan att fråga. `tests/leave.e2e.test.js`.
+- **Kopian av osparat arbete** (John, 2026-12-13; `docs/recovery.md`): medan arbetet inte finns i ett projekt håller sidan en kopia i
+  inställningsmappens `recovery/` (`main/recovery.js`, upplagd som ett projekt), gjord när arbetet legat stilla eller efter 30 s, och
+  startsidan erbjuder en som blev kvar. Regeln när är `KajibaRecover.attach`, samma för alla tre; editorn säger bara vad som är i den.
+  **En export räknas som sparat när man lämnar, men inte för kopian** (lagren, klippen och ljuden finns bara i minnet). `now()` ger
+  värden som aldrig ändras på plats: samma värden är samma arbete. Det som tar tid görs utanför sidans tråd eller i bitar, och mäts.
+  `Files.writeWhole` skriver till disken före namnbytet, annars kan en blåskärm lämna nollor. `tests/recovery.e2e.test.js` stoppar
+  appens processträd på riktigt och startar om på samma mapp (`launch({ userData })`).
 - **Länkar ut** öppnas i standardwebbläsaren; hjälpsidorna öppnas i ett eget fönster. Det enda fönster en sida själv får öppna
   (`window.open`) är Blooms bildvisare (`isViewer`); den hör till sidan som öppnade den och stängs när den sidan går.
 - F12 öppnar utvecklarverktygen, bara när appen inte är paketerad.
