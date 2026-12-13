@@ -71,7 +71,8 @@ const create = async (page) => {
     document.getElementById('cg-prompt').value = 'She turns to the window and smiles. '.repeat(30);
     document.getElementById('cg-time').textContent = 'ComfyUI has not got Wan 2.2 I2V A14B, high and low noise (a GGUF also needs the node pack ComfyUI-GGUF), its lightx2v 4-step LoRA, high and low noise, the text encoder umt5_xxl, the VAE wan_2.1_vae. Help says where they come from.';
     document.getElementById('cg-tries').append(...Array.from({ length: 9 }, () => Object.assign(document.createElement('button'), { className: 'cg-try' })));
-    document.getElementById('cg-tries-note').textContent = 'Try 1 is in the sequence. Click another to change it.';
+    document.getElementById('cg-tries-note').textContent = 'Try 1 is in the sequence';
+    document.getElementById('cg-fit-note').textContent = window.CutClipForm.fitNote({ width: 1664, height: 1664, fps: 23.976, cropped: true }, 640, 368);
     document.getElementById('cg-engine').hidden = document.getElementById('cg-engine-start').hidden = false;
     document.getElementById('cg-engine').textContent = 'ComfyUI stopped';
   }, LONG);

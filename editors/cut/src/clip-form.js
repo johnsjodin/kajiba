@@ -74,6 +74,17 @@
     return 'The picture’s ' + (part.w / picture.width < part.h / picture.height ? 'left and right edges are' : 'top and bottom edges are') + ' cut off to fit.';
   }
 
+  // What the sequence does to a clip that comes into it: its size (the crop's, when there is one) and its rate are the first clip's.
+  // sequence: { width, height, fps, cropped }, or null when it is empty. '' when the clip plays as it was made.
+  function fitNote(sequence, width, height) {
+    if (!sequence) return '';
+    const size = sequence.width + ' × ' + sequence.height, said = [];
+    if (sequence.cropped) said.push('cropped to ' + size);
+    else if (sequence.width !== width || sequence.height !== height) said.push('fitted to ' + size);
+    if (sequence.fps !== FPS) said.push(sequence.fps + ' fps');
+    return said.length ? 'In the sequence: ' + said.join(', ') : '';
+  }
+
   // How long a clip takes, in seconds: between the sizes that were tried the time follows the pixels, and the part that is not loading
   // follows the length. `pace` is how this computer does against that, 1 until it has made a clip.
   function secondsFor(width, height, frames, pace = 1) {
@@ -97,7 +108,8 @@
 
   // The line under Generate.
   function timeNote(one, count, measured) {
-    return 'About ' + about(one) + (count > 1 ? ' each, ' + about(one * count) + ' for ' + count : '') + (measured ? ', as the last one went.' : ' on the graphics card it was tried on.');
+    const each = Math.max(1, Math.round(one / 10)) * 10; // the sum is of what is said for each
+    return 'About ' + about(each) + (count > 1 ? ' each, ' + about(each * count) + ' for ' + count : '') + (measured ? ', as the last one went.' : ' on the graphics card it was tried on.');
   }
 
   // What the progress says from the runner's events (main/runner.js), or null for one that says nothing new.
@@ -117,15 +129,17 @@
     return { done: Math.min(0.97, elapsed / all), left: elapsed < all ? all - elapsed : null };
   }
 
-  // Why Generate cannot be pressed, in words, or ''. missing: what ComfyUI lacks of Wan (null: not asked yet).
+  // Why a clip could not be made, in words one can do something about.
+  const failure = (message) => (/out of memory|allocation on device/i.test(message)
+    ? 'The graphics card ran out of memory. Try a smaller size or a shorter clip' : 'Could not make the clip: ' + message);
+
+  // Why Generate cannot be pressed, in words, or ''. missing: what ComfyUI lacks of Wan (null: not asked yet). While ComfyUI starts it
+  // can be: the clip waits for it.
   function blocked({ engine, missing, picture, width, height }) {
     if (engine === 'missing' || engine === 'failed') return 'ComfyUI is not running: see the header.';
     if (missing && missing.length) return 'ComfyUI has not got ' + missing.join(', ') + '. Help says where they come from.';
     if (!picture) return 'Choose the picture it starts from.';
-    const large = tooLarge(width, height);
-    if (large) return large;
-    if (engine !== 'ready' || !missing) return 'ComfyUI is starting.';
-    return '';
+    return tooLarge(width, height) ? 'Make the size smaller.' : ''; // the line under Size says why
   }
 
   // The clips with `source` in the place of the one of `tries` that is there, with what was done to it kept: the tries of one run are
@@ -146,7 +160,7 @@
     return found && /^\d+$/.test(found.value) ? Number(found.value) : null;
   }
 
-  const api = { FPS, STEPS, SIDE, MIN_SIDE, MAX_SIDE, MIN_SECONDS, MAX_SECONDS, MAX_COUNT, AREAS, SHAPES, sizeOf, chosen, shapeOf, side, tooLarge, framesOf, cover, sizeNote, secondsFor, paceOf, about, timeNote, doing, clockOf, blocked, swap, seedOf };
+  const api = { FPS, STEPS, SIDE, MIN_SIDE, MAX_SIDE, MIN_SECONDS, MAX_SECONDS, MAX_COUNT, AREAS, SHAPES, sizeOf, chosen, shapeOf, side, tooLarge, framesOf, cover, sizeNote, fitNote, secondsFor, paceOf, about, timeNote, doing, clockOf, failure, blocked, swap, seedOf };
   root.CutClipForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

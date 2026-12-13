@@ -7,10 +7,11 @@
 // the window (the main process hands the close to the page, kajiba.window). Anything else that
 // unloads the page (a test's page.goto) still meets beforeunload and the main process's quiet box.
 //
-//   KajibaLeave.attach({ unsaved, save, copies })
+//   KajibaLeave.attach({ unsaved, save, copies, running })
 //     unsaved()  true while there is work to lose
 //     save()     the editor's Save project; awaited, then unsaved() says whether it worked
 //     copies     the copy kept in case of a crash (shared/recover.js): it goes when the page is left this way
+//     running()  what leaving would stop, in words ({ title, text }), or null: asked about first (Cut's Create, a clip of minutes)
 //   KajibaLeave.settle({ unsaved, save, title, saveTitle, discardTitle, cancelTitle })
 //     asks in the same box before something else that loses unsaved work (Wave's Open project). Resolves
 //     to whether to go on: there is nothing to lose, Don't save, or a Save that worked.
@@ -37,17 +38,20 @@
     cancelTitle: 'Stay here (Escape)',
   };
 
-  function ask(words = LEAVING) {
+  const ask = (words = LEAVING) => askIn({ title: words.title, text: "Your changes will be lost if you don't save them." }, [
+    ['save', 'Save', words.saveTitle], ['discard', "Don't save", words.discardTitle], ['cancel', 'Cancel', words.cancelTitle],
+  ]);
+  const askStop = (words) => askIn(words, [['cancel', 'Stay', 'Stay here, and let it go on (Escape)'], ['discard', 'Leave', 'Stop it, and leave']]);
+
+  // `words`: { title, text }. `buttons`: [answer, name, hover text], the first the default.
+  function askIn(words, buttons) {
     if (open) return open;
     const before = doc.activeElement;
     const box = el('dialog', { className: 'kajiba-dialog', id: 'leave-box' });
     const title = el('h2', { id: 'leave-box-title', textContent: words.title });
     box.setAttribute('aria-labelledby', title.id);
-    const save = el('button', { type: 'button', id: 'btn-leave-save', className: 'primary', textContent: 'Save', title: words.saveTitle });
-    const discard = el('button', { type: 'button', id: 'btn-leave-discard', textContent: "Don't save", title: words.discardTitle });
-    const cancel = el('button', { type: 'button', id: 'btn-leave-cancel', textContent: 'Cancel', title: words.cancelTitle });
-    box.append(title, el('p', { textContent: "Your changes will be lost if you don't save them." }),
-      el('div', { className: 'kajiba-dialog-buttons' }, save, discard, cancel));
+    const row = buttons.map(([answer, name, hover], i) => el('button', { type: 'button', id: 'btn-leave-' + answer, className: i ? '' : 'primary', textContent: name, title: hover }));
+    box.append(title, el('p', { textContent: words.text }), el('div', { className: 'kajiba-dialog-buttons' }, ...row));
     doc.body.append(box);
     open = new Promise((resolve) => {
       const done = (answer) => {
@@ -57,13 +61,11 @@
         if (answer === 'cancel' && before && before.isConnected) before.focus();
         resolve(answer);
       };
-      save.addEventListener('click', () => done('save'));
-      discard.addEventListener('click', () => done('discard'));
-      cancel.addEventListener('click', () => done('cancel'));
+      row.forEach((button, i) => button.addEventListener('click', () => done(buttons[i][0])));
       box.addEventListener('cancel', (ev) => { ev.preventDefault(); done('cancel'); });
     });
     box.showModal();
-    save.focus();
+    row[0].focus();
     return open;
   }
 
@@ -77,9 +79,11 @@
     return !unsaved();
   }
 
-  function attach({ unsaved, save, copies }) {
+  function attach({ unsaved, save, copies, running = () => null }) {
     let leaving = false;
     async function mayLeave() {
+      const stops = running();
+      if (stops && (await askStop(stops)) !== 'discard') return false;
       if (!(await settle({ unsaved, save }))) return false;
       await copies.end();
       return true;
@@ -103,7 +107,7 @@
       if ((link.target && link.target !== '_self') || link.hasAttribute('download')) return;
       const to = new URL(link.href, root.location.href);
       if (to.origin !== root.location.origin || (to.pathname === root.location.pathname && to.hash)) return;
-      if (!unsaved()) return;
+      if (!unsaved() && !running()) return;
       ev.preventDefault();
       if (await mayLeave()) {
         leaving = true;

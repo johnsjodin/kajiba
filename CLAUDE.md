@@ -95,7 +95,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   ett senare klick stänger. Efter Escape eller ett kommando går fokus till rubriken eller dit det var, utom när
   editorn har en egen regel och tar händelsen `menuleave` (Wave). `tests/menubar.e2e.test.js`.
 - **Help är en meny** i alla tre (John, 2026-12-09): Help (F1, också utanför menyn) och Error log, båda i
-  `shared/help-menu.js`. Error log visar dagens fel med datum och klockslag, en flik per logg (Bloom: ComfyUI och Bloom).
+  `shared/help-menu.js`. Error log visar dagens fel med datum och klockslag, en flik per logg (Bloom och Cut: ComfyUI och sin egen).
   Loggarna är filer i inställningsmappens `logs/`, en per dag och sort (`main/log.js`, högst 1 MiB om dagen), så rutan är tom
   varje ny dag och inget raderas. ComfyUI-fliken skriver huvudprocessen (runnerns fel med nod och traceback, en motor som inte
   startar med slutet av dess utskrift); editorns flik är varje fel i statusraden (`KajibaErrorLog.report`) och det sidan inte
@@ -135,8 +135,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   Alt att aktivera (Bloom använder Alt+mushjul).
 - **Osparat arbete frågar i Kajibas egen ruta** (`shared/leave.js`, John, 2026-11-23: Windows ruta lät
   och var konstigt formulerad): "Save changes before leaving?" med Save, Don't save och Cancel, i
-  editorns tema. Editorn kopplar in den med `KajibaLeave.attach({ unsaved, save })`. Huvudprocessen
-  vet aldrig vart en länk går (`will-prevent-unload` har ingen adress, och Windows ruta kommer före
+  editorns tema. Editorn kopplar in den med `KajibaLeave.attach({ unsaved, save })`; ett jobb på minuter
+  som skulle stoppas (Cuts Create) frågar först med `running`, Stay eller Leave. Huvudprocessen vet aldrig vart en länk går (`will-prevent-unload` har ingen adress, och Windows ruta kommer före
   den), så rutan fångar länkklicket i sidan, och fönstrets `close` stoppas i `main.js` och lämnas
   till sidan (`kajiba.window.onCloseRequest`, `close`). Allt annat som lämnar en sida (ett tests
   `page.goto`) möter `beforeunload` och huvudprocessens tysta reservruta, Leave eller Cancel.

@@ -21,7 +21,8 @@
   let picture = null;   // the first frame: { bitmap, width, height, name }
   let size = Form.sizeOf('medium', '16:9');
   let area = 'medium';  // kept when a picture of another shape comes
-  let job = null;       // the job running: { id, count, seen, one, started, clipFrom, width, height, frames, tries, cancelling }
+  let job = null;       // the job running: { id, count, seen, one, started, clipFrom, width, height, frames, project, tries, cancelling }
+  let waiting = false;  // Generate was pressed while ComfyUI started
   let tries = [];       // the clips of the last run that made one: { source, seed, file }
   let arriving = Promise.resolve(); // the clips are read one at a time, in the order they were made
 
@@ -41,6 +42,7 @@
     if (on) {
       $('crop-group').open = false; // it shows the picture uncropped while it is open
       if (!engine) startEngine();
+      else if (ready() && missing && missing.length) askFiles(); // they may have come since
     }
     app.render(); // the picture and the strip have another width
   }
@@ -63,10 +65,22 @@
     }
     $('cg-engine-start').hidden = !(said && said.again);
     if (!ready()) missing = null;
-    else if (!was) {
-      comfy.clipFiles().then((got) => { missing = got.missing; renderForm(); }, (err) => app.say('Could not ask ComfyUI for Wan’s files: ' + err.message, true));
-    }
+    else if (!was) askFiles();
+    if (!ready() && state.state !== 'starting') waiting = false;
     renderForm();
+  }
+
+  async function askFiles() {
+    try {
+      missing = (await comfy.clipFiles()).missing;
+    } catch (err) {
+      waiting = false;
+      app.say('Could not ask ComfyUI for Wan’s files: ' + err.message, true);
+    }
+    const go = waiting;
+    waiting = false;
+    renderForm();
+    if (go) generate();
   }
 
   // --- The picture --------------------------------------------------------------------------------------------------------------
@@ -163,19 +177,25 @@
     for (const b of $('cg-shape').children) b.setAttribute('aria-pressed', String(!!now && b.dataset.shape === now.shape));
     for (const [id, v] of [['cg-w', size[0]], ['cg-h', size[1]]]) if (document.activeElement !== $(id)) $(id).value = String(v);
     $('cg-size-note').textContent = Form.tooLarge(size[0], size[1]) || Form.sizeNote(picture, size[0], size[1]);
+    $('cg-fit-note').textContent = $('cg-fit-note').title = Form.fitNote(app.sequence(), size[0], size[1]);
     $('cg-secs-out').textContent = $('cg-secs').value + ' s, ' + frames() + ' frames';
     $('cg-secs').setAttribute('aria-valuetext', $('cg-secs-out').textContent);
 
     const why = Form.blocked({ engine: engine && engine.state, missing, picture, width: size[0], height: size[1] });
     $('cg-time').textContent = why || Form.timeNote(Form.secondsFor(size[0], size[1], frames(), pace()), count(), !!stored.pace);
     const run = $('cg-run');
-    run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : 'Generate';
-    run.className = job ? 'ic-text ic-x' : 'primary ic-text ic-sparkle';
-    run.title = job ? 'Stop (Escape). The clips that are done stay' : 'Make the clip (Ctrl+Enter)';
-    run.disabled = job ? job.cancelling || !job.id : !!why;
-    $('cg-count').disabled = !!job;
+    const busy = making();
+    run.textContent = busy ? (job && job.cancelling ? 'Cancelling' : 'Cancel') : 'Generate';
+    run.className = busy ? 'ic-text ic-x' : 'primary ic-text ic-sparkle';
+    run.title = busy ? 'Stop (Escape). The clips that are done stay' : 'Make the clip (Ctrl+Enter)';
+    run.disabled = !busy && !!why; // never while it runs: a button that is turned off loses the keyboard's focus
+    run.setAttribute('aria-disabled', String(!!job && (job.cancelling || !job.id)));
+    $('cg-count').disabled = busy;
     renderProgress();
   }
+
+  // A box that put right what was typed says so.
+  const changed = (typed, took, rule) => { if (typed.trim() !== took) app.say(rule + ': it is ' + took + ' now'); };
 
   function store() {
     Object.assign(stored, { prompt: $('cg-prompt').value, seconds: Number($('cg-secs').value), loop: $('cg-loop').checked, area });
@@ -184,21 +204,37 @@
 
   // --- The job ------------------------------------------------------------------------------------------------------------------
 
+  const making = () => !!job || waiting;
+
+  // A number typed and not left yet counts (UX review 2026-12-13-9, M1).
+  const takeBoxes = () => { for (const id of ['cg-w', 'cg-h', 'cg-seed', 'cg-count']) $(id).dispatchEvent(new Event('change')); };
+
   function generate() {
-    if (job || $('cg-run').disabled) return;
+    if (making()) return;
+    takeBoxes();
+    if ($('cg-run').disabled) return;
+    if (!ready() || !missing) {
+      waiting = true;
+      renderForm();
+      return;
+    }
     const [width, height] = size, n = count(), length = frames(), seed = Number($('cg-seed').value);
     store();
     const now = performance.now();
-    job = { id: 0, count: n, seen: { type: 'queued' }, one: Form.secondsFor(width, height, length, pace()), started: now, clipFrom: now, width, height, frames: length, tries: [], cancelling: false };
+    job = { id: 0, count: n, seen: { type: 'queued' }, one: Form.secondsFor(width, height, length, pace()), started: now, clipFrom: now, width, height, frames: length, project: app.project(), tries: [], cancelling: false };
     app.render(); // the block for the clip on its way
     comfy.run({
       kind: 'video', values: { prompt: $('cg-prompt').value.trim(), seed, width, height, frames: length },
       images: { first: firstFrame() }, loop: $('cg-loop').checked, from: picture.name, count: n,
-    }).then((id) => { if (job) { job.id = id; renderForm(); } }, (err) => ended('Could not make the clip: ' + err.message, true));
-    $('cg-run').focus(); // it is Cancel now
+    }).then((id) => { if (job) { job.id = id; renderForm(); } }, (err) => ended(Form.failure(err.message), true));
   }
 
   function cancel() {
+    if (waiting) {
+      waiting = false;
+      renderForm();
+      return;
+    }
     if (!job || !job.id || job.cancelling) return;
     job.cancelling = true;
     comfy.cancel(job.id);
@@ -225,13 +261,14 @@
       const of = job;
       arriving = arriving.then(() => take(e, of));
     }
-    if (e.type === 'done') arriving.then(() => ended('Made ' + job.count + (job.count === 1 ? ' clip' : ' clips')));
+    if (e.type === 'done') arriving.then(() => ended('Made ' + job.count + (job.count === 1 ? ' clip' : ' clips') + (job.said ? '. ' + job.said : '')));
     else if (e.type === 'cancelled') arriving.then(() => ended(job.tries.length ? 'Cancelled. The clips that were done are kept' : 'Cancelled'));
-    else if (e.type === 'error') arriving.then(() => ended('Could not make the clip: ' + e.message, true));
+    else if (e.type === 'error') arriving.then(() => ended(Form.failure(e.message), true));
     else renderForm();
   }
 
-  // A clip that is done: read like any other file, kept as a try, and the first one of the run put last in the sequence.
+  // A clip that is done: read like any other file, kept as a try, and the first one of the run put last in the sequence. Not in
+  // another project's, when one was opened meanwhile: there it is only a try (UX review 2026-12-13-9, M3).
   async function take(e, of) {
     const name = e.file.split(/[\\/]/).pop();
     try {
@@ -240,9 +277,15 @@
       if (of.tries.length === 1) {
         tries = of.tries;
         await app.free(); // an export goes on with the sequence it has
-        app.append(source);
+        if (app.project() === of.project) {
+          of.said = Form.fitNote(app.sequence(), of.width, of.height);
+          app.append(source, creating() && !app.playing());
+        } else {
+          of.said = 'Saved in ' + (of.project || 'the Pictures folder') + ', and not put in this project';
+          app.render();
+        }
       } else app.render();
-      app.say('Made ' + name);
+      app.say('Made ' + name + (of.said ? '. ' + of.said : ''));
     } catch (err) {
       app.say('Could not read ' + e.file + ', where the clip is saved: ' + err.message, true);
     }
@@ -250,15 +293,21 @@
 
   let ticking = null;
   function renderProgress() {
+    $('cg-progress').hidden = !making();
+    if (waiting) {
+      $('cg-doing').textContent = 'Waits for ComfyUI to start';
+      $('cg-left').textContent = '';
+      $('cg-bar').style.setProperty('--done', '0%');
+    }
     if (job && !ticking) ticking = setInterval(renderProgress, 1000);
     if (!job && ticking) { clearInterval(ticking); ticking = null; }
-    $('cg-progress').hidden = !job;
     if (!job) return;
     const elapsed = (performance.now() - job.started) / 1000, at = Form.clockOf(elapsed, job.one, job.count);
     const text = job.cancelling ? 'Cancelling' : Form.doing(job.seen, job.count);
     if ($('cg-doing').textContent !== text) $('cg-doing').textContent = text; // read out only when it is new
     $('cg-left').textContent = root.KajibaEngine.timeLine(elapsed * 1000, at.left === null ? null : at.left * 1000);
     $('cg-bar').style.setProperty('--done', at.done * 100 + '%');
+    $('strip-coming').title = text + '. ' + $('cg-left').textContent; // all that Edit shows of it
   }
 
   // --- The tries ----------------------------------------------------------------------------------------------------------------
@@ -277,21 +326,20 @@
       const b = document.createElement('button'), shot = document.createElement('canvas'), last = t.source.frames[t.source.frames.length - 1];
       b.className = 'cg-try';
       b.dataset.number = String(i + 1);
-      b.title = 'Try ' + (i + 1) + ', seed ' + t.seed + ', saved as ' + t.file + '. Click to play it in the sequence, in the place of the one there';
+      b.title = 'Try ' + (i + 1) + ', seed ' + t.seed + ', saved as ' + t.file + (i === at ? '. It is in the sequence; click to play it' : at < 0 ? '. Click to put it last in the sequence' : '. Click to put it in the sequence, in the place of try ' + (at + 1));
       b.setAttribute('aria-label', 'Try ' + (i + 1) + ', seed ' + t.seed);
       if (i === at) b.setAttribute('aria-current', 'true');
-      // How it ends: they all begin the same.
-      const part = Form.cover(last.width, last.height, 97, 56);
-      shot.width = 194;
-      shot.height = 112;
-      shot.getContext('2d').drawImage(last, part.x, part.y, part.w, part.h, 0, 0, 194, 112);
+      // How it ends: they all begin the same. All of it, also of a standing one.
+      const scale = Math.min(194 / last.width, 112 / last.height);
+      shot.width = Math.round(last.width * scale);
+      shot.height = Math.round(last.height * scale);
+      shot.getContext('2d').drawImage(last, 0, 0, shot.width, shot.height);
       b.append(shot);
       b.addEventListener('click', () => choose(i));
       return b;
     }));
     if (had >= 0 && row.children[had]) row.children[had].focus();
-    $('cg-tries-note').textContent = !tries.length ? '' : at < 0 ? 'None of them is in the sequence. Click one to put it last.'
-      : tries.length > 1 ? 'Try ' + (at + 1) + ' is in the sequence. Click another to change it.' : 'The clip is in the sequence.';
+    $('cg-tries-note').textContent = !tries.length ? '' : at < 0 ? 'None is in the sequence' : 'Try ' + (at + 1) + ' is in the sequence';
   }
 
   // --- What app.js asks for -------------------------------------------------------------------------------------------------------
@@ -308,7 +356,10 @@
     if (!comfy) return;
     $('mode-edit').addEventListener('click', () => setMode('edit'));
     $('mode-create').addEventListener('click', () => setMode('create'));
-    $('cg-engine-start').addEventListener('click', startEngine);
+    $('cg-engine-start').addEventListener('click', () => {
+      startEngine();
+      $($('cg-run').disabled ? 'cg-open' : 'cg-run').focus(); // the button itself goes
+    });
     comfy.onState((state) => { if (engine) showEngine(state); });
     comfy.onJob(heard);
 
@@ -330,7 +381,9 @@
     $('cg-count').addEventListener('input', renderForm);
     $('cg-count').addEventListener('change', () => {
       const n = Math.round(Number($('cg-count').value));
-      $('cg-count').value = String(Math.min(Form.MAX_COUNT, Math.max(1, n || 1)));
+      const took = String(Math.min(Form.MAX_COUNT, Math.max(1, n || 1)));
+      changed($('cg-count').value, took, 'Count is from 1 to ' + Form.MAX_COUNT);
+      $('cg-count').value = took;
       renderForm();
     });
     $('cg-area').addEventListener('click', (ev) => {
@@ -352,18 +405,24 @@
       $(id).addEventListener('change', () => {
         const n = Form.side($(id).value);
         if (n !== null) size[i] = n;
+        changed($(id).value, String(size[i]), (i ? 'Height' : 'Width') + ' is from ' + Form.MIN_SIDE + ' to ' + Form.MAX_SIDE + ' in steps of ' + Form.SIDE);
         $(id).value = String(size[i]);
         renderForm();
       });
     }
-    $('cg-seed').addEventListener('change', () => { if (!/^(-1|\d{1,15})$/.test($('cg-seed').value.trim())) $('cg-seed').value = '-1'; });
+    $('cg-seed').addEventListener('change', () => {
+      if (/^(-1|\d{1,15})$/.test($('cg-seed').value.trim())) return;
+      changed($('cg-seed').value, '-1', 'Seed is a whole number, at most 15 digits, or -1 for a new one each time');
+      $('cg-seed').value = '-1';
+    });
     $('cg-seed-new').addEventListener('click', () => { $('cg-seed').value = '-1'; });
     $('cg-seed-take').addEventListener('click', () => {
       const seed = Form.seedOf(app.settings());
       if (seed === null) app.say('The current clip’s file says no seed');
       else $('cg-seed').value = String(seed);
     });
-    $('cg-run').addEventListener('click', () => (job ? cancel() : generate()));
+    // The second click of a double click would cancel what the first began.
+    $('cg-run').addEventListener('click', (ev) => { if (ev.detail <= 1) (making() ? cancel : generate)(); });
     root.addEventListener('paste', (ev) => {
       const file = creating() && [...ev.clipboardData.files].find(isPicture);
       if (!file) return; // text goes where it is pasted
@@ -374,7 +433,9 @@
 
   const api = {
     attach, render, fromBloom, takeDropped, creating, generate, cancel,
-    making: () => !!job,
+    making,
+    // What leaving Cut would stop (shared/leave.js).
+    running: () => (job ? { title: job.count - job.tries.length > 1 ? 'Stop making the clips?' : 'Stop making the clip?', text: 'A clip is being made, and leaving Cut stops it. The clips that are done are saved.' } : null),
     // The frames of the clip on its way that the sequence has no clip for yet, 0 when there is none.
     coming: () => (job && !job.tries.length ? job.frames : 0),
     // The tries stay in memory while their row shows them, also those that are not in the sequence.

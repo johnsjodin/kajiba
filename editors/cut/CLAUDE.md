@@ -83,7 +83,8 @@ sin indata.
   fade-fältet högst två rader.
 - **Create** byter bara högerkolumnen; klipplistan, bilden, remsan och alla tangenter utom I och O (Trim syns inte där) är Edits.
   Ett jobb sätter inte `state.busy`: man kan klippa och spela medan ett klipp görs. Försöken som visas står i `heldSources`, annars
-  släpps rutorna för dem som inte är med i sekvensen. "Being made" ligger bredvid remsan (`#strip-coming`), aldrig i den: remsans
+  släpps rutorna för dem som inte är med i sekvensen. Det som ritas om utan att användaren gjort något går genom `renderBehind`, som
+  låter rutan man skriver i vara: `renderAll` skriver om Trim. "Being made" ligger bredvid remsan (`#strip-coming`), aldrig i den: remsans
   bredd är sekvensen, och en plats i den räknas ur pekarens läge.
 - **Ett textfält (`#cg-prompt`) och ett reglage behåller sina tangenter** (`typing`, `wantsSpace`, och ångra i textfältet).
 - **Tre kolumner:** klippen, bilden, verktygen för det valda klippet. Bara kliplistan rullar.

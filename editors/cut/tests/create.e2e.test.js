@@ -96,7 +96,7 @@ test('a picture becomes clips: saved, in the sequence, and the tries change plac
   // None in the sequence: a click puts it last again.
   await page.keyboard.press('Delete');
   assert.deepEqual(await sequence(page), []);
-  assert.match(await text(page, 'cg-tries-note'), /^None of them/);
+  assert.match(await text(page, 'cg-tries-note'), /^None is/);
   await page.click('.cg-try:nth-child(2)');
   assert.deepEqual(await sequence(page), [files[1]]);
 
@@ -148,10 +148,11 @@ test('without Wan the line under Generate says what is missing, and Edit is as i
 });
 
 test('Bloom\'s Send to Cut brings the picture shown to Create', { skip }, async (t) => {
-  const { page, errors } = await open(t, '', 'bloom');
+  const { page, errors, log } = await open(t, '', 'bloom');
   await page.click('#mode-gen');
   await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready' && document.getElementById('gen-sampler').options.length > 1, null, { timeout: 30000 });
   assert.equal(await page.isDisabled('#gen-to-cut'), true, 'nothing to send yet');
+  assert.doesNotMatch(logged(log), /LEAN/, 'Bloom\'s ComfyUI keeps its models');
   await page.fill('#gen-prompt', 'a portrait');
   await page.click('#gen-run');
   await page.waitForSelector('#gen-to-cut:enabled', { timeout: 30000 });
@@ -162,5 +163,96 @@ test('Bloom\'s Send to Cut brings the picture shown to Create', { skip }, async 
   assert.equal(await text(page, 'cg-first-label'), 'First frame: ' + name);
   assert.equal(await page.getAttribute('#mode-create', 'aria-pressed'), 'true');
   assert.equal(await page.evaluate(() => location.search), '', 'a reload does not bring it again');
+  await says(page, 'cg-engine', /^ComfyUI ready$/);
+  assert.equal(logged(log).match(/LEAN/g).length, 1, 'started again, lean');
+  await page.goto('kajiba://app/editors/bloom/index.html');
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 30000 });
+  assert.equal(logged(log).match(/LEAN/g).length, 1, 'and Bloom gets its own way back');
+  assert.deepEqual(errors, []);
+});
+
+const FIXTURE = path.join(__dirname, 'fixtures', 'testsrc-12f-16fps.mp4');
+const addClip = (page) => page.evaluate(([bytes]) => window.VideoEditor.addUrl(URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'video/mp4' })), 'first.mp4'), [Array.from(fs.readFileSync(FIXTURE))]);
+
+test('what is typed counts for Ctrl+Enter, within its bounds, and the words go to Wan as written', { skip }, async (t) => {
+  const { page, errors } = await withPicture(t);
+  await says(page, 'cg-engine', /^ComfyUI ready$/);
+  await page.click('[data-area="small"]');
+  await page.focus('#cg-secs');
+  await page.keyboard.press('Home');
+  await page.fill('#cg-prompt', 'she walks {slowly|quickly} to __place__');
+  await page.fill('#cg-seed', '5');
+  await page.fill('#cg-w', '250');
+  await page.keyboard.press('Control+Enter');
+  await says(page, 'status', /^Made 1 clip$/);
+  assert.deepEqual(await page.evaluate(() => { const s = window.VideoEditor.state.clips[0].source; return [s.width, s.height]; }), [256, 384]);
+  assert.match(await text(page, 'clip-settings'), /she walks \{slowly\|quickly\} to __place__/);
+  await page.fill('#cg-count', '12');
+  await page.keyboard.press('Control+Enter');
+  await says(page, 'cg-doing', /of 9/);
+  assert.equal(await page.inputValue('#cg-count'), '9');
+  await page.keyboard.press('Escape');
+  await says(page, 'status', /^Cancelled/);
+  assert.deepEqual(errors, []);
+});
+
+test('a clip that is done leaves Edit as it is, goes in no other project, and leaving Cut asks first', { skip }, async (t) => {
+  const { page, errors } = await withPicture(t, '--wan --step 500');
+  await addClip(page);
+  assert.match(await text(page, 'cg-fit-note'), /^In the sequence: fitted to 64 × 48$/);
+  await page.click('[data-area="small"]');
+  await page.focus('#cg-secs');
+  await page.keyboard.press('Home');
+  // Half a number in Trim, in Edit.
+  await page.click('#cg-run');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'cg-run', 'the focus stays, on Cancel');
+  await page.click('#mode-edit');
+  await page.fill('#trim-last', '5');
+  await page.waitForFunction(() => window.VideoEditor.state.clips.length === 2, null, { timeout: 60000 });
+  assert.deepEqual(await page.evaluate(() => [window.VideoEditor.state.pos, document.getElementById('trim-last').value, document.activeElement.id]), [0, '5', 'trim-last']);
+  await says(page, 'status', /fitted to 64 × 48/);
+
+  // Another project, in the middle of a run: a try, and not in its sequence.
+  await page.click('#mode-create');
+  await page.click('#cg-run');
+  await says(page, 'cg-doing', /step/);
+  await page.evaluate(() => { window.VideoEditor.state.clips = []; window.KajibaProject.setCurrent('Other'); });
+  await says(page, 'status', /not put in this project$/);
+  assert.deepEqual(await sequence(page), []);
+  assert.match(await text(page, 'cg-tries-note'), /^None is/);
+  await page.evaluate(() => window.KajibaProject.setCurrent(null));
+
+  // Leaving in the middle: Stay goes on, Leave stops it.
+  await page.click('#cg-run');
+  await says(page, 'cg-doing', /step/);
+  const leave = () => page.evaluate(() => setTimeout(() => document.querySelector('header a[href*="launcher"]').click()));
+  await leave();
+  await page.waitForSelector('#leave-box');
+  assert.equal(await text(page, 'leave-box-title'), 'Stop making the clip?');
+  await page.keyboard.press('Escape');
+  assert.equal(await text(page, 'cg-run'), 'Cancel');
+  await leave();
+  await page.waitForSelector('#leave-box');
+  await page.evaluate(() => setTimeout(() => document.getElementById('btn-leave-discard').click()));
+  await page.waitForFunction(() => /launcher/.test(location.href) || document.getElementById('leave-box-title')?.textContent === 'Save changes before leaving?');
+  assert.deepEqual(errors, []);
+});
+
+test('Generate pressed while ComfyUI starts waits for it, Escape lets the wait go, and the error log has ComfyUI\'s too', { skip }, async (t) => {
+  const { page, errors } = await withPicture(t, '--wan --delay 3000 --step 20');
+  await page.click('[data-area="small"]');
+  await page.focus('#cg-secs');
+  await page.keyboard.press('Home');
+  assert.equal(await text(page, 'cg-engine'), 'Starting ComfyUI');
+  await page.click('#cg-run');
+  assert.equal(await text(page, 'cg-doing'), 'Waits for ComfyUI to start');
+  await page.keyboard.press('Escape');
+  assert.equal(await text(page, 'cg-run'), 'Generate');
+  await page.click('#cg-run');
+  await says(page, 'status', /^Made 1 clip$/);
+  // ComfyUI's errors are in Cut's log too.
+  await page.evaluate(() => document.getElementById('btn-error-log').click());
+  await page.waitForSelector('dialog.kajiba-error-log[open]');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.kajiba-error-log [role="tab"]')].map((b) => b.textContent)), ['ComfyUI', 'Cut']);
   assert.deepEqual(errors, []);
 });

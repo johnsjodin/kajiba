@@ -319,7 +319,7 @@
     const values = { 'crop-x': kept.x, 'crop-y': kept.y, 'crop-w': kept.w, 'crop-h': kept.h };
     for (const id of Object.keys(values)) {
       $(id).disabled = off;
-      $(id).value = total() ? String(values[id]) : ''; // always what is in use, also in the box just typed in
+      put(id, total() ? String(values[id]) : ''); // always what is in use, also in the box just typed in
     }
     $('btn-crop-reset').disabled = off || !cropNow();
     $('crop-info').textContent = !total() ? 'Drag in the picture to mark the part to keep.'
@@ -435,6 +435,18 @@
     }
   }
 
+  // A clip that Create finished draws everything again while one may be writing a number: that box is left alone.
+  let writing = null;
+  const put = (id, value) => { if ($(id) !== writing) $(id).value = value; };
+  function renderBehind() {
+    writing = document.activeElement;
+    try {
+      renderAll();
+    } finally {
+      writing = null;
+    }
+  }
+
   let trimShown = '';
 
   function renderTrim(at) {
@@ -452,8 +464,8 @@
       $(id).disabled = off;
       $(id).max = clip ? clip.frames : 1;
     }
-    $('trim-first').value = clip ? clip.first + 1 : '';
-    $('trim-last').value = clip ? clip.last + 1 : '';
+    put('trim-first', clip ? clip.first + 1 : '');
+    put('trim-last', clip ? clip.last + 1 : '');
     $('reverse').checked = !!clip && clip.reverse;
     $('reverse').disabled = off;
     for (const id of ['btn-start-here', 'btn-end-here', 'btn-trim-reset']) $(id).disabled = off;
@@ -512,7 +524,8 @@
       ? Project.build(state.pending.project, state.pending.sources.concat(state.clips.map((clip) => clip.source))).missing.join(', ')
       : '';
     const open = ', or use Open file in the File menu (Ctrl+O)';
-    $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here' + open : 'Drop video clips here' + open;
+    $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here' + open
+      : CutCreate.creating() ? 'Drop a picture here to make a clip from it, or use Open picture' : 'Drop video clips here' + open;
     // Where Save project and Export go.
     KajibaProject.showIn($('project-name'));
     $('file-name').textContent = needs ? state.pending.name + ' needs ' + needs
@@ -2047,15 +2060,18 @@
   // changed asks first: Save, Don't save, Cancel (shared/leave.js).
   // Another projects folder was chosen (shared/session.js, MOVED): undo does not go into a project any more.
   window.addEventListener(Session.MOVED, () => Session.forgetProjects(History.steps(history)));
-  KajibaLeave.attach({ unsaved, save: () => saveProject(false), copies });
+  KajibaLeave.attach({ unsaved, save: () => saveProject(false), copies, running: CutCreate.running });
 
   // What Create (src/create.js) does with the sequence: reads a clip that was made, puts it last, or puts it in the place of another
   // of its tries.
   const startOf = (source) => Seq.starts(state.clips)[state.clips.findIndex((clip) => clip.source === source)];
   const create = {
-    render: renderAll, say: setStatus, stop, play, frameShown: framePng,
+    render: renderBehind, say: setStatus, stop, play, frameShown: framePng,
     busy: () => state.busy,
+    playing: () => !!state.playing,
+    project: () => KajibaProject.current(),
     hasClips: () => total() > 0,
+    sequence: () => (total() ? { ...size(), fps: fps(), cropped: !!cropNow() } : null),
     uses: (source) => state.clips.some((clip) => clip.source === source),
     settings: () => (here() ? state.clips[here().clip].source.settings : null),
     async free() { while (state.busy) await new Promise((resolve) => setTimeout(resolve, 200)); },
@@ -2064,15 +2080,17 @@
       live.add(source);
       return source;
     },
-    append(source) {
+    // `show`: go to it. Else what is played, shown and edited stays as it is.
+    append(source, show = true) {
       const first = !state.clips.length;
-      stop();
+      if (show) stop();
       remember();
       if (first) setFps(source.fps);
       state.clips = state.clips.concat(wholeClip(source));
-      if (first) markSaved(); // as a file that is opened: it is on disk
-      state.pos = startOf(source);
-      renderAll();
+      // As a file that is opened, it is on disk; but a project that is open has not got it.
+      if (first && !KajibaProject.current()) markSaved();
+      if (show) state.pos = startOf(source);
+      renderBehind();
     },
     swap(tries, source) {
       const clips = CutClipForm.swap(state.clips, tries, source);

@@ -277,8 +277,11 @@ function create(options) {
   }
 
   // One prompt of the job: sent, waited for, its pictures saved and handed on.
+  // A clip's words go to Wan as they are written: {a|b}, __names__ and <lora:...> are Bloom's, and Cut says nothing of them.
+  const composed = (job, seed) => (job.workflow.kind === 'video' ? { prompt: job.values.prompt, negative: '', loras: [] } : Prompt.compose(job, seed, job.context));
+
   async function runOnce(job, seed) {
-    const made = Prompt.compose(job, seed, job.context);
+    const made = composed(job, seed);
     const values = { ...job.values, prompt: made.prompt, negative: made.negative, seed };
     const graph = Workflow.build(job.workflow, { values, loras: made.loras, own: job.own, pictures: job.ownPictures }, job.lists);
     job.pictures = [];
@@ -360,7 +363,7 @@ function create(options) {
     if (job.workflow.kind === 'video') await Comfy.request(port, 'POST', '/free', { unload_models: true, free_memory: true }).catch(() => {});
     job.lists = { ...listsFor(all, job.workflow, (await comfyFolders()).isFinder), allLoras: lorasOf(all) };
     job.context = await promptContext(job);
-    const first = Prompt.compose(job, job.seeds[0], job.context);
+    const first = composed(job, job.seeds[0]);
     const graph = Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras, own: job.own, pictures: job.ownPictures }, job.lists); // refused before anything starts
     // ComfyUI refuses a whole branch for one file it has not got, even one a switch leaves out, and runs the rest without a word.
     const lacking = Workflow.missing(all, graph, job.uploads.map((up) => Derive.temp(up.name))).values;

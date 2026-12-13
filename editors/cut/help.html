@@ -142,7 +142,7 @@
   <dd>The last menu. Its first command opens this page in a window of its own (<kbd>F1</kbd>, from anywhere in Cut); pressing it again shows the same window.</dd>
 
   <dt data-for="btn-error-log">Error log</dt>
-  <dd>Today's errors, to read, or to copy into a message when something went wrong: every error Cut said in its status line, and any Cut did not catch. Each entry starts with its date and time, and the newest is last. The box starts empty every day, but nothing is thrown away: every day's errors are a file of their own on this computer, and the line under the text says in which folder. <i>Copy</i> puts the log on the clipboard. <kbd>Escape</kbd> closes the box.
+  <dd>Today's errors, to read, or to copy into a message when something went wrong. It has two tabs. <i>ComfyUI</i> holds what ComfyUI said when a clip failed or it could not start, in full. <i>Cut</i> holds every error Cut said in its status line, and any Cut did not catch. Each entry starts with its date and time, and the newest is last. The box starts empty every day, but nothing is thrown away: every day's errors are a file of their own on this computer, and the line under the text says in which folder. <i>Copy</i> puts the tab shown on the clipboard. <kbd>Escape</kbd> closes the box.
     <p class="example"><b>Example:</b> an export failed and the status line has moved on. Open <span class="ui">Help</span>, <span class="ui">Error log</span>, and the error is there with the time it came.</p></dd>
 </dl>
 
@@ -263,13 +263,13 @@
 <dl class="ref">
   <dt data-for="mode-edit mode-create">Edit, Create</dt>
   <dd>Last in the top bar: what the right side shows. ComfyUI starts the first time Create is shown, and the top bar says how it goes: <i>Starting ComfyUI</i>, about 18 seconds, then <i>ComfyUI ready</i>. Pictures can be chosen and words written meanwhile.
-    <p>ComfyUI must have the node pack's or its own loader and these files, under any folder: Wan 2.2 I2V A14B, one high noise and one low noise; its two lightx2v 4-step LoRAs, also high and low; the text encoder umt5_xxl; and the VAE wan_2.1_vae. They are on Hugging Face, at <code>Comfy-Org/Wan_2.2_ComfyUI_Repackaged</code> and, the text encoder, <code>Comfy-Org/Wan_2.1_ComfyUI_repackaged</code>. A GGUF version of the two models works too, with the node pack ComfyUI-GGUF. What is missing is named under <span class="ui">Generate</span>. FFmpeg, which writes the clip, is needed as well.</p></dd>
+    <p>ComfyUI must have these files, in its model folders: Wan 2.2 I2V A14B, one high noise and one low noise; its two lightx2v 4-step LoRAs, also high and low; the text encoder umt5_xxl; and the VAE wan_2.1_vae. They are on Hugging Face, at <code>Comfy-Org/Wan_2.2_ComfyUI_Repackaged</code> and, the text encoder, <code>Comfy-Org/Wan_2.1_ComfyUI_repackaged</code>. A GGUF version of the two models works too, with the node pack ComfyUI-GGUF. What is missing is named under <span class="ui">Generate</span>. FFmpeg, which writes the clip, is needed as well.</p></dd>
 
   <dt data-for="cg-engine-start">Start again</dt>
   <dd>Beside <i>ComfyUI stopped</i> in the top bar, only when it has stopped: starts it once more. Everything in the boxes stays.</dd>
 
   <dt data-for="cg-frame-shown">Frame shown</dt>
-  <dd>Takes the frame in the picture as the first frame, with the crop and everything else you see. Greyed out when there are no clips.</dd>
+  <dd>Takes the frame in the picture as the first frame, with the crop, the fade and the colour match. Greyed out when there are no clips.</dd>
 
   <dt data-for="cg-open">Open picture</dt>
   <dd>Takes a picture file as the first frame. A picture dropped on the page, or pasted, while Create is shown does the same, and so does <i>Send to Cut</i> in Bloom's Create. Both frames show as the clip will have them, with the edges cut off that do not fit its shape.</dd>
@@ -283,22 +283,22 @@
     <p class="example"><b>Example:</b> <i>She turns her head to the window and smiles. The curtain moves in the wind. The camera stays still.</i></p></dd>
 
   <dt data-for="cg-w cg-h">Width, Height</dt>
-  <dd>The clip's size in pixels. <i>Small</i>, <i>Medium</i>, <i>Large</i> and <i>720p</i> set both, and so do the shapes under them, 16:9 to 9:16. The shape nearest the picture's own is chosen when you pick a picture. A size typed by hand goes to the nearest multiple of 16, which is what Wan takes. The line under the boxes says what is cut off the picture, if anything.
+  <dd>The clip's size in pixels. <i>Small</i>, <i>Medium</i>, <i>Large</i> and <i>720p</i> set both, and so do the shapes under them, 16:9 to 9:16. The shape nearest the picture's own is chosen when you pick a picture. A size typed by hand goes to the nearest multiple of 16, which is what Wan takes. The lines under the boxes say what is cut off the picture, if anything, and what the sequence does to the clip: the first clip decides its size and frame rate, and a crop cuts every clip.
     <p>Medium is good for most things. Small is quick, for finding a movement that works, but small things such as fingers more often go wrong. 720p takes several times as long as Large.</p></dd>
 
   <dt data-for="cg-secs">Length</dt>
   <dd>1 to 5 seconds, at 16 frames per second, with the number of frames beside it. Wan is made for up to 5 seconds.</dd>
 
   <dt data-for="cg-seed">Seed</dt>
-  <dd>The number the chance starts from. <i>-1</i> takes a new one for each clip. The same seed with the same picture, words and size gives the same clip.</dd>
+  <dd>The number the chance starts from. <i>-1</i> takes a new one for each clip. The same seed with the same picture, words, size and length gives the same clip.</dd>
 
   <dt data-for="cg-seed-new cg-seed-take">New seed, Seed of the clip</dt>
   <dd>The dice puts -1 back. The arrow takes the seed of the current clip, if its settings say one.
     <p class="example"><b>Example:</b> a Small clip moves just right. Take its seed, choose Medium, and make it again: the movement is often much the same, but a new size is never exactly the same clip.</p></dd>
 
   <dt data-for="cg-run">Generate</dt>
-  <dd>Makes the clip (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). The line under it says how long it takes: at first as it took on the graphics card it was tried on, an RTX 3080 Ti with 16 GB in a laptop, and after your first clip as it goes on yours. While it runs the button is <span class="ui">Cancel</span> (<kbd>Escape</kbd>), the bar over the picture shows how far it has come, and a striped block shows where the clip will be. Clips that are done when you cancel stay.
-    <p>The clip is saved as an MP4 with its words, seed and settings in it: in the project's <code>video\output</code> folder, or with no project in <code>video</code> in the Pictures folder (see <span class="ui">Settings</span>), in a folder for the day. It goes last in the sequence by itself.</p></dd>
+  <dd>Makes the clip (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). The line under it says how long it takes: at first as it took on the graphics card it was tried on, an RTX 3080 Ti with 16 GB in a laptop, and after your first clip as it goes on yours. While it runs the button is <span class="ui">Cancel</span> (<kbd>Escape</kbd>), the bar over the picture shows how far it has come, and a striped block shows where the clip will be. Clips that are done when you cancel stay. Pressed while ComfyUI starts, it waits for that. You can go on in Edit meanwhile, but leaving Cut stops the run; Cut asks first.
+    <p>The clip is saved as an MP4 with its words, seed, settings and the name of the picture in it: in the project's <code>video\output</code> folder, or with no project in <code>video</code> in the Pictures folder (see <span class="ui">Settings</span>), in a folder for the day. It goes last in the sequence by itself, and the playhead goes to it unless you are playing or in Edit. If another project has been opened meanwhile, it is only shown in the row over the strip.</p></dd>
 
   <dt data-for="cg-count">Count</dt>
   <dd>How many to make in one go, 1 to 9, each with the next seed. They come in the row over the strip, numbered, each showing how it ends. The first goes into the sequence; click another and it takes that one's place and plays, with whatever you had done to it in Edit (its trim, its speed) kept, except its colour match. The row shows the clips of the last run; older ones are in their folder.

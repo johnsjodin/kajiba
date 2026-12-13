@@ -85,6 +85,7 @@ test('the time in words', () => {
   assert.equal(Form.about(5400), '1.5 h');
   assert.equal(Form.timeNote(150, 1, false), 'About 2 min 30 s on the graphics card it was tried on.');
   assert.equal(Form.timeNote(150, 4, true), 'About 2 min 30 s each, 10 min for 4, as the last one went.');
+  assert.equal(Form.timeNote(106, 3, true), 'About 1 min 50 s each, 5 min 30 s for 3, as the last one went.', 'the sum is of what is said');
 });
 
 test('the progress says which clip and which step', () => {
@@ -109,9 +110,21 @@ test('what stands in the way of Generate, the thing to do first', () => {
   assert.match(Form.blocked({ ...fine, engine: 'missing' }), /not running/);
   assert.match(Form.blocked({ ...fine, missing: ['Wan 2.2 (high noise)', 'its VAE'] }), /has not got Wan 2\.2 \(high noise\), its VAE\./);
   assert.match(Form.blocked({ ...fine, engine: 'starting', missing: null, picture: null }), /Choose the picture/, 'it can be chosen while ComfyUI starts');
-  assert.match(Form.blocked({ ...fine, engine: 'starting', missing: null }), /is starting/);
-  assert.match(Form.blocked({ ...fine, missing: null }), /is starting/, 'ready, but it has not said what it has');
-  assert.match(Form.blocked({ ...fine, width: 1280, height: 960 }), /larger than Wan makes/);
+  assert.equal(Form.blocked({ ...fine, engine: 'starting', missing: null }), '', 'it waits for ComfyUI');
+  assert.equal(Form.blocked({ ...fine, width: 1280, height: 960 }), 'Make the size smaller.');
+});
+
+test('what the sequence does to a clip of another size, rate or under a crop', () => {
+  assert.equal(Form.fitNote(null, 640, 368), '');
+  assert.equal(Form.fitNote({ width: 640, height: 368, fps: 16, cropped: false }, 640, 368), '');
+  assert.equal(Form.fitNote({ width: 64, height: 48, fps: 24, cropped: false }, 640, 368), 'In the sequence: fitted to 64 × 48, 24 fps');
+  assert.equal(Form.fitNote({ width: 160, height: 464, fps: 16, cropped: true }, 288, 512), 'In the sequence: cropped to 160 × 464');
+});
+
+test('a full graphics card is said in words one can do something about', () => {
+  assert.match(Form.failure('ComfyUI: Allocation on device'), /^The graphics card ran out of memory\. Try a smaller size/);
+  assert.match(Form.failure('CUDA out of memory. Tried to allocate 2 GiB'), /smaller size/);
+  assert.equal(Form.failure('x'), 'Could not make the clip: x');
 });
 
 test('another try takes the place of the one there, with its trim and fade, without its colour match', () => {
