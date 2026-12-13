@@ -70,13 +70,13 @@
   // were applied on the way into another action.
   let statusPrefix = '';
 
-  // An error is told by a word as well as by colour. The line is Edit's: while another mode shows, the bar has that one's own, and
+  // An error is told by a word as well as by colour. The line is Edit's: while Generate shows, the bar has Generate's own, and
   // Edit's comes back with Edit (showStatus, from src/generate.js).
   let editLine = { text: $('status').textContent, isError: false };
   function setStatus(text, isError) {
     editLine = { text: statusPrefix + (isError ? 'Error: ' : '') + text, isError: !!isError };
     statusPrefix = '';
-    if (!elsewhere()) showStatus();
+    if (!generating()) showStatus();
     // An error goes into Bloom's error log too (Help > Error log, shared/help-menu.js).
     if (isError && window.KajibaErrorLog) window.KajibaErrorLog.report('Edit: ' + text);
   }
@@ -1046,9 +1046,6 @@
     if (name) await openProject(name);
   }
 
-  // Characters has a line of its own, and the project counts there too.
-  const tellCharacters = (text, isError) => { if (window.BloomCharacters) window.BloomCharacters.tell(text, isError); };
-
   // Rebuilds the picture from the project's project.json and layer files:
   // pixels, order and settings, as one undo step. A layer file that is
   // missing, no picture, of another size or changed since the save is said;
@@ -1065,7 +1062,6 @@
         KajibaProject.setCurrent(name);
         renderAll();
         setStatus(name + ' has no Bloom picture yet. Save project saves the picture there.');
-        tellCharacters('Opened the project ' + name);
         return;
       }
       const saved = BloomProject.read(data);
@@ -1104,10 +1100,8 @@
       KajibaProject.setCurrent(name);
       const opened = 'Opened the project ' + name + ': ' + doc.layers.length + (doc.layers.length === 1 ? ' layer' : ' layers') + ', ' + doc.width + ' × ' + doc.height;
       setStatus([opened].concat(problems.map(BloomProject.note)).join('. '), problems.length > 0);
-      tellCharacters('Opened the project ' + name);
     } catch (err) {
       setStatus('Could not open the project ' + name + ': ' + err.message, true);
-      tellCharacters('Could not open the project ' + name + ': ' + err.message, true);
     } finally {
       setBusy(false);
     }
@@ -1134,10 +1128,9 @@
     }
     KajibaProject.setCurrent(null);
     renderAll();
-    // Every mode's line: it counts in them all, and the others' say where what they make goes now.
+    // Both modes' lines: it counts in both, and Create's says where its pictures go now.
     setStatus(Session.closedSaid(name));
     if (window.BloomGenerate) window.BloomGenerate.say(Session.closedSaid(name) + ". Create saves in Kajiba's Pictures folder");
-    tellCharacters(Session.closedSaid(name) + '. Characters are saved in the Characters folder');
   }
 
   // Export: the finished picture, all layers merged, in the format beside
@@ -3478,7 +3471,7 @@
   window.addEventListener('drop', async (ev) => {
     ev.preventDefault();
     wrap.classList.remove('dragover');
-    if (elsewhere()) return;
+    if (generating()) return;
     const files = Array.from(ev.dataTransfer.files);
     const sources = new Map();
     for (const file of files) sources.set(file, await droppedPath(file));
@@ -3486,7 +3479,7 @@
   });
 
   window.addEventListener('paste', (ev) => {
-    if (elsewhere()) return;
+    if (generating()) return;
     const files = Array.from((ev.clipboardData && ev.clipboardData.files) || []);
     if (!files.some((file) => Values.looksLikeImage(file.name, file.type))) return; // text goes where it was headed
     ev.preventDefault();
@@ -3629,7 +3622,7 @@
       $('btn-help').click();
       return;
     }
-    if (state.busy || elsewhere()) return;
+    if (state.busy || generating()) return;
     // Escape in an open tool drop-down closes it, and nothing else: the
     // selection and what is shown stay (UX review, M1).
     const dropped = TOOL_MORE.map($).find((d) => d.open);
@@ -3713,7 +3706,7 @@
   // that a focused button is not also clicked. Otherwise Space belongs to the
   // control that has the focus (press a button, tick a box, open a list).
   function onSpace(ev) {
-    if (ev.code !== 'Space' || (elsewhere() && !spaceDown)) return;
+    if (ev.code !== 'Space' || (generating() && !spaceDown)) return;
     const down = ev.type === 'keydown';
     if (!spaceDown && (!down || (onControl(ev) && !state.pointer))) return;
     // A box one writes words in keeps its spaces, wherever the pointer is (Refine's prompt is a textarea: UX review 2026-12-09-2, H1).
@@ -3830,10 +3823,9 @@
     });
   }
 
-  // Whether another mode than Edit shows (src/generate.js setMode): Edit's keys, drops and pastes then do nothing, since its picture is not seen.
-  function elsewhere() {
-    const mode = document.body && document.body.dataset && document.body.dataset.mode;
-    return !!mode && mode !== 'edit';
+  // Whether Generate shows (src/generate.js): Edit's keys, drops and pastes then do nothing, since its picture is not seen.
+  function generating() {
+    return !!(document.body && document.body.dataset && document.body.dataset.mode === 'generate');
   }
 
   // ----- what Refine and inpaint (src/refine.js) asks of Edit -----
