@@ -135,7 +135,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   **Enhance och Tag autocomplete** (etapp 7, Forges Prompt Smith och Tag Autocomplete): `src/smith.js` (`BloomSmith`, rena regler,
   porterade med Prompt Smiths tester) och `src/tags.js` (`BloomTags`, ren sökning och insättning); `src/enhance.js` (knappen bredvid
   Style och Settings-raderna) och `src/tag-complete.js` (listan `#gen-tags` för varje `textarea[data-tags]`). Anropet och nyckeln bor i
-  `main/smith.js`. Text skrivs in med `execCommand('insertText')`, så att Ctrl+Z i rutan tar tillbaka den. `tests/enhance.e2e.test.js`
+  `main/smith.js`. Text skrivs in med `execCommand('insertText')`, så att Ctrl+Z i rutan tar tillbaka den; bara när rutan har fokus, annars
+  hamnar den i en annan ruta (en infälld prompt kan inte ha det, då sätts värdet). `tests/enhance.e2e.test.js`
   kör båda mot en låtsasmodell. Pilen `#gen-original` tar tillbaka det man själv skrev (John, 2026-12-14; `S.keepBefore`, `S.originalOf`):
   den räknas ur texten i rutan och det som sparats i `bloom-enhanced`, så den finns kvar efter omstart.
   **Galleriet** (etapp 8a, Forges Checkpoints- och Lora-flikar som en ruta; John, 2026-12-11): `src/gallery-form.js`
@@ -165,13 +166,13 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `page.hover` hoppar utan väg, så provet går vägen med `mouse.move(..., { steps })`.
   **En LoRA-rad finns bara för en vald LoRA** (John, 2026-12-14): Add LoRA lägger raden när listan öppnas, och `dropEmpty` tar bort
   den när listan stängs utan val.
-  **Create får plats i sin panel** (UX-granskningen 2026-12-11-5, L10; John, 2026-12-11: "prompt-rutan kan dras ut av användaren om
-  den behöver mer plats och då är eventuellt rullande nåt man får ta"): `fitBoxes` krymper prompt-rutan (ned till `FIT_LEAST`, 80 px)
-  och sedan Negative när något ovanför LoRA-listan växer, och ger tillbaka höjderna användaren gav dem när platsen finns igen (regeln
-  är `Form.fitHeights`; en ruta som får allt den vill ha får exakt den höjden, annars tappade den en pixel per varv). Överskottet
-  räknas i delar av en pixel (`overflow`: `scrollHeight` avrundar, och 0,67 px lämnade en rullningslist). Observatören läser bara
-  höjder: rullningslisten gör allt smalare, och det krympte rutan direkt; under ett drag ger inget plats. Bara musen drar prompten
-  förbi det som får plats (då rullar `#gen-panel`); tangenterna och End stannar där, och `aria-valuemax` är End.
+  **Prompten är en sektion över bildens fot** (John, 2026-12-14: "in- och utfällbara sektioner"; mockup B i Kajibas
+  `docs/mockups/bloom-create.html`): `src/prompt-line.js` (`BloomPromptLine`), reglerna i `Form.promptHeight` och `Form.promptLine`.
+  Raden under bilden (`#gen-line`) är alltid där, med Generate sist på samma ställe; infälld visar den prompten. En körning som
+  startar fäller in sektionen (`started`), utom med Keep open, då bilden står ovanför den i stället för under. P och Escape. Kod som
+  ändrar prompten eller stilarna utan `input` anropar `Line.render()` (`renderGo` gör det också). En infälld prompt går inte att ge
+  fokus. Stilarna får tre rader, sedan +N; Styles-menyn öppnas uppåt (`Menus.over`). Högerpanelen rullar aldrig: LoRA-listan tar
+  resten och rullar i sig själv. `tests/prompt-line.e2e.test.js`; i de andra e2e-testerna är Keep open på.
   **Workflowens egna reglage** (etapp 9; John, 2026-12-12: "C: egen kolumn"): `src/own-form.js` (`BloomOwnForm`, rena regler: höjden,
   värdena, vad som är fel) och `src/own.js` (kolumnen `#gen-own` bredvid inställningarna, bara när workflowen har några). Load workflows
   More controls kryssar dem; kolumnen får aldrig rulla, så ett kryss som inte får plats tas inte (`MOST`, `PICTURES`, `ROW`, `TEXT` är
@@ -181,7 +182,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   Replace lägger den i den gamlas ställe (den gamla filen i papperskorgen); bara användarens egna går att ersätta. Ett ställe som tar ett
   bildsläpp själv har `data-drop`, så att ramen runt scenen inte tänds där och blir kvar.
   **Bildvisaren** (John, 2026-12-11: "Som i Forge", "Fit to screen"): ett klick på Creates sparade bild (`onStage`, inte en
-  förhandsbild) öppnar `viewer.html` med `window.open`, det enda fönster en sida får öppna (`isViewer` i `main/paths.js`). Den läser
+  förhandsbild; ett klick på bilden i visaren stänger den, John 2026-12-14) öppnar `viewer.html` med `window.open`, det enda fönster en sida får öppna (`isViewer` i `main/paths.js`). Den läser
   bilderna ur sin opener (`BloomGenerate.pictures()`) vid varje steg, har pilar och Close på skärmen (John, 2026-12-11: "Ja, pilar
   och stäng"; samma handlingar som tangenterna, `act`), egna tangenter (`VIEWER_KEYS` i `src/keys.js`, regler i
   `src/viewer-form.js`), och huvudprocessen stänger den när Bloom-sidan gått (`did-navigate`, inte när den börjar gå: lämnarutan kan
@@ -204,7 +205,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
-  `batch.js`, `keys.js`, `../../shared/recover.js` och `copies.js` före `app.js`; efter `app.js` `../../shared/engine.js`, `prompt.js`, `own-form.js`, `control-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `generate.js`,
+  `batch.js`, `keys.js`, `../../shared/recover.js` och `copies.js` före `app.js`; efter `app.js` `../../shared/engine.js`, `prompt.js`, `own-form.js`, `control-form.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `own.js`, `prompt-line.js`, `generate.js`,
   `ref-form.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `pictures-form.js`, `pictures.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js`, `smith.js`, `tags.js`, `enhance.js`,
   `tag-complete.js`, `gallery-form.js`, `gallery.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
@@ -225,7 +226,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   rektangeln dras.
 - **Blooms flik i Settings** (`#settings-bloom` i `index.html`, John 2026-12-11): Export as och Quality, och modellerna för
   Upscale (`upscale-model`), Background (`mat-model`) och Detailer (`gen-ad-model`, en för alla pass); ControlNets står i From pictures;
-  etapp 7: Tag autocomplete (`tags-on`) och Enhance (`smith-endpoint`, `smith-model`, `smith-key`, `smith-preset`).
+  etapp 7: Tag autocomplete (`tags-on`) och Enhance (`smith-endpoint`, `smith-model`, `smith-key`; presetet, `smith-preset`,
+  står bredvid Enhance i Create; John, 2026-12-14).
   Modulerna fyller sina listor som förut och också när fönstret öppnas (`KajibaSettings.onOpen`); de sparar valet som förut. En
   rubrik i fönstret är `<label for>` (hjälptestet läser namnet så), och ett `>` i en `title` bryter testets läsning.
 - **Hovertext och hjälp** (svitens regler, se Kajibas `CLAUDE.md`): varje grupprubrik har också en

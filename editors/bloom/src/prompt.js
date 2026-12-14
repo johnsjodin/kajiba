@@ -97,6 +97,10 @@
     const words = once(list.slice(0, MAX_WORDS).map((w) => String(w).trim().slice(0, WORD_LENGTH)));
     return words.length ? words : null;
   }
+  // Chosen styles as a form may keep them, from outside too: a picture can bring any number, and each is a chip to lay out (security
+  // review 2026-12-14).
+  const MAX_STYLES = 100, STYLE_LENGTH = 200;
+  const styleNames = (list) => (Array.isArray(list) ? once(list.slice(0, MAX_STYLES).map((n) => String(n).slice(0, STYLE_LENGTH))) : []);
   // A LoRA row from outside (a picture's text, the page's job in the main process) with its words as rowWords keeps them.
   function cleanRow(r) {
     const { words, ...rest } = r && typeof r === 'object' ? r : {};
@@ -300,7 +304,7 @@
     return { prompt, negative, loras };
   }
 
-  const api = { parseCsv, csvRow, readStyles, mergeStyle, loraTags, takeFromPrompt, fileFor, stemOf, withWords, triggerWords, rowWords, cleanRow, MAX_WORDS, WORD_LENGTH, chosenWords, seeded, expand, wildcardLines, embeddings, compose };
+  const api = { parseCsv, csvRow, readStyles, mergeStyle, loraTags, takeFromPrompt, fileFor, stemOf, withWords, triggerWords, rowWords, styleNames, cleanRow, MAX_WORDS, WORD_LENGTH, chosenWords, seeded, expand, wildcardLines, embeddings, compose };
   root.BloomPrompt = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

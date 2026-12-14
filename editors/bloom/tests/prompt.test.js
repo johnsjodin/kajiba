@@ -138,6 +138,11 @@ test('all of it: styles, tags into the chain (a row wins), trigger words once, w
   // A row's words, wherever they come from: cut to 200 before anything else, so a picture's text with 50,000 costs nothing (security
   // review 2026-12-11, S1: the old way took 4 s).
   assert.deepEqual(P.rowWords(['eve', ' armour ', 'eve', '', 7]), ['eve', 'armour', '7']);
+  // Styles too (security review 2026-12-14).
+  assert.deepEqual(P.styleNames(['Photo', 'Photo', 7]), ['Photo', '7']);
+  assert.deepEqual([P.styleNames(null), P.styleNames('Photo')], [[], []]);
+  const names = P.styleNames(Array.from({ length: 5000 }, (_, i) => 'x'.repeat(300) + i).concat('late'));
+  assert.ok(names.length <= 100 && names.every((n) => n.length <= 200));
   assert.equal(P.rowWords([]), null);
   assert.equal(P.rowWords('eve'), null);
   const many = Array.from({ length: 50000 }, (_, i) => 'w' + i);

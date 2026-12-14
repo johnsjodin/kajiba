@@ -33,8 +33,9 @@ function model(t) {
         res.statusCode = answer.status;
         return res.end(answer.body);
       }
+      const { content, after } = answer; // after: a promise it waits for
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ choices: [{ message: { content: answer.content } }] }));
+      Promise.resolve(after).then(() => res.end(JSON.stringify({ choices: [{ message: { content } }] })));
     });
   });
   t.after(() => { server.closeAllConnections(); server.close(); });
@@ -60,30 +61,29 @@ async function open(t, llm) {
   put(path.join(loras, 'Detailer-KREA2.safetensors'), 'x');
   put(path.join(loras, 'Detailer-KREA2.json'), JSON.stringify({ 'sd version': 'krea', 'activation text': 'detailtrig', 'preferred weight': 0.7 }));
   const port = await freePort();
-  const { app, page, errors } = await launch({ settings: { projectsRoot: path.join(dir, 'projects') }, comfy: { script: FAKE, port, args: '--loras ' + loras }, forge });
+  const { app, page, errors, userData } = await launch({ settings: { projectsRoot: path.join(dir, 'projects') }, comfy: { script: FAKE, port, args: '--loras ' + loras }, forge });
   t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   await page.click('#open-bloom');
   await page.waitForURL('**/editors/bloom/index.html');
   await page.click('#mode-gen');
   await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
   await page.waitForFunction(() => window.BloomGenerate.loras().some((e) => e.stem === 'Detailer-KREA2'));
-  return { page, errors };
+  return { page, errors, userData };
 }
 
 const status = (page) => page.textContent('#status');
 
-test('Enhance writes the prompt with Forge\'s model, key and the preset chosen in Settings, keeps the LoRAs from the model, and Ctrl+Z gives the keywords back', { skip }, async (t) => {
+test('Enhance writes the prompt with Forge\'s model, key and the preset chosen beside it, keeps the LoRAs from the model, and Ctrl+Z gives the keywords back', { skip }, async (t) => {
   const llm = await model(t);
-  const { page, errors } = await open(t, llm);
+  const { page, errors, userData } = await open(t, llm);
 
-  // Settings: what came from Forge, the key never shown; the models listed from the endpoint; a preset chosen.
+  // Settings: what came from Forge, the key never shown; the models listed from the endpoint.
   await page.keyboard.press('Control+,');
   await page.waitForFunction(() => document.getElementById('smith-preset').options.length === 2);
   assert.equal(await page.inputValue('#smith-endpoint'), 'http://127.0.0.1:' + llm.port + '/v1/chat/completions');
   assert.equal(await page.inputValue('#smith-model'), 'test/model');
   assert.equal(await page.inputValue('#smith-key'), '');
   assert.equal(await page.getAttribute('#smith-key', 'placeholder'), 'Kept: type another to replace it');
-  assert.deepEqual(await page.$$eval('#smith-preset option', (os) => os.map((o) => o.textContent)), ['Free style', 'amateur-snapshot']);
   // The models are asked for when the model box gets the focus, not when the window opens, and once for an endpoint (optimizer).
   const listed = () => llm.asked.filter((a) => a.url === '/v1/models').length;
   assert.equal(listed(), 0);
@@ -93,7 +93,6 @@ test('Enhance writes the prompt with Forge\'s model, key and the preset chosen i
   await page.focus('#smith-endpoint');
   await page.focus('#smith-model');
   assert.equal(listed(), 1);
-  await page.selectOption('#smith-preset', 'amateur-snapshot');
   // An endpoint that is not an address is refused, said and marked, and the kept one stays.
   await page.fill('#smith-endpoint', 'openrouter.ai');
   await page.press('#smith-endpoint', 'Enter');
@@ -116,6 +115,17 @@ test('Enhance writes the prompt with Forge\'s model, key and the preset chosen i
   await page.waitForFunction(() => document.querySelector('.kajiba-settings .kajiba-dialog-status').textContent === '');
   assert.equal(await page.getAttribute('#smith-endpoint', 'aria-invalid'), null);
   await page.keyboard.press('Escape');
+
+  // The preset is beside Enhance (John, 2026-12-14), not in Settings; a file put in its folder is there the next time the list is gone to.
+  assert.equal(await page.$eval('#smith-preset', (s) => !!s.closest('#gen-prompt-box')), true);
+  const presets = () => page.$$eval('#smith-preset option', (os) => os.map((o) => o.textContent).join());
+  assert.equal(await presets(), 'Free style,amateur-snapshot');
+  put(path.join(userData, 'bloom', 'presets', 'oil.txt'), 'Write it as an oil painting.');
+  await page.focus('#smith-preset');
+  await page.waitForFunction(() => document.getElementById('smith-preset').options.length === 3);
+  assert.equal(await presets(), 'Free style,amateur-snapshot,oil');
+  await page.selectOption('#smith-preset', 'amateur-snapshot');
+  await page.waitForFunction(() => /Chosen: amateur-snapshot$/.test(document.getElementById('smith-preset').title));
 
   // Enhance: the keywords without the LoRA tag and its trigger word go to the model, which is told of the word; the answer takes
   // the prompt's place with the tag and the word after it.
@@ -282,6 +292,27 @@ test('Tag autocomplete suggests tags, wildcards and LoRAs at the caret, takes on
   await page.keyboard.type(', hai');
   assert.equal(await page.isHidden('#gen-tags'), true);
   assert.equal(await page.evaluate(() => localStorage.getItem('bloom-tags')), 'off');
+  assert.deepEqual(errors, []);
+});
+
+// UX review 2026-12-14, H1: the answer went into the box that had the focus, and CFG became "1A fox in deep snow."
+test('An answer that comes with the prompt folded in goes into the prompt, not into the box that has the focus', { skip }, async (t) => {
+  const llm = await model(t);
+  const { page, errors } = await open(t, llm);
+  let letGo;
+  llm.answer({ content: 'A bear in a river.', after: new Promise((r) => { letGo = r; }) });
+  await page.fill('#gen-prompt', 'a bear');
+  await page.click('#gen-enhance');
+  await page.click('#gen-prompt-fold');
+  const cfg = await page.inputValue('#gen-cfg');
+  await page.focus('#gen-cfg');
+  letGo();
+  await page.waitForFunction(() => /^Enhanced in/.test(document.getElementById('status').textContent));
+  assert.deepEqual([await page.inputValue('#gen-cfg'), await page.inputValue('#gen-prompt')], [cfg, 'A bear in a river.']);
+  assert.equal(await page.textContent('#gen-prompt-said'), 'A bear in a river.');
+  await page.click('#gen-prompt-fold');
+  await page.click('#gen-original');
+  assert.equal(await page.inputValue('#gen-prompt'), 'a bear');
   assert.deepEqual(errors, []);
 });
 

@@ -45,8 +45,13 @@
   $('viewer-previous').addEventListener('click', () => act('previous'));
   $('viewer-next').addEventListener('click', () => act('next'));
   $('viewer-close').addEventListener('click', () => act('close'));
+  // A click on the picture closes it again (John, 2026-12-14). Not the second click of a double click on the picture in Create, which
+  // lands here when the viewer is over it.
+  const DOUBLE_MS = 500;
+  let called = performance.now();
+  img.addEventListener('click', () => { if (performance.now() - called > DOUBLE_MS) act('close'); });
 
-  window.BloomViewer = { show, shown: () => at };
+  window.BloomViewer = { show(result) { if (result !== at) called = performance.now(); show(result); }, shown: () => at };
   const G = bloom();
   show(G && G.pictures().shown);
 })();

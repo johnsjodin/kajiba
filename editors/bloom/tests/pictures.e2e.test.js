@@ -30,6 +30,7 @@ async function open(t) {
   const krea = JSON.parse(fs.readFileSync(path.join(ROOT, 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8'));
   fs.mkdirSync(path.join(userData, 'workflows'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workflows', 'klein-standin.json'), JSON.stringify({ ...krea, name: KLEIN, family: 'klein' }));
+  await page.evaluate(() => localStorage.setItem('bloom-prompt-box', '{"pinned":true}')); // the prompt stays out after a run
   await page.click('#open-bloom');
   await page.waitForURL('**/editors/bloom/index.html');
   await sizePage(app, page, 1707, 889);

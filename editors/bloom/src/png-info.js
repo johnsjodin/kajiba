@@ -105,7 +105,7 @@
     if (negative) (has('negative') ? row('Negative prompt', negative, 'Negative', { negative }) : notHere('Negative prompt', negative));
     // A row's chosen trigger words as a row may keep them (a picture's text can bring any number; security review 2026-12-11, S1).
     const loras = (template && Array.isArray(template.loras) ? template.loras : []).map(Prompt.cleanRow);
-    const styles = own && Array.isArray(own.styles) ? own.styles.map(String) : [];
+    const styles = Prompt.styleNames(own && own.styles);
     // A row with trigger words chosen in the gallery says them: "Eve 0.8 (red dress, hat)".
     const chosen = (r) => (r.words ? ' (' + r.words.join(', ') + ')' : '');
     if (loras.length) row('LoRAs', loras.map((r) => stem(r.name) + ' ' + r.weight + chosen(r)).join(', '), 'LoRA rows', { loras });

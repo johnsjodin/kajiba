@@ -37,7 +37,7 @@ const esc = (id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // The name a control has on the page: a button's own text, or its label's.
 function visibleName(id) {
   const e = esc(id);
-  const button = new RegExp('<button\\b[^>]*\\bid="' + e + '"[^>]*>([^<]*)</button>').exec(page);
+  const button = new RegExp('<button\\b[^>]*\\bid="' + e + '"[^>]*>((?:[^<]|</?span\\b[^>]*>)*)</button>').exec(page);
   if (button) return text(button[1]);
   // <label><input id> Name</label>: a tick box.
   const after = new RegExp('<label\\b[^>]*>\\s*<input\\b[^>]*\\bid="' + e + '"[^>]*>([^<]*)</label>').exec(page);
