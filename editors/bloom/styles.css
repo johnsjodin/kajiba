@@ -548,12 +548,12 @@ body[data-mode="generate"] [aria-invalid="true"] { border-bottom-color: #ff8f8f;
   padding: 12px 14px 10px; background: var(--panel); border-top: 1px solid var(--control-border); }
 #gen-prompt-box[hidden], #gen-line[hidden] { display: none; }
 .prompt-over #gen-prompt-box { margin-top: calc(-1 * var(--prompt-h, 232px)); }
-.prompt-over #gen-progress-box { bottom: var(--prompt-h, 232px); } /* else it is under the section */
+.prompt-over #gen-progress-box, .prompt-over #gen-hint { bottom: var(--prompt-h, 232px); } /* else it is under the section */
 .gen-text-head { flex: none; display: flex; align-items: flex-start; gap: 8px; min-height: 26px; }
 .gen-text-head > label { color: var(--muted); font-size: 13px; line-height: 26px; }
 .gen-text-head > button { flex: none; height: 26px; }
-.gen-text-head > select { flex: none; width: 150px; height: 26px; padding: 0 6px; font-size: 13px; }
-#gen-prompt-pin { padding: 0 10px; font-size: 13px; }
+.gen-text-head > select { flex: none; width: 150px; height: 26px; padding: 0 6px; font-size: 14px; }
+#gen-prompt-pin { padding: 0 10px; font-size: 14px; }
 #gen-prompt-pin[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
 /* The styles on three rows at most, and what has no room there is +N (fitStyleChips). The padding is room for a focus ring (2px, 2px
    out), which overflow would cut; the margin takes it back. */
@@ -573,8 +573,8 @@ body[data-mode="generate"] [aria-invalid="true"] { border-bottom-color: #ff8f8f;
 /* The line under the picture: the prompt while the section is folded in, and Generate, which stands still. */
 #gen-line { flex: none; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--seam); }
 #gen-prompt-fold { flex: 1; min-width: 0; height: 40px; padding: 0 12px; font-size: 14px; justify-content: flex-start; background: var(--field); }
-#gen-prompt-fold:hover { background: var(--hover); }
 #gen-prompt-fold[aria-expanded="true"] { flex: none; margin-right: auto; background: var(--panel-2); }
+#gen-prompt-fold:hover, #gen-prompt-fold[aria-expanded="true"]:hover { background: var(--hover); }
 #gen-prompt-said { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
 #gen-prompt-styles { flex: none; margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 13px; }
 #gen-prompt-styles:empty { display: none; }
@@ -590,7 +590,7 @@ body[data-mode="generate"] [aria-invalid="true"] { border-bottom-color: #ff8f8f;
 .gen-split:focus-visible { outline-offset: -2px; } /* L6: a tab stop, its ring inside the 9 px it has */
 
 .gen-loras-head { flex: none; padding: 8px 4px 4px; }
-.gen-loras-head .row { margin-right: 6px; }
+.gen-loras-head .row { margin-right: 10px; gap: 4px; }
 .gen-loras-head .row button { width: auto; padding: 0 6px; }
 #gen-loras { list-style: none; margin: 0; padding: 4px 14px 10px; flex: 1; min-height: 62px; overflow-y: auto; }
 #gen-loras:empty { min-height: 0; padding: 0; }
@@ -727,6 +727,7 @@ body:not([data-mode="generate"]) [aria-invalid="true"] { border-bottom-color: #f
 #ref-progress-box[hidden], body[data-mode="generate"] #ref-progress-box { display: none; }
 #gen-results, #ref-results { display: flex; align-items: center; gap: 4px; min-height: 72px; /* as high empty as with a thumbnail, so that the first one moves nothing */ padding: 6px 10px; background: var(--panel); }
 #ref-results[hidden], body[data-mode="generate"] #ref-results { display: none; }
+#gen-results { padding: 6px 14px 6px 12px; } /* the edges of the line over it: the first thumbnail has the row's 2 px */
 #gen-thumbs, #ref-thumbs { display: flex; gap: 4px; /* twelve and the ring fit in John's window (6 px was 6 px short) */ min-width: 0; overflow: hidden; padding: 2px; }
 .gen-thumb, .ref-thumb { width: 56px; height: 56px; padding: 0; border: 0; background: var(--stage); flex: none; }
 .gen-thumb { flex: 0 1 56px; min-width: 40px; } /* a full row gives the buttons beside it a pixel or two from each, and none is cut */

@@ -20,7 +20,8 @@ const freePort = () => new Promise((resolve) => {
 
 const STYLES = Array.from({ length: 24 }, (_, i) => 'Mood number ' + (i + 1));
 
-async function open(t, args) {
+// starting: the page as soon as ComfyUI starts, not when it is ready.
+async function open(t, args, starting) {
   const { launch, sizePage } = require('../../../tests/helpers/app.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-line-')), forge = path.join(dir, 'forge');
   fs.mkdirSync(forge);
@@ -34,6 +35,10 @@ async function open(t, args) {
   await page.waitForURL('**/editors/bloom/index.html');
   await sizePage(app, page);
   await page.click('#mode-gen');
+  if (starting) {
+    await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'Starting ComfyUI' && document.getElementById('gen-workflow').value);
+    return { app, page, errors };
+  }
   await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
   await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
   return { app, page, errors };
@@ -79,7 +84,14 @@ test('a run that starts folds the prompt in and the line shows it; Generate neve
   assert.match(await page.getAttribute('#gen-prompt-fold', 'title'), /\(P\)\. The prompt: a lighthouse at dusk$/);
   assert.deepEqual([during.run, during.picture], [first.run, first.picture], 'Cancel where Generate stood, the picture as it was');
   assert.equal(during.at, 'gen-prompt-fold', 'the focus goes to the line, not to the page');
+  assert.equal(await page.getAttribute('#gen-prompt-fold', 'aria-label'), 'Prompt: a lighthouse at dusk, 2 styles');
   await done(page, 1);
+  // The results stand under the line's edges.
+  const [left, right, thumb, send] = await page.evaluate(() => ['#gen-prompt-fold', '#gen-run', '.gen-thumb', '#gen-send'].map((s, i) => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    return Math.round(i % 2 ? r.right : r.left);
+  }));
+  assert.deepEqual([thumb, send], [left, right]);
 
   // The line folds it out with the cursor in the prompt; P in the prompt is a letter; the line folds it in.
   await page.click('#gen-prompt-fold');
@@ -99,6 +111,12 @@ test('a run that starts folds the prompt in and the line shows it; Generate neve
   await page.focus('#gen-seed');
   await page.keyboard.press('Escape');
   assert.equal((await look(page)).out, true, 'Escape in another box');
+  // From a thumbnail, which is no box, Escape folds it in as P does (UX review 2026-12-14, L1).
+  await page.focus('.gen-thumb');
+  await page.keyboard.press('Escape');
+  assert.equal((await look(page)).out, false, 'Escape on a thumbnail');
+  await page.keyboard.press('p');
+  assert.equal((await look(page)).out, true);
   await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press('p');
   assert.equal((await look(page)).out, false);
@@ -140,11 +158,75 @@ test('Escape first stops the run, then folds the prompt in; Ctrl+Enter held a mo
   // The meter stands above the section.
   const meter = await page.$eval('#gen-progress-box', (b) => Math.round(b.getBoundingClientRect().bottom));
   assert.equal(meter, (await look(page)).section.top);
-  await page.keyboard.press('Escape');
+  // Held, it only stops the run (UX review 2026-12-14, L3).
+  await page.keyboard.down('Escape');
   await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate');
+  await page.keyboard.down('Escape');
+  await page.keyboard.up('Escape');
   assert.equal((await look(page)).out, true, 'the first Escape stopped the run');
   await page.keyboard.press('Escape');
   assert.equal((await look(page)).out, false);
+  assert.deepEqual(errors, []);
+});
+
+// UX review 2026-12-14, M1: it folded in in the middle of a word when ComfyUI was ready, and the letters after it were lost.
+test('Generate pressed while ComfyUI starts folds the prompt in at once; folded out and written in meanwhile, it stays when the run starts', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--delay 4000 --step 150', true);
+  await page.fill('#gen-prompt', 'a fox');
+  await page.focus('#gen-prompt');
+  await page.keyboard.press('Control+Enter');
+  assert.equal(await page.textContent('#gen-progress'), 'Waits for ComfyUI to start');
+  assert.equal((await look(page)).out, false);
+  await page.keyboard.press('p');
+  await page.keyboard.press('Control+End');
+  let typed = '';
+  while (!/^Step/.test(await page.textContent('#gen-progress')) && typed.length < 2000) {
+    await page.keyboard.type(' pup');
+    typed += ' pup';
+  }
+  await page.keyboard.type(' end');
+  const now = await look(page);
+  assert.deepEqual([now.out, now.at], [true, 'gen-prompt']);
+  assert.equal(await page.inputValue('#gen-prompt'), 'a fox' + typed + ' end');
+  await done(page, 1);
+  assert.deepEqual(errors, []);
+});
+
+test('A run started from the Styles menu takes the menu away too; Escape in Edit styles closes only that; a style taken away leaves the focus beside it', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--step 600');
+  await page.fill('#gen-prompt', 'a fox');
+  await tick(page, STYLES.slice(0, 3));
+  assert.match(await page.$eval('#gen-styles .chip', (c) => c.title), /^Mood number 1: /);
+  await page.keyboard.press('Escape');
+  await page.focus('#gen-styles .chip:nth-of-type(2) button');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.parentElement.textContent), 'Mood number 3Remove');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  assert.equal((await look(page)).at, 'gen-style-add');
+
+  // Edit styles and its Escape, with no run and with one.
+  const editAndLeave = async () => {
+    await page.click('#gen-style-add');
+    await page.click('#gen-style-edit');
+    await page.waitForFunction(() => document.getElementById('gen-es').open);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('gen-es').open);
+  };
+  await editAndLeave();
+  assert.equal((await look(page)).out, true);
+
+  await tick(page, STYLES.slice(0, 1));
+  await page.keyboard.press('Control+Enter');
+  const now = await look(page);
+  assert.deepEqual([now.out, now.at, await page.isHidden('#gen-style-menu')], [false, 'gen-prompt-fold', true]);
+  await page.waitForFunction(() => /^Step/.test(document.getElementById('gen-progress').textContent));
+  await page.keyboard.press('p');
+  await editAndLeave();
+  assert.equal((await look(page)).out, true);
+  assert.equal(await page.evaluate(() => [document.getElementById('gen-run').textContent, document.getElementById('gen-run').disabled].join()), 'Cancel,false', 'the run goes on');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate');
   assert.deepEqual(errors, []);
 });
 
@@ -198,6 +280,9 @@ test('The edge over the prompt is dragged, or moved with the keys, to make it ta
   is = await look(page);
   assert.equal(is.section.high, most);
   assert.ok(is.section.top - is.picture.top >= 150, 'some of the picture shows: ' + JSON.stringify(is));
+  // What the empty stage says is not under it (UX review 2026-12-14, L2).
+  const said = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById('gen-hint')); const b = r.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; });
+  assert.ok(said[1] > said[0] && said[0] >= is.picture.top && said[1] <= is.section.top, JSON.stringify([said, is.section]));
   await page.keyboard.press('Home');
   assert.equal((await look(page)).section.high, least);
   // The lowest with the styles on their three rows still has two lines of prompt.

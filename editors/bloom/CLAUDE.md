@@ -135,7 +135,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   **Enhance och Tag autocomplete** (etapp 7, Forges Prompt Smith och Tag Autocomplete): `src/smith.js` (`BloomSmith`, rena regler,
   porterade med Prompt Smiths tester) och `src/tags.js` (`BloomTags`, ren sökning och insättning); `src/enhance.js` (knappen bredvid
   Style och Settings-raderna) och `src/tag-complete.js` (listan `#gen-tags` för varje `textarea[data-tags]`). Anropet och nyckeln bor i
-  `main/smith.js`. Text skrivs in med `execCommand('insertText')`, så att Ctrl+Z i rutan tar tillbaka den. `tests/enhance.e2e.test.js`
+  `main/smith.js`. Text skrivs in med `execCommand('insertText')`, så att Ctrl+Z i rutan tar tillbaka den; bara när rutan har fokus, annars
+  hamnar den i en annan ruta (en infälld prompt kan inte ha det, då sätts värdet). `tests/enhance.e2e.test.js`
   kör båda mot en låtsasmodell. Pilen `#gen-original` tar tillbaka det man själv skrev (John, 2026-12-14; `S.keepBefore`, `S.originalOf`):
   den räknas ur texten i rutan och det som sparats i `bloom-enhanced`, så den finns kvar efter omstart.
   **Galleriet** (etapp 8a, Forges Checkpoints- och Lora-flikar som en ruta; John, 2026-12-11): `src/gallery-form.js`

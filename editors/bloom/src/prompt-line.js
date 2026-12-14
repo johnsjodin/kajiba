@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const Form = window.BloomGenForm;
+  const Form = window.BloomGenForm, Menus = window.BloomGenMenus;
   const stage = $('stage'), box = $('gen-prompt-box'), line = $('gen-line'), button = $('gen-prompt-fold'), pin = $('gen-prompt-pin'),
     edge = $('gen-prompt-split'), prompt = $('gen-prompt');
   if (!Form || !box || !line) return;
@@ -43,12 +43,16 @@
     button.classList.toggle('ic-caret-up', !out);
     $('gen-prompt-said').textContent = out ? 'Fold the prompt in' : said.text;
     $('gen-prompt-styles').textContent = out ? '' : said.styles;
+    // Read out, the folded line says what it is the text of.
+    if (out) button.removeAttribute('aria-label');
+    else button.setAttribute('aria-label', 'Prompt: ' + [said.text, said.styles].filter(Boolean).join(', '));
     button.title = out ? 'Fold the prompt, the negative and the styles in, so that the whole picture shows (P)' : said.title;
     pin.setAttribute('aria-pressed', String(kept.pinned));
   }
 
   function draw() {
     const out = opened();
+    if (!out) Menus.closeFrom(box); // the Styles menu would stay over the picture
     // The focus goes on to the line, so that the keys go on from here (Ctrl+Enter in the prompt starts a run, which folds it in).
     if (!out && shown && box.contains(document.activeElement)) button.focus();
     line.hidden = !shown;
@@ -112,7 +116,11 @@
   new ResizeObserver(fit).observe(stage);
   prompt.addEventListener('input', render);
 
+  // A box that is written in or chosen in has its own use for P and Escape.
+  const ownsKeys = (el) => !!el.closest('textarea, select, input:not([type="checkbox"], [type="range"])');
+
   window.BloomPromptLine = {
+    ownsKeys,
     // Create shows, or Edit (src/generate.js setMode).
     show(on) { shown = on; draw(); },
     // The prompt or the styles are others.
@@ -120,10 +128,10 @@
     toggle,
     // A run has started.
     started() { if (!kept.pinned) open(false); },
-    // Escape: true when it folded the section in. Not with the focus in a box somewhere else, not one that is to stay open, and not
-    // while Enhance asks, whose Escape it is.
+    // Escape: true when it folded the section in. Not from a box somewhere else, not one that is to stay open, and not while Enhance
+    // asks, whose Escape it is.
     escape() {
-      const at = document.activeElement, here = !at || at === document.body || box.contains(at) || line.contains(at);
+      const at = document.activeElement || document.body, here = box.contains(at) || line.contains(at) || !ownsKeys(at);
       if (!opened() || kept.pinned || !here || $('gen-enhance').getAttribute('aria-pressed') === 'true') return false;
       open(false);
       return true;

@@ -1115,12 +1115,18 @@
       label.className = 'chip-name';
       label.textContent = name;
       chip.append(label);
-      chip.title = s ? s.prompt + (s.negative ? ' | Negative: ' + s.negative : '') : 'Bloom has no style called ' + name + ' any more';
+      chip.title = s ? name + ': ' + s.prompt + (s.negative ? ' | Negative: ' + s.negative : '') : 'Bloom has no style called ' + name + ' any more';
       const x = document.createElement('button');
       x.className = 'ic-only ic-x';
       x.textContent = 'Remove';
       x.title = 'Take the style away';
-      x.addEventListener('click', () => toggleStyle({ name }, false));
+      x.addEventListener('click', () => {
+        const at = [...box.querySelectorAll('.chip')].indexOf(chip);
+        toggleStyle({ name }, false);
+        // The focus goes on to the style that took its place, or the last one, or Style.
+        const left = [...box.querySelectorAll('.chip:not([hidden]) button')];
+        (left[Math.min(at, left.length - 1)] || $('gen-style-add')).focus();
+      });
       chip.append(x);
       box.insertBefore(chip, $('gen-style-more'));
     }
@@ -1304,6 +1310,7 @@
   stylesBox.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
     ev.preventDefault();
+    ev.stopPropagation(); // the box is closed when the window hears it, which would stop the run or fold the prompt in
     if (mayLeaveStyle('escape', 'Press Escape again')) stylesBox.close();
   });
 
@@ -1540,8 +1547,11 @@
     remember();
     if (!ready()) {
       waiting = true;
-      return renderGo();
+      renderGo();
+      return Line.started();
     }
+    // The prompt folded in when the wait began; one folded out since is being written in (UX review 2026-12-14, M1).
+    const waited = waiting;
     waiting = false;
     // The Detailer (src/detailer.js): its passes as they are now, and the parts made with Create's settings as Refine's (no Hires fix).
     // Each picture is held until it has been through them (main/runner.js keep).
@@ -1555,12 +1565,12 @@
       Detailer.mark(detail.field, detail.pass, detail.error);
       return say(detail.error, true);
     }
-    launch(request, detail && detail.passes, detail && Form.request(readForm(), current, { hires: false }).request);
+    launch(request, detail && detail.passes, detail && Form.request(readForm(), current, { hires: false }).request, waited);
   }
 
   // Starts Create's job: the form's (generate) or From pictures' (src/pictures.js), whose results come in the same row. passes: the
   // Detailer's, or null; base: what its parts are made from (Create's request without a second pass, and without the pictures).
-  async function launch(request, passes, base) {
+  async function launch(request, passes, base, waited) {
     if (passes) request.hold = true;
     const mine = (job = {
       id: null, runs: request.count, started: Date.now(), seen: null,
@@ -1568,7 +1578,7 @@
     });
     $('gen-progress').textContent = 'Starting';
     renderGo();
-    Line.started(); // the picture is what there is to look at now
+    if (!waited) Line.started(); // the picture is what there is to look at now
     try {
       mine.id = await comfy.run(request);
       // Cancel pressed before ComfyUI had the job had no id to send (codecheck 2026-12-09): it is sent now.
@@ -1820,9 +1830,9 @@
       ev.preventDefault();
       waiting = false;
       renderGo();
-    } else if (act === 'cancel' && !menu) {
+    } else if (act === 'cancel' && !menu && !ev.repeat) { // held, it stopped the run and then folded the prompt in
       if (Line.escape()) ev.preventDefault();
-    } else if (act === 'prompt' && !menu && !ev.repeat && !Menus.isOpen() && !ev.target.closest('textarea, select, input:not([type="checkbox"], [type="range"])')) {
+    } else if (act === 'prompt' && !menu && !ev.repeat && !Menus.isOpen() && !Line.ownsKeys(ev.target)) {
       ev.preventDefault(); // else the letter is written in the prompt
       Line.toggle();
     }

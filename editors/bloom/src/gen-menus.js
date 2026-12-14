@@ -59,6 +59,9 @@
     }
   }, true);
 
+  // Closes the pop-up opened from a button in el, which is about to be hidden; the focus goes to the button.
+  function closeFrom(el) { if (openOne && el.contains(openOne.anchor())) openOne.close(); }
+
   // Under the anchor, as wide as the panel it is in, and above it when there is no room below.
   function underPanel(el, anchor) {
     const a = anchor.getBoundingClientRect(), panel = anchor.closest('.panel').getBoundingClientRect();
@@ -128,7 +131,7 @@
       for (const s of g.styles) {
         const label = document.createElement('label');
         label.className = 'check gen-style-row';
-        label.title = s.prompt + (s.negative ? ' | Negative: ' + s.negative : '');
+        label.title = s.name + ': ' + s.prompt + (s.negative ? ' | Negative: ' + s.negative : '');
         const box = document.createElement('input');
         box.type = 'checkbox';
         box.checked = chosen.includes(s.name);
@@ -150,5 +153,5 @@
     }
   }
 
-  root.BloomGenMenus = { popup, underPanel, over, renderLoras, renderStyles, isOpen: () => !!openOne };
+  root.BloomGenMenus = { popup, underPanel, over, renderLoras, renderStyles, isOpen: () => !!openOne, closeFrom };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

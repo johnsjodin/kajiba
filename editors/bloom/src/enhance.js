@@ -75,11 +75,13 @@
     return Smith.triggers(Gen.loras().find((e) => String(e.stem).toLowerCase() === a || String(e.name).toLowerCase() === a));
   }
 
-  // The text written over the prompt as typing would, so that the prompt's own Ctrl+Z gives the keywords back.
+  // The text written over the prompt as typing would, so that the prompt's own Ctrl+Z gives the keywords back. A prompt folded in
+  // cannot have the focus, and typing would go into the box that has it (UX review 2026-12-14, H1): it is set then.
   function writeOver(text) {
     box.focus();
-    box.select();
-    if (!document.execCommand('insertText', false, text)) {
+    const typed = document.activeElement === box;
+    if (typed) box.select();
+    if (!typed || !document.execCommand('insertText', false, text)) {
       box.value = text;
       box.dispatchEvent(new Event('input', { bubbles: true }));
     }

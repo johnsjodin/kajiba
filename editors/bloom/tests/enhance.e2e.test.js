@@ -33,8 +33,9 @@ function model(t) {
         res.statusCode = answer.status;
         return res.end(answer.body);
       }
+      const { content, after } = answer; // after: a promise it waits for
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ choices: [{ message: { content: answer.content } }] }));
+      Promise.resolve(after).then(() => res.end(JSON.stringify({ choices: [{ message: { content } }] })));
     });
   });
   t.after(() => { server.closeAllConnections(); server.close(); });
@@ -291,6 +292,27 @@ test('Tag autocomplete suggests tags, wildcards and LoRAs at the caret, takes on
   await page.keyboard.type(', hai');
   assert.equal(await page.isHidden('#gen-tags'), true);
   assert.equal(await page.evaluate(() => localStorage.getItem('bloom-tags')), 'off');
+  assert.deepEqual(errors, []);
+});
+
+// UX review 2026-12-14, H1: the answer went into the box that had the focus, and CFG became "1A fox in deep snow."
+test('An answer that comes with the prompt folded in goes into the prompt, not into the box that has the focus', { skip }, async (t) => {
+  const llm = await model(t);
+  const { page, errors } = await open(t, llm);
+  let letGo;
+  llm.answer({ content: 'A bear in a river.', after: new Promise((r) => { letGo = r; }) });
+  await page.fill('#gen-prompt', 'a bear');
+  await page.click('#gen-enhance');
+  await page.click('#gen-prompt-fold');
+  const cfg = await page.inputValue('#gen-cfg');
+  await page.focus('#gen-cfg');
+  letGo();
+  await page.waitForFunction(() => /^Enhanced in/.test(document.getElementById('status').textContent));
+  assert.deepEqual([await page.inputValue('#gen-cfg'), await page.inputValue('#gen-prompt')], [cfg, 'A bear in a river.']);
+  assert.equal(await page.textContent('#gen-prompt-said'), 'A bear in a river.');
+  await page.click('#gen-prompt-fold');
+  await page.click('#gen-original');
+  assert.equal(await page.inputValue('#gen-prompt'), 'a bear');
   assert.deepEqual(errors, []);
 });
 
