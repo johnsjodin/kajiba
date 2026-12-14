@@ -590,6 +590,7 @@ body[data-mode="generate"] [aria-invalid="true"] { border-bottom-color: #ff8f8f;
 .gen-split:focus-visible { outline-offset: -2px; } /* L6: a tab stop, its ring inside the 9 px it has */
 
 .gen-loras-head { flex: none; padding: 8px 4px 4px; }
+.gen-loras-head .fold-title { padding-right: 0; } /* so that Add LoRA ends where the boxes over it do */
 .gen-loras-head .row { margin-right: 10px; gap: 4px; }
 .gen-loras-head .row button { width: auto; padding: 0 6px; }
 #gen-loras { list-style: none; margin: 0; padding: 4px 14px 10px; flex: 1; min-height: 62px; overflow-y: auto; }

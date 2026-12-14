@@ -120,14 +120,10 @@
     columns.className = 'gen-style-columns';
     list.replaceChildren(columns);
     for (const g of groups) {
-      // A group in a block of its own, so that the columns do not part its heading from its styles.
-      const block = document.createElement('div');
-      block.className = 'gen-style-block';
       const head = document.createElement('p');
       head.className = 'gen-style-group';
       head.textContent = g.group;
-      block.append(head);
-      columns.append(block);
+      columns.append(head); // a long group goes on in the next column; its heading stays with its first style (styles.css)
       for (const s of g.styles) {
         const label = document.createElement('label');
         label.className = 'check gen-style-row';
@@ -142,7 +138,7 @@
         label.append(box, name);
         label.addEventListener('pointerenter', () => hover(s));
         box.addEventListener('focus', () => hover(s));
-        block.append(label);
+        columns.append(label);
       }
     }
     if (!groups.length) {

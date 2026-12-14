@@ -324,13 +324,13 @@ test('the panel on the right holds the longest note of missing files and any num
   const panel = () => page.evaluate(() => {
     const p = document.getElementById('gen-panel'), list = document.getElementById('gen-loras'), box = p.getBoundingClientRect();
     return { over: [p.scrollHeight - p.clientHeight, p.scrollWidth - p.clientWidth, list.scrollWidth - list.clientWidth], rows: list.scrollHeight > list.clientHeight, list: list.clientHeight, inside: list.getBoundingClientRect().bottom <= box.bottom + 0.5,
-      add: document.getElementById('gen-lora-add').getBoundingClientRect().right <= box.right };
+      add: Math.round(document.getElementById('gen-lora-add').getBoundingClientRect().right - document.querySelector('#gen-files select').getBoundingClientRect().right) };
   });
   for (const name of await page.$$eval('#gen-workflow option', (os) => os.map((o) => o.value))) {
     await page.selectOption('#gen-workflow', name);
     await look(page);
     const is = await panel();
-    assert.deepEqual([is.over, is.inside, is.add], [[0, 0, 0], true, true], name + ': ' + JSON.stringify(is));
+    assert.deepEqual([is.over, is.inside, is.add], [[0, 0, 0], true, 0], name + ': ' + JSON.stringify(is));
     assert.ok(is.list >= 150, name + ': room for two LoRAs at least, ' + is.list);
   }
   await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
