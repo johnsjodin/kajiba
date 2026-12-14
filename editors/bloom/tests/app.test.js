@@ -516,7 +516,7 @@ test('tool keys pick tools, but not while typing in a box', async () => {
   }
   h.key('e', {}, h.$('layer-name'));
   h.key('e', {}, h.$('crop-x'));
-  h.key('e', { ctrlKey: true });
+  h.key('l', { ctrlKey: true });
   assert.equal(h.state.tool, 'brush');
   assert.deepEqual(h.disabled('brush-size', 'brush-hardness', 'brush-opacity'), [false, false, false]);
   h.key('v');
@@ -2440,8 +2440,8 @@ test('the keys of the table do what they say, and only with their own modifiers'
   }
   h.key('e', { altKey: true });
   assert.equal(h.state.tool, 'brush', 'Alt+E is no tool');
-  h.key('e', { ctrlKey: true });
-  assert.equal(h.state.tool, 'brush', 'Ctrl+E is no tool');
+  h.key('l', { ctrlKey: true });
+  assert.equal(h.state.tool, 'brush', 'Ctrl+L is no tool');
   const zoom = h.state.view.zoom;
   h.key('=');
   assert.ok(near(h.state.view.zoom, zoom * 1.25), '= zooms in like +');

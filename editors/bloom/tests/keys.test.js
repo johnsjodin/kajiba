@@ -33,7 +33,7 @@ test('key presses are the actions Photoshop gives them', () => {
     [ev('Enter', { ctrlKey: true }), 'generate'],
   ];
   for (const [e, want] of cases) assert.equal(Keys.action(BLOOM_KEYS, e), want, Keys.combo(e));
-  for (const e of [ev('b', { altKey: true }), ev('b', { ctrlKey: true }), ev('h', { ctrlKey: true }), ev('s'), ev('o'), ev('e', { ctrlKey: true }), ev('S', { shiftKey: true }), ev('Enter', { ctrlKey: true, shiftKey: true }), ev('F2')]) {
+  for (const e of [ev('b', { altKey: true }), ev('b', { ctrlKey: true }), ev('h', { ctrlKey: true }), ev('s'), ev('o'), ev('l', { ctrlKey: true }), ev('S', { shiftKey: true }), ev('Enter', { ctrlKey: true, shiftKey: true }), ev('F2')]) {
     assert.equal(Keys.action(BLOOM_KEYS, e), null, Keys.combo(e));
   }
 });
