@@ -552,6 +552,7 @@ body[data-mode="generate"] [aria-invalid="true"] { border-bottom-color: #ff8f8f;
 .gen-text-head { flex: none; display: flex; align-items: flex-start; gap: 8px; min-height: 26px; }
 .gen-text-head > label { color: var(--muted); font-size: 13px; line-height: 26px; }
 .gen-text-head > button { flex: none; height: 26px; }
+.gen-text-head > select { flex: none; width: 150px; height: 26px; padding: 0 6px; font-size: 13px; }
 #gen-prompt-pin { padding: 0 10px; font-size: 13px; }
 #gen-prompt-pin[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
 /* The styles on three rows at most, and what has no room there is +N (fitStyleChips). The padding is room for a focus ring (2px, 2px
@@ -582,9 +583,6 @@ body[data-mode="generate"] [aria-invalid="true"] { border-bottom-color: #ff8f8f;
 .chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chip.missing { box-shadow: inset 3px 0 0 var(--accent); }
 .chip button { width: 24px; height: 24px; padding: 0; background: none; border: 0; flex: none; }
-.gen-text textarea { width: 100%; resize: none; padding: 6px 8px; box-sizing: border-box; background: var(--field); color: var(--text); border: 0;
-  border-bottom: 1px solid var(--control-border); font: 14px/20px var(--font); cursor: text; }
-.gen-text textarea.unused { color: var(--muted); }
 /* The edge over the prompt drags its height. */
 .gen-split { height: 9px; position: absolute; left: 0; right: 0; top: 0; cursor: row-resize; touch-action: none; }
 .gen-split::after { content: ""; position: absolute; left: 50%; top: 3px; width: 40px; height: 3px; transform: translateX(-50%); background: var(--control-border); }

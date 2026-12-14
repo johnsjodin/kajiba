@@ -142,9 +142,10 @@
   });
   show();
 
-  // --- File > Settings, Bloom: the endpoint, the model, the key and the preset --------------------------------------------------
+  // --- File > Settings, Bloom: the endpoint, the model and the key; the preset beside Enhance (John, 2026-12-14) ----------------
   // Each is kept when it is changed (Enter or leaving the box); a value that is not one is said in the window's own line and marked.
   const endpoint = $('smith-endpoint'), model = $('smith-model'), key = $('smith-key'), forget = $('smith-key-forget'), preset = $('smith-preset');
+  const PRESET = preset.title;
   const Settings = window.KajibaSettings;
   let kept = null; // the state last shown: what Escape in a box puts back
   function fill(state) {
@@ -160,13 +161,15 @@
       preset.replaceChildren(...names.map((n) => Object.assign(document.createElement('option'), { value: n, textContent: n || 'Free style' })));
     }
     preset.value = names.includes(state.preset) ? state.preset : '';
+    preset.title = PRESET + (preset.value ? '. Chosen: ' + preset.value : ''); // a long name is cut in the box
   }
   async function keep(control, patch) {
     try {
       fill(await smith.change(patch));
       control.removeAttribute('aria-invalid');
     } catch (err) {
-      if (Settings) Settings.reveal(control, String(err && err.message));
+      if (control === preset) Gen.say('Enhance: ' + String(err && err.message), true);
+      else if (Settings) Settings.reveal(control, String(err && err.message));
       smith.state().then(fill, () => {});
     }
   }
@@ -191,6 +194,7 @@
     });
     forget.addEventListener('click', () => keep(key, { key: '' }).then(() => { listedFor = null; key.focus(); }));
     preset.addEventListener('change', () => keep(preset, { preset: preset.value }));
+    preset.addEventListener('focus', () => { smith.state().then(fill, () => {}); }); // a file put in the folder meanwhile
     // Enter keeps what is typed; Escape puts back what is kept, so that closing the window with it keeps nothing half typed (UX
     // review 2026-12-11-4, M3). The window then closes as with any Escape.
     const keptIn = (box) => (box === endpoint ? kept.endpoint : box === model ? kept.model : '');

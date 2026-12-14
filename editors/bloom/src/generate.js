@@ -184,7 +184,7 @@
   function valuesOf(d) {
     const first = { ...Form.hiresDefaults(d.family, d.values), ...d.values, seed: -1, batch: 1 };
     const last = stored.byWorkflow[d.name] || {};
-    return { values: { ...first, ...last.values }, loras: last.loras || [], styles: last.styles || [], own: OwnForm.values(d.own || [], last.own) };
+    return { values: { ...first, ...last.values }, loras: last.loras || [], styles: Prompt.styleNames(last.styles), own: OwnForm.values(d.own || [], last.own) };
   }
   // The form a workflow would run with now: Create's own for the one it shows, else as Create last had it. One that Create does not
   // list (MOSS Image: edit) takes the LoRAs and the files of its family's workflow there, which is where they can be chosen.

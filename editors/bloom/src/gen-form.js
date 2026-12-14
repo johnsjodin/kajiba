@@ -368,9 +368,9 @@
   // What the line under the picture says while the section is folded in: the prompt on one line, how many styles there are, and both
   // in the hover text with the key.
   function promptLine(prompt, styles) {
-    const text = prompt.replace(/\s+/g, ' ').trim(), many = styles ? styles + (styles === 1 ? ' style' : ' styles') : '';
+    const text = prompt.slice(0, 2000).replace(/\s+/g, ' ').trim(), many = styles ? styles + (styles === 1 ? ' style' : ' styles') : '';
     const long = text.length > 600 ? text.slice(0, 600).trim() + '...' : text;
-    return { text: text || 'Write a prompt', styles: many, title: 'Show the prompt, the negative and the styles (P)' + (text ? '. The prompt: ' + long : '') };
+    return { text: long || 'Write a prompt', styles: many, title: 'Show the prompt, the negative and the styles (P)' + (text ? '. The prompt: ' + long : '') };
   }
 
   const api = { PROMPT, promptHeight, promptLine, HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, foreignLines, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, modelLine, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, resultsShown, groups };

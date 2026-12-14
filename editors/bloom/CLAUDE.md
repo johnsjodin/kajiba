@@ -225,7 +225,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   rektangeln dras.
 - **Blooms flik i Settings** (`#settings-bloom` i `index.html`, John 2026-12-11): Export as och Quality, och modellerna för
   Upscale (`upscale-model`), Background (`mat-model`) och Detailer (`gen-ad-model`, en för alla pass); ControlNets står i From pictures;
-  etapp 7: Tag autocomplete (`tags-on`) och Enhance (`smith-endpoint`, `smith-model`, `smith-key`, `smith-preset`).
+  etapp 7: Tag autocomplete (`tags-on`) och Enhance (`smith-endpoint`, `smith-model`, `smith-key`; presetet, `smith-preset`,
+  står bredvid Enhance i Create; John, 2026-12-14).
   Modulerna fyller sina listor som förut och också när fönstret öppnas (`KajibaSettings.onOpen`); de sparar valet som förut. En
   rubrik i fönstret är `<label for>` (hjälptestet läser namnet så), och ett `>` i en `title` bryter testets läsning.
 - **Hovertext och hjälp** (svitens regler, se Kajibas `CLAUDE.md`): varje grupprubrik har också en

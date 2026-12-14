@@ -265,5 +265,6 @@ test('promptLine: the prompt on one line, how many styles, and the whole prompt 
   assert.equal(Form.promptLine('a', 1).styles, '1 style');
   assert.equal(Form.promptLine('a', 5).styles, '5 styles');
   assert.deepEqual(Form.promptLine(' \n ', 2), { text: 'Write a prompt', styles: '2 styles', title: 'Show the prompt, the negative and the styles (P)' });
-  assert.ok(Form.promptLine('word '.repeat(2000), 0).title.length < 700, 'a long prompt is cut in the hover text');
+  const long = Form.promptLine('word '.repeat(2000), 0);
+  assert.ok(long.title.length < 700 && long.text.length < 610, 'a long prompt is cut, on the line and in the hover text');
 });
