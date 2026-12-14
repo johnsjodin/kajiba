@@ -6,7 +6,7 @@
 // wait for a run under way: the page stops this worker and starts another.
 /* global Work */
 'use strict';
-importScripts('filters.js', 'matte.js', 'work.js');
+importScripts('adjust.js', 'filters.js', 'matte.js', 'work.js');
 
 let source = null;
 

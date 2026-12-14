@@ -273,13 +273,16 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
 - **Alla knappars avstängda läge sätts på ett ställe**, `renderControls()`. Dragläget hålls i
   `drag`, inte i pekarfångsten.
 - **"Visas men är inte tillämpat"**: `adjust` har en `kind`, och tabellen `SHOWN` säger för varje
-  sort (colour, matte, filter) hur den räknas ut (`paint`), om den ändrar något, hur den nollställs,
-  tas undan och ges tillbaka, och vad statusraden säger. Varje åtgärd som ändrar bilden går genom
+  sort (look, matte, cutout) hur den räknas ut (`paint`), om den ändrar något, hur den nollställs,
+  tas undan och ges tillbaka, och vad statusraden säger. **Light and colour och Filters är en sort, `look`, med två delar**
+  (John, 2026-12-14: ett reglage i den ena nollade den andras medan effekten låg kvar): båda räknas ut tillsammans ur lagret som
+  det var, ljuset först. Apply tar båda i ett steg, Reset sin egen del, och Escape och ångra den som ändrades sist
+  (`adjust.part`). Background börjar på lagret som det är och tillämpar därför det visade först (Flatten colours före Background). Varje åtgärd som ändrar bilden går genom
   `begin()`, som först tillämpar det visade som ett eget steg (`settleAdjust(true)`). **En hanterare
   som läser ett fält måste läsa det före `begin()` / `beginShown()`**: tillämpningen ritar om fälten.
 - **Filter och bakgrund räknas ut i en Worker** (John, design.md "Byggordning"), så att sidan aldrig
   fryser och förhandsvisningen ändå är exakt (hela lagret). Sorterna med `offThread` i `SHOWN` går
-  genom `runOffThread`; ljus och färg är snabb och räknas i sidan. `adjust.doneFor` är inställningarna
+  genom `runOffThread`; ljus och färg utan filter är snabb och räknas i sidan. `adjust.doneFor` är inställningarna
   (som JSON) vars resultat ligger i `adjust.out`: bara när de skiljer sig från de nuvarande räknas
   något ut. **En nyare inställning kastar den pågående körningen** genom att stänga workern och
   starta en ny (en körning går inte att avbryta inifrån); svar från en gammal körning släpps

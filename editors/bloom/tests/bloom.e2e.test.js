@@ -108,15 +108,17 @@ test('Bloom in the real app: the wheel, the filters\' own thread, the memory gua
 
   // How many bytes of the active layer differ from what Filters.apply gives on
   // `source` (kept in the page as window.__source), worked out here on the page's thread.
-  const differs = (settings) => page.evaluate((settings) => {
+  // With `colour`: on the source with that light and colour.
+  const differs = (settings, colour) => page.evaluate(({ settings, colour }) => {
     const E = window.ImageEditor;
     const layer = E.state.pix.get(E.state.doc.active);
     const now = layer.getContext('2d').getImageData(0, 0, layer.width, layer.height).data;
-    const want = window.Filters.apply(window.__source, layer.width, layer.height, settings);
+    const source = colour ? window.Adjust.apply(window.__source, colour) : window.__source;
+    const want = window.Filters.apply(source, layer.width, layer.height, settings);
     let n = 0;
     for (let i = 0; i < want.length; i++) if (now[i] !== want[i]) n++;
     return n;
-  }, settings);
+  }, { settings, colour });
 
   await t.test('a blur on 4096 x 4096 runs beside the page, which goes on, and gives what the page would', async () => {
     assert.equal(await open(4096), '4096x4096');
@@ -156,6 +158,31 @@ test('Bloom in the real app: the wheel, the filters\' own thread, the memory gua
     });
     assert.deepEqual(after, { label: 'Filters', status: 'Applied the filters to test', busy: false });
     assert.equal(await differs({ blur: 9 }), 0);
+  });
+
+  await t.test('Light and colour and Filters keep their sliders beside each other, and each is set back by hand', async () => {
+    assert.equal(await open(512), '512x512');
+    const steps = await page.evaluate(() => {
+      const E = window.ImageEditor;
+      const layer = E.state.pix.get(E.state.doc.active);
+      window.__source = layer.getContext('2d').getImageData(0, 0, layer.width, layer.height).data;
+      return E.state.history.entries.length;
+    });
+    const sliders = () => page.evaluate(() => ['adj-brightness', 'fx-noise'].map((id) => document.getElementById(id).value));
+    await slide('adj-brightness', 30);
+    await slide('fx-noise', 20);
+    await watch();
+    assert.deepEqual(await sliders(), ['30', '20']);
+    assert.equal(await differs({ noise: 20 }, { brightness: 30 }), 0, 'the worker does both, as the page would');
+    await slide('adj-brightness', -10);
+    await watch();
+    assert.deepEqual(await sliders(), ['-10', '20']);
+    assert.equal(await differs({ noise: 20 }, { brightness: -10 }), 0, 'from the layer as it was, not on top of the first');
+    await slide('adj-brightness', 0);
+    await slide('fx-noise', 0);
+    await watch();
+    assert.equal(await differs({}), 0, 'both at zero: the layer as it was');
+    assert.equal(await page.evaluate(() => window.ImageEditor.state.history.entries.length), steps, 'and no undo step was made');
   });
 
   await t.test('the memory guard refuses blur at 8192 x 8192 before anything starts', async () => {
