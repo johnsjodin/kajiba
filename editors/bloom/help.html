@@ -116,6 +116,10 @@
   <dd>Goes on without the project: the picture stays as it is, the top bar says <i>No project</i>, Save project and Export ask where again, and the pictures Create makes go in Kajiba's Pictures folder instead of the project's. Nothing is saved or thrown away. With a picture open it is a step: <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings the project back, and <kbd>Ctrl</kbd>+<kbd>Y</kbd> closes it again. Greyed out when there is no project.
     <p class="example"><b>Example:</b> you opened <i>Ada laughing</i> and want to try a few pictures that should not end up there. <span class="ui">Close project</span>: the top bar says <i>No project</i>, and the next picture Create makes is saved in the Pictures folder.</p></dd>
 
+  <dt data-for="btn-picture-save">Save picture</dt>
+  <dd>Saves the picture as it shows, all layers merged, as a PNG in the folder where Create saves its pictures (<kbd>Ctrl</kbd>+<kbd>E</kbd>): the project's <code>image\output</code> when a project is open, else Kajiba's Pictures folder, in a folder for the day. It asks nothing and never writes over a file: the name is the next number and <i>edit</i>, and the line at the bottom says the whole path. The layers are not in the file: that is what Save project is for. For another format, or a place you choose, use Export.
+    <p class="example"><b>Example:</b> you made a picture in Create, sent it to Edit and lightened it a little. Press <kbd>Ctrl</kbd>+<kbd>E</kbd>: <code>00170-edit.png</code> is beside the picture you started from.</p></dd>
+
   <dt data-for="btn-file-export">Export</dt>
   <dd>Writes the finished picture as one file, all layers that show merged, in the format and quality under it (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). With a project it goes straight into the project's <code>image</code> folder, without a dialog; with none it asks where. It is named after the picture with <code>-edit</code> added, and never written over another file: if the name is taken, a number is added. The layers are not in the exported file: that is what Save project is for.
     <p class="example"><b>Example:</b> in the project Ada laughing, the picture 00042-1874 is exported as <code>image/00042-1874-edit.png</code>, and the next export as <code>image/00042-1874-edit-2.png</code>.</p></dd>
@@ -1184,7 +1188,7 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> also redoes. In a box you write in they are the box's own first, and the picture's when the box has nothing to take back.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td>Open a picture file, open a project.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Save the project, save as another or a new project.</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Export the finished picture.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Save the picture where Create saves its own, export the finished picture.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copy the picture, paste a picture.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>I</kbd>, <kbd>Shift</kbd>+<kbd>Backspace</kbd></td><td>Invert the active layer's colours; fill it with the brush colour (Keep the shape as ticked in the Edit menu). Inside the selection if there is one.</td></tr>
   <tr><td><kbd>+</kbd>, <kbd>-</kbd></td><td>Zoom in, zoom out. <kbd>=</kbd> zooms in too: on an English keyboard it is the <kbd>+</kbd> key without Shift.</td></tr>

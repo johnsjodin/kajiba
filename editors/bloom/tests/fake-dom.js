@@ -298,6 +298,14 @@ function fakeKajiba() {
     return removed;
   });
   call('projects', 'export', (name, editor, fileName, data) => writeNew(editorDir(name, editor), fileName, data));
+  // As main/output.js saveEdited, in one folder: the next number among the pictures there.
+  call('files', 'savePicture', (data) => {
+    const failed = kajiba.failWrite('edit.png');
+    if (failed) throw new Error(failed);
+    const dir = kajiba.pictures;
+    return join(dir, writeNew(dir, String(inFolder(dir).length).padStart(5, '0') + '-edit.png', data));
+  });
+  kajiba.pictures = '/pictures/2026-12-14';
   // The names of the files in a folder, for the tests.
   kajiba.list = (dir) => inFolder(dir).map((f) => last(f.path)).sort();
   return kajiba;

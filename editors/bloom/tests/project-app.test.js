@@ -390,6 +390,33 @@ test('Export into the project: the image folder, never over a file, no dialog', 
   assert.deepEqual(Array.from(decodePicture(h.kajiba.get(DIR + '/00042-1874-edit.png')).at(7, 9)), Array.from(patternAt(7, 9)));
 });
 
+test('Save picture: a PNG among Create\'s pictures at once, with what is shown, no dialog, whatever Export\'s format is', async () => {
+  const h = start();
+  await twoLayers(h);
+  h.type('export-format', 'jpeg');
+  h.type('adj-brightness', 20, 'input');
+  await h.key('e', { ctrlKey: true });
+  assert.equal(h.status(), 'Saved /pictures/2026-12-14/00000-edit.png (60 × 40)');
+  assert.equal(h.state.tool, 'brush', 'not the Eraser\'s key');
+  assert.equal(h.state.history.entries[h.state.history.index].label, 'Light and colour', 'what is shown is in it, and a step');
+  assert.equal(h.app.unsaved(), false, 'the picture has left the app');
+  await h.click('btn-picture-save');
+  assert.deepEqual(h.kajiba.list('/pictures/2026-12-14'), ['00000-edit.png', '00001-edit.png']);
+  const saved = Array.from(decodePicture(h.kajiba.get('/pictures/2026-12-14/00000-edit.png')).at(7, 9));
+  assert.notDeepEqual(saved, Array.from(patternAt(7, 9)), 'the light is in the file');
+  assert.equal(h.kajiba.calls.includes('files.saveAs'), false, 'no dialog');
+  assert.equal(h.project.current, null, 'and no project');
+});
+
+test('a picture that could not be saved is said, and the work stays unsaved', async () => {
+  const h = start();
+  await twoLayers(h);
+  h.kajiba.failWrite = () => 'the disk is full';
+  await h.click('btn-picture-save');
+  assert.equal(h.status(), 'Error: Could not save the picture: the disk is full');
+  assert.deepEqual([h.app.unsaved(), h.state.busy], [true, false]);
+});
+
 test('Save each layer and Save mask go into the project when there is one', async () => {
   const h = start();
   await twoLayers(h);

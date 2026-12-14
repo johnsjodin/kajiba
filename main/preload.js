@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('kajiba', {
     saveAs: call('files:saveAs'),
     chooseFolder: call('files:chooseFolder'),
     writeNew: call('files:writeNew'),
+    // savePicture(PNG bytes) writes a picture where Bloom's Create puts its own; returns the file.
+    savePicture: call('files:savePicture'),
     list: call('files:list'),
     numberedFolder: call('files:numberedFolder'),
     recent: call('files:recent'),

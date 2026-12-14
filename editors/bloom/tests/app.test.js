@@ -67,7 +67,7 @@ function start(setup, replace) {
 }
 
 const BUTTONS = [
-  'btn-undo', 'btn-redo', 'btn-copy', 'btn-project-save', 'btn-project-save-as', 'btn-file-export', 'tool-brush', 'tool-eraser', 'tool-pipette', 'tool-move', 'tool-crop',
+  'btn-undo', 'btn-redo', 'btn-copy', 'btn-project-save', 'btn-project-save-as', 'btn-file-export', 'btn-picture-save', 'tool-brush', 'tool-eraser', 'tool-pipette', 'tool-move', 'tool-crop',
   'btn-zoom-fit', 'btn-zoom-100', 'btn-zoom-out', 'btn-zoom-in', 'btn-layer-add', 'btn-layer-duplicate', 'btn-layer-remove',
   'btn-layer-up', 'btn-layer-down', 'btn-merge-down', 'btn-flatten', 'btn-crop-apply', 'btn-crop-clear', 'btn-scale',
   'btn-rotate-left', 'btn-rotate-right', 'btn-flip-h', 'btn-flip-v', 'btn-extend',

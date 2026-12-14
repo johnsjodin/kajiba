@@ -812,6 +812,8 @@ function register() {
     if (!fs.existsSync(Projects.projectDir(root(), project))) throw new Error('The project ' + project + ' is not in ' + root() + ' any more: open another, or close it (File > Close project)');
     return path.join(Projects.editorDir(root(), project, editor), Output.FOLDER);
   }
+  // Bloom's File > Save picture: the picture in Edit, where Create's go (John, 2026-12-14). Returns the file.
+  handle('files:savePicture', (win, data) => Output.saveEdited(picturesFor(win), toBytes(data)));
   // A picture Create held for the Detailer, saved as the page made it (main/runner.js keep): only this page's, once.
   handle('comfy:keep', (win, held, picture, passes) => runner.keep(held, picture === null ? null : String(picture), Array.isArray(passes) ? passes : [], win.webContents));
   // Saved in: File Explorer opens the folder with the picture chosen, only for a picture Bloom saved (John, 2026-12-09).

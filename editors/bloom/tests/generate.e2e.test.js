@@ -167,6 +167,22 @@ test('Create saves in the open project, and after Close project in the Pictures 
   await page.click('#gen-run');
   await made(2);
   assert.deepEqual([files(inProject), files(pictures)], [['00000-7.png'], ['00000-8.png']]);
+  // Save picture in Edit goes where Create's go: here, and in the project when one is open (John, 2026-12-14).
+  const saving = async () => {
+    await page.click('#mode-edit');
+    await page.keyboard.press('Control+E');
+    await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Saved ') && !window.ImageEditor.state.busy);
+    return text(page, 'status');
+  };
+  const said = await saving();
+  assert.deepEqual(files(pictures), ['00000-8.png', '00001-edit.png']);
+  assert.ok(said.startsWith('Saved ' + pictures + path.sep) && said.endsWith('00001-edit.png (8 × 8)'), said);
+  await page.evaluate(() => window.ImageEditor.openProject('Ada laughing'));
+  await saving();
+  assert.deepEqual(files(inProject), ['00000-7.png', '00001-edit.png']);
+  await page.click('#menu-file > summary');
+  await page.click('#btn-close-project');
+  await page.click('#mode-gen');
 
   // Undo and redo in Edit, where the picture is.
   await page.click('#mode-edit');
@@ -185,7 +201,7 @@ test('Create saves in the open project, and after Close project in the Pictures 
   await page.click('#gen-run');
   await page.waitForFunction(() => /any more/.test(document.getElementById('status').textContent));
   assert.equal(await text(page, 'status'), 'The project Ada laughing is not in ' + projects + ' any more: open another, or close it (File > Close project)');
-  assert.deepEqual(files(pictures), ['00000-8.png'], 'not in the Pictures folder either');
+  assert.deepEqual(files(pictures), ['00000-8.png', '00001-edit.png'], 'not in the Pictures folder either');
 });
 
 test('Generate is right under the prompt and the tab is not a button; the run has a meter and a timer; Saved in opens the folder', { skip }, async (t) => {

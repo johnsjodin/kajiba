@@ -622,7 +622,7 @@
     // Opening needs nothing open; saving and exporting need a picture.
     for (const id of ['btn-file-open', 'btn-project-open']) $(id).disabled = state.busy;
     $('btn-close-project').disabled = state.busy || !project();
-    for (const id of ['btn-project-save', 'btn-project-save-as', 'btn-file-export']) $(id).disabled = none;
+    for (const id of ['btn-project-save', 'btn-project-save-as', 'btn-picture-save', 'btn-file-export']) $(id).disabled = none;
     // The format and its quality can be chosen with no image open: Many files
     // saves in them and works without one. Only Export itself needs an image.
     $('export-format').disabled = state.busy;
@@ -1174,6 +1174,25 @@
       setStatus('Exported ' + Values.lastPart(where) + (name ? ' into ' + name : '') + ' (' + made.width + ' × ' + made.height + ', ' + megabytes(made.blob.size) + ')');
     } catch (err) {
       setStatus('Could not export: ' + err.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Save picture: the picture as it shows, as a PNG among the ones Create made today, without a question (John, 2026-12-14).
+  async function savePicture() {
+    if (state.busy || drag || !state.doc) return;
+    closeMenus();
+    settlePending(true);
+    setBusy(true);
+    try {
+      const entry = Undo.current(state.history);
+      const made = await buildImage('png');
+      const where = await window.kajiba.files.savePicture(await bytesOf(made.blob));
+      hasLeft(entry);
+      setStatus('Saved ' + where + ' (' + made.width + ' × ' + made.height + ')');
+    } catch (err) {
+      setStatus('Could not save the picture: ' + err.message, true);
     } finally {
       setBusy(false);
     }
@@ -3514,6 +3533,7 @@
   $('btn-project-save').addEventListener('click', () => saveProject(false));
   $('btn-project-save-as').addEventListener('click', () => saveProject(true));
   $('btn-close-project').addEventListener('click', closeProject);
+  $('btn-picture-save').addEventListener('click', savePicture);
   $('btn-file-export').addEventListener('click', exportImage);
   $('btn-paste').addEventListener('click', pasteFromClipboard);
   $('btn-undo').addEventListener('click', undo);
@@ -3759,6 +3779,7 @@
     if (act === 'openProject') return go(openProjectAsked);
     if (act === 'saveProject') return go(() => saveProject(false));
     if (act === 'saveProjectAs') return go(() => saveProject(true));
+    if (act === 'savePicture') return go(savePicture);
     if (act === 'export') return go(exportImage);
     if (act === 'redo') return text ? orPicture(ev, redo) : go(redo);
     if (act === 'undo') return text ? orPicture(ev, undo) : go(undo);

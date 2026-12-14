@@ -328,8 +328,9 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   sker med `state.busy`, så inget ändras under tiden. **Close project** (`closeProject`) lägger ett ångra-steg med samma lager och
   `crossing` till inget projekt, utan att bilden blir osparad (`savedEntry` följer med när den var sparad), och stannar i Create:
   Create sparar då i Kajibas Pictures-mapp, med ett projekt i `<projekt>\image\output` (huvudprocessens `picturesFor`).
-- **Ctrl+S är Save project** (John), och den färdiga bilden är Export (Ctrl+Shift+E). Export, Copy
-  och Save project räknas som sparat för `unsaved()`.
+- **Ctrl+S är Save project** (John), och den färdiga bilden är Export (Ctrl+Shift+E). **Save picture** (Ctrl+E; John, 2026-12-14)
+  sparar bilden som den syns som PNG där Create sparar sina, utan dialog (`files.savePicture`, `Output.saveEdited`, `00170-edit.png`).
+  Export, Copy, Save picture och Save project räknas som sparat för `unsaved()`.
 - **"Save each layer"** skriver aldrig över: i ett projekt i dess `image/`, utan projekt i en mapp
   som väljs först. Filen heter som lagret (`Batch.layerBase`); bara ett lager med ett namn appen
   själv gav (`Layer N`, `Mask`, `Pasted image`, listan `OWN_NAMES`) får bildens namn framför. Save
