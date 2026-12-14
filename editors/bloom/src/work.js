@@ -1,10 +1,11 @@
-// The shown changes that run on a thread of their own (the filters and the
-// background removal), each as one call, and what such a run may cost. The
+// The shown changes that are worked out as one call (light and colour with
+// the filters, and the background removal), and what such a run may cost. The
 // page and the worker (filters-worker.js) both load this file, so both do
 // exactly the same. No browser APIs; runs in node tests too.
 (function (root) {
   'use strict';
 
+  const Adjust = root.Adjust || require('./adjust.js');
   const Filters = root.Filters || require('./filters.js');
   const Matte = root.Matte || require('./matte.js');
 
@@ -19,12 +20,16 @@
   const LIMIT = 2 * 1024 * 1024 * 1024;
 
   const KINDS = {
-    filter: {
-      run(src, width, height, settings, out) {
-        Filters.apply(src, width, height, settings, out);
+    // Light and colour, then the filters on the layer so changed: { colour, filter }.
+    look: {
+      run(src, width, height, { colour, filter }, out) {
+        if (Filters.isIdentity(filter)) Adjust.apply(src, colour, out);
+        else Filters.apply(Adjust.isIdentity(colour) ? src : Adjust.apply(src, colour), width, height, filter, out);
         return null;
       },
-      bytes: Filters.bytes,
+      // With both, the layer with its light changed is one copy more, for the filters to read.
+      bytes: (width, height, { colour, filter }) => Filters.bytes(width, height, filter)
+        + (Filters.isIdentity(filter) || Adjust.isIdentity(colour) ? 0 : width * height * 4),
     },
     matte: {
       // The page also says how much of the layer the removal makes see-through.

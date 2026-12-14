@@ -1723,7 +1723,6 @@ test('a change of another kind applies the one that is shown first, as its own s
     ['Remove background', (h) => h.click('btn-mat-edge'), 'Light and colour', (h) => h.type('adj-brightness', 20, 'input')],
     ['Remove background', (h) => h.click('btn-mat-edge'), 'Filters', (h) => h.type('fx-scanlines', 40, 'input')],
     ['Light and colour', (h) => h.type('adj-brightness', 20, 'input'), 'Remove background', (h) => h.click('btn-mat-edge')],
-    ['Filters', (h) => h.type('fx-scanlines', 40, 'input'), 'Light and colour', (h) => h.type('adj-hue', 20, 'input')],
     ['Filters', (h) => h.type('fx-scanlines', 40, 'input'), 'Remove background', (h) => h.type('mat-tolerance', 20, 'input')],
   ];
   for (const [first, doFirst, second, doSecond] of cases) {
@@ -2498,9 +2497,219 @@ test('the filters are worked out on their own thread, and a newer setting throws
   assert.equal(h.workers.stopped, 2, 'applied: the worker and its copy of the layer are let go');
 });
 
+// Light and colour and Filters are shown together, worked out from the layer as it was each time (John, 2026-12-14: a slider in the one
+// group set those in the other back to zero while what they had done stayed, so it could not be set back by hand).
+
+const lookOf = (source, width, height, colour, filter) => Filters.apply(Adjust.apply(source, colour), width, height, filter);
+const samePixels = (h, want, why) => assert.ok(Buffer.from(bytesOf(h.state.pix.get(1))).equals(Buffer.from(want)), why);
+
+test('a slider in Filters leaves those in Light and colour as they are, and the other way round', async () => {
+  const orders = {
+    'Light and colour first': (h) => { h.type('adj-brightness', 30, 'input'); h.type('fx-scanlines', 40, 'input'); },
+    'Filters first': (h) => { h.type('fx-scanlines', 40, 'input'); h.type('adj-brightness', 30, 'input'); },
+  };
+  for (const [name, act] of Object.entries(orders)) {
+    const h = start();
+    await h.open(40, 30);
+    const source = bytesOf(h.state.pix.get(1));
+    const steps = h.steps();
+    act(h);
+    assert.deepEqual([h.$('adj-brightness').value, h.$('fx-scanlines').value], ['30', '40'], name);
+    assert.deepEqual([h.$('adj-brightness-out').textContent, h.$('fx-scanlines-out').textContent], ['+30', '40'], name);
+    assert.equal(h.steps(), steps, name + ': nothing is applied on the way');
+    assert.deepEqual(h.disabled(...ADJUST_BUTTONS, ...FX_BUTTONS), new Array(6).fill(false), name);
+    assert.equal(h.status(), 'Light and colour and the filters are shown on pic. Enter or Apply keeps both, Escape drops the '
+      + (name === 'Filters first' ? 'light and colour changes' : 'filters'), name);
+    samePixels(h, lookOf(source, 40, 30, { brightness: 30 }, { scanlines: 40 }), name + ': both are seen, in the same order');
+    // Each is set back by hand, and leaves nothing behind.
+    h.type('adj-brightness', 0, 'input');
+    samePixels(h, Filters.apply(source, 40, 30, { scanlines: 40 }), name + ': the filter alone');
+    assert.equal(h.$('btn-adjust-apply').disabled, true, name);
+    assert.equal(h.$('btn-fx-apply').disabled, false, name);
+    h.type('adj-brightness', 30, 'input');
+    h.type('fx-scanlines', 0, 'input');
+    samePixels(h, Adjust.apply(source, { brightness: 30 }), name + ': the light alone');
+    h.type('adj-brightness', 0, 'input');
+    samePixels(h, source, name + ': the layer as it was');
+    assert.equal(h.app.unsaved(), false, name);
+    assert.equal(h.steps(), steps, name);
+  }
+});
+
+test('Apply in either group, and Enter, keeps both as one undo step', async () => {
+  for (const apply of [(h) => h.click('btn-adjust-apply'), (h) => h.click('btn-fx-apply'), (h) => h.key('Enter')]) {
+    const h = start();
+    await h.open(40, 30);
+    const source = bytesOf(h.state.pix.get(1));
+    h.type('adj-brightness', 30, 'input');
+    h.type('fx-noise', 20, 'input');
+    apply(h);
+    assert.deepEqual(h.state.history.entries.map((e) => e.label), ['Open pic', 'Light and colour, filters']);
+    assert.equal(h.status(), 'Applied light and colour and the filters to pic');
+    samePixels(h, lookOf(source, 40, 30, { brightness: 30 }, { noise: 20 }));
+    assert.deepEqual([h.$('adj-brightness').value, h.$('fx-noise').value], ['0', '0'], 'both start over');
+    h.click('btn-undo');
+    samePixels(h, source, 'one undo takes back both');
+  }
+});
+
+test('Reset drops its own group and leaves the other shown; Redo brings it back', async () => {
+  const h = start();
+  await h.open(40, 30);
+  const source = bytesOf(h.state.pix.get(1));
+  const both = lookOf(source, 40, 30, { brightness: 30 }, { scanlines: 40 });
+  h.type('adj-brightness', 30, 'input');
+  h.type('fx-scanlines', 40, 'input');
+  h.click('btn-adjust-reset');
+  assert.deepEqual([h.$('adj-brightness').value, h.$('fx-scanlines').value], ['0', '40']);
+  samePixels(h, Filters.apply(source, 40, 30, { scanlines: 40 }));
+  assert.equal(h.$('btn-redo').disabled, false);
+  assert.equal(h.$('btn-redo').title, 'Redo: bring the light and colour changes back (Ctrl+Y or Ctrl+Shift+Z)');
+  h.click('btn-redo');
+  assert.deepEqual([h.$('adj-brightness').value, h.$('fx-scanlines').value], ['30', '40']);
+  samePixels(h, both);
+  h.click('btn-fx-reset');
+  assert.deepEqual([h.$('adj-brightness').value, h.$('fx-scanlines').value], ['30', '0']);
+  samePixels(h, Adjust.apply(source, { brightness: 30 }));
+});
+
+test('Escape and undo drop the group changed last, then the other, and Redo brings them back one by one', async () => {
+  for (const drop of [(h) => h.key('Escape'), (h) => h.key('z', { ctrlKey: true })]) {
+    const h = start();
+    await h.open(40, 30);
+    const values = () => [h.$('adj-brightness').value, h.$('fx-scanlines').value];
+    h.type('adj-brightness', 30, 'input');
+    h.type('fx-scanlines', 40, 'input');
+    assert.equal(h.$('btn-undo').title, 'Undo: drop the filters (Ctrl+Z)');
+    drop(h);
+    assert.deepEqual(values(), ['30', '0']);
+    assert.equal(h.$('btn-undo').title, 'Undo: drop the light and colour changes (Ctrl+Z)');
+    drop(h);
+    assert.deepEqual(values(), ['0', '0']);
+    assert.equal(h.app.unsaved(), false);
+    h.key('y', { ctrlKey: true });
+    assert.deepEqual(values(), ['30', '0']);
+    h.key('y', { ctrlKey: true });
+    assert.deepEqual(values(), ['30', '40']);
+    assert.equal(h.$('btn-redo').disabled, true, 'nothing more to bring back');
+    // A new change instead of the second Redo: what was dropped is gone, as a step not redone is.
+    drop(h);
+    h.type('adj-brightness', 10, 'input');
+    assert.equal(h.$('btn-redo').disabled, true);
+    h.key('y', { ctrlKey: true });
+    assert.deepEqual(values(), ['10', '0']);
+    assert.equal(h.steps(), 0);
+  }
+});
+
+test('Compare in either group shows the layer without both', async () => {
+  const h = start();
+  await h.open(40, 30);
+  const source = bytesOf(h.state.pix.get(1));
+  h.type('adj-brightness', 30, 'input');
+  h.type('fx-scanlines', 40, 'input');
+  h.click('btn-fx-compare');
+  samePixels(h, source);
+  assert.deepEqual([h.$('adjust-scope').textContent, h.$('fx-scope').textContent], ['Showing as it was: pic', 'Showing as it was: pic']);
+  h.click('btn-adjust-compare');
+  samePixels(h, lookOf(source, 40, 30, { brightness: 30 }, { scanlines: 40 }));
+});
+
+test('light changed while a filter is worked out: the run under way is thrown away, and the newest of both is drawn', async () => {
+  const h = start();
+  await h.open(40, 30);
+  const source = bytesOf(h.state.pix.get(1));
+  h.workers.hold = true;
+  h.type('fx-blur', 4, 'input');
+  h.type('adj-brightness', 30, 'input');
+  assert.deepEqual([h.workers.started, h.workers.stopped], [2, 1]);
+  h.workers.release();
+  h.flush();
+  samePixels(h, lookOf(source, 40, 30, { brightness: 30 }, { blur: 4 }));
+  // The filter off again: the light alone is worked out in the page, at once.
+  h.type('fx-blur', 0, 'input');
+  assert.equal(h.app.working(), false);
+  samePixels(h, Adjust.apply(source, { brightness: 30 }));
+});
+
+test('a filter turned off while it is worked out, with light shown: its late answer is not drawn', async () => {
+  for (const off of [(h) => h.type('fx-blur', 0, 'input'), (h) => h.click('btn-fx-reset'), (h) => h.key('Escape')]) {
+    const h = start();
+    await h.open(40, 30);
+    const source = bytesOf(h.state.pix.get(1));
+    h.type('adj-brightness', 30, 'input');
+    h.workers.hold = true;
+    h.type('fx-blur', 4, 'input');
+    off(h);
+    h.workers.release();
+    h.flush();
+    assert.equal(h.app.working(), false);
+    assert.deepEqual([h.$('adj-brightness').value, h.$('fx-blur').value], ['30', '0']);
+    samePixels(h, Adjust.apply(source, { brightness: 30 }));
+    h.click('btn-adjust-apply');
+    assert.equal(h.status(), 'Applied light and colour to pic');
+    samePixels(h, Adjust.apply(source, { brightness: 30 }));
+  }
+});
+
+test('back at a setting already worked out while a newer one is under way: the newer one\'s late answer is not drawn', async () => {
+  const h = start();
+  await h.open(40, 30);
+  const source = bytesOf(h.state.pix.get(1));
+  h.type('fx-blur', 4, 'input');
+  h.workers.hold = true;
+  h.type('fx-blur', 8, 'input');
+  h.type('fx-blur', 4, 'input');
+  h.workers.release();
+  h.flush();
+  assert.equal(h.app.working(), false);
+  samePixels(h, Filters.apply(source, 40, 30, { blur: 4 }));
+});
+
+test('what was dropped does not come back once the other group is applied', async () => {
+  const h = start();
+  await h.open(40, 30);
+  h.type('adj-brightness', 30, 'input');
+  h.type('fx-scanlines', 40, 'input');
+  h.click('btn-adjust-reset');
+  h.click('btn-fx-apply');
+  assert.deepEqual(h.state.history.entries.map((e) => e.label), ['Open pic', 'Filters']);
+  assert.equal(h.$('btn-redo').disabled, true);
+  h.key('y', { ctrlKey: true });
+  assert.equal(h.$('adj-brightness').value, '0');
+});
+
+test('with a selection, both groups change only what is selected', async () => {
+  const h = start();
+  await h.open(40, 30);
+  const source = bytesOf(h.state.pix.get(1));
+  selectRect(h, 0, 0, 20, 30);
+  h.type('adj-brightness', 30, 'input');
+  h.type('fx-scanlines', 40, 'input');
+  const want = lookOf(source, 40, 30, { brightness: 30 }, { scanlines: 40 });
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 5, 12), at(want, 40, 5, 12));
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 30, 12), patternAt(30, 12));
+  h.type('adj-brightness', 0, 'input');
+  h.type('fx-scanlines', 0, 'input');
+  samePixels(h, source);
+});
+
+test('light that would not fit in memory beside the filters is refused, and the slider goes back', async () => {
+  const Work = require('../src/work.js');
+  const alone = Work.bytes('look', 40, 30, { filter: { blur: 8 } });
+  const h = start(null, { Work: { ...Work, LIMIT: alone } });
+  await h.open(40, 30);
+  h.type('fx-blur', 8, 'input');
+  assert.equal(h.$('fx-blur').value, '8', 'the filter alone fits');
+  h.type('adj-brightness', 30, 'input');
+  assert.equal(h.$('adj-brightness').value, '0');
+  assert.match(h.status(), /^Error: Not enough memory for the light and colour changes and filters at 40 × 30/);
+  assert.equal(h.$('fx-blur').value, '8', 'and the filter stays');
+});
+
 test('when two runs do not fit in memory together, a newer setting waits for the run under way', async () => {
   const Work = require('../src/work.js');
-  const need = Work.bytes('filter', 40, 30, { blur: 8 });
+  const need = Work.bytes('look', 40, 30, { filter: { blur: 8 } });
   // Room for one run of this size, not for two: a stopped worker frees its memory only later.
   const h = start(null, { Work: { ...Work, LIMIT: Math.floor(need * 1.5) } });
   await h.open(40, 30);

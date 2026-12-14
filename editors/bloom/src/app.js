@@ -281,12 +281,12 @@
   }
 
   function redo() {
-    // Nothing is redone over changes that are only shown; changes that were
-    // just dropped come back first.
-    if (state.busy || drag || adjust || xformActive()) return;
+    // Changes that were just dropped come back first, also beside those of the
+    // other group that are still shown; no step is redone over shown changes.
+    if (state.busy || drag || xformActive() || (adjust && !droppedAdjust)) return;
     dropTransform(true);
     if (droppedAdjust && bringBackAdjust()) return;
-    if (!Undo.canRedo(state.history)) return;
+    if (adjust || !Undo.canRedo(state.history)) return;
     state.history = Undo.redo(state.history);
     const redone = Undo.current(state.history);
     restore(redone);
@@ -565,9 +565,9 @@
 
     $('btn-paste').disabled = state.busy;
     $('btn-undo').disabled = state.busy || !(adjust || xformActive() || Undo.canUndo(state.history));
-    $('btn-redo').disabled = state.busy || !!adjust || xformActive() || !(droppedAdjust || Undo.canRedo(state.history));
+    $('btn-redo').disabled = state.busy || xformActive() || !(droppedAdjust || (!adjust && Undo.canRedo(state.history)));
     let undoTitle = 'Undo (Ctrl+Z)';
-    if (adjust) undoTitle = 'Undo: drop the ' + SHOWN[adjust.kind].what + ' (Ctrl+Z)';
+    if (adjust) undoTitle = 'Undo: drop the ' + SHOWN[adjust.part].what + ' (Ctrl+Z)';
     else if (xformActive()) undoTitle = 'Undo: put what is selected back where it was (Ctrl+Z)';
     $('btn-undo').title = undoTitle;
     // The selection: what there is to act on, and whether the layer can take it.
@@ -583,7 +583,7 @@
     for (const id of TRANSFORM_BOXES) $(id).disabled = !selLayer;
     $('btn-xf-apply').disabled = state.busy || !xformActive();
     $('btn-xf-cancel').disabled = state.busy || !xformActive();
-    $('btn-redo').title = droppedAdjust ? 'Redo: bring the ' + SHOWN[droppedAdjust.kind].what + ' back (Ctrl+Y or Ctrl+Shift+Z)' : 'Redo (Ctrl+Y or Ctrl+Shift+Z)';
+    $('btn-redo').title = droppedAdjust ? 'Redo: bring the ' + SHOWN[droppedAdjust.part].what + ' back (Ctrl+Y or Ctrl+Shift+Z)' : 'Redo (Ctrl+Y or Ctrl+Shift+Z)';
     // Light and colour work on a layer that shows; what is only shown so far can be applied, dropped or compared.
     const adjustable = !none && Layers.activeLayer(doc).visible;
     for (const key of ADJUST_SLIDERS) $('adj-' + key).disabled = !adjustable;
@@ -1847,11 +1847,15 @@
 
   // The changes are shown on the active layer at once, but are not part of it
   // until they are applied. While they are only shown, `adjust` holds what is
-  // needed to redraw them: { kind, layerId, source, out, compare }. Light and
-  // colour is one kind; the others are further down (SHOWN).
+  // needed to redraw them: { kind, part, layerId, source, out, compare }. The
+  // kinds are further down (SHOWN). Light and colour and Filters are the two
+  // parts of one kind, `look`: both are shown at once and worked out from
+  // `source` together, so that a slider in the one group never touches those in
+  // the other (John, 2026-12-14). `part` is the group changed last, which undo
+  // and Escape drop first; a kind with one group is its own part.
   let adjust = null;
   let adjSettings = Adjust.defaults();   // what the sliders and the curves say
-  let droppedAdjust = null;              // changes just dropped, which Redo brings back: { kind, layerId, settings }
+  let droppedAdjust = null;              // changes just dropped, which Redo brings back: { kind, part, layerId, settings, next (those dropped before them) }
   let curvePoint = 0;                    // the selected point of the curve shown
   let curveDrag = false;
   let adjustQueued = false;
@@ -1884,13 +1888,20 @@
     if (adjust.doneFor !== settingsKey(adjust)) {
       if (!now && SHOWN[adjust.kind].offThread && runOffThread(adjust)) return;
       paintHere(adjust);
+    } else {
+      dropRun(adjust); // back at the settings worked out last, while newer ones were under way
     }
     drawAdjust();
   }
 
+  // Stops the run under way for `a`: its answer is not needed now, and would be drawn over what is shown.
+  function dropRun(a) {
+    if (worker && worker.of === a && worker.job && worker.key !== settingsKey(a)) stopWorker();
+  }
+
   // The changes worked out here, on the page's own thread.
   function paintHere(a) {
-    if (worker && worker.of === a && worker.job) stopWorker(); // its answer is not needed now
+    if (worker && worker.of === a && worker.job) stopWorker(); // worked out here instead
     SHOWN[a.kind].paint(a.source, a.out);
     a.doneFor = settingsKey(a);
   }
@@ -1968,7 +1979,7 @@
   // The filters and the background removal run in a Worker
   // (src/filters-worker.js), so that the page never freezes while they work,
   // and the preview stays exact (the whole layer at full size). Light and
-  // colour is quick and is worked out here. A newer setting throws away the
+  // colour alone is quick and is worked out here. A newer setting throws away the
   // run under way: a run cannot be broken off, so the worker is stopped and a
   // new one started. Where no worker can be started, everything is worked out
   // here, as it was before.
@@ -2098,19 +2109,20 @@
 
   // A run that would need more memory than Work.LIMIT is refused before it
   // starts, with a word in the status line. True when it is refused.
-  function overBudget(kind, settings) {
+  function overBudget(kind, settings, what = SHOWN[kind].what) {
     const { width, height } = state.doc;
     const need = Work.bytes(kind, width, height, settings);
     if (need <= Work.LIMIT) return false;
     const GIB = 1024 * 1024 * 1024;
     const amount = (bytes) => (bytes >= GIB ? (bytes / GIB).toFixed(1) + ' GB' : megabytes(bytes));
-    setStatus('Not enough memory for the ' + SHOWN[kind].what + ' at ' + width + ' × ' + height + ': about ' + amount(need)
+    setStatus('Not enough memory for the ' + what + ' at ' + width + ' × ' + height + ': about ' + amount(need)
       + ' would be needed, and Bloom stops at ' + amount(Work.LIMIT) + '. Scale the picture down first (Image, Scale)', true);
     return true;
   }
 
-  // A control of one kind has changed; that kind's settings already hold the new values.
-  function adjustChanged(kind = 'colour') {
+  // A control of one group (`part`) has changed; that group's settings already hold the new values.
+  function adjustChanged(part = 'colour') {
+    const kind = kindOf(part);
     droppedAdjust = null;
     // Changes of another kind that are only shown are applied first.
     if (adjust && adjust.kind !== kind) settleAdjust(true);
@@ -2120,7 +2132,7 @@
         showOriginal(adjust.layerId);
         adjust = null;
         stopWorker();
-        setStatus(words.nothing);
+        setStatus(SHOWN[part].nothing);
       }
     } else {
       if (!adjust) {
@@ -2131,6 +2143,7 @@
         try {
           adjust = {
             kind,
+            part,
             layerId: id,
             source: snap.getContext('2d').getImageData(0, 0, snap.width, snap.height),
             out: snap.getContext('2d').createImageData(snap.width, snap.height),
@@ -2142,9 +2155,12 @@
         }
       }
       if (adjust) {
+        adjust.part = partShown(part);
         adjust.compare = false;
         queueAdjust();
-        setStatus(words.shown((state.sel ? 'what is selected on ' : '') + Layers.get(state.doc, adjust.layerId).name));
+        setStatus(SHOWN[part].changes()
+          ? words.shown((state.sel ? 'what is selected on ' : '') + Layers.get(state.doc, adjust.layerId).name)
+          : SHOWN[part].nothing);
       }
     }
     renderShown();
@@ -2158,11 +2174,12 @@
     if (!adjust) return false;
     showAdjust(false, true);
     const { layerId: id, kind } = adjust;
+    const { label, applied } = SHOWN[kind]; // read before the reset: what is shown decides the words
     adjust = null;
     stopWorker();
     SHOWN[kind].reset();
-    commit(SHOWN[kind].label, [id]);
-    const said = SHOWN[kind].applied + Layers.get(state.doc, id).name;
+    commit(label, [id]);
+    const said = applied + Layers.get(state.doc, id).name;
     setStatus(said);
     if (onTheWay) {
       statusPrefix = said + '. ';
@@ -2171,20 +2188,26 @@
     return true;
   }
 
-  // Drops the changes: the layer is as it was, and everything is back at zero.
-  // Redo brings them back, until something else is done.
-  function dropAdjust(kindOfGroup) {
-    const kind = adjust ? adjust.kind : kindOfGroup || 'colour';
-    if (adjust) {
-      droppedAdjust = { kind, layerId: adjust.layerId, settings: SHOWN[kind].take() };
+  // Drops the changes of one group: `group`, or the one changed last. Its
+  // controls are back at zero, and what the other group shows stays; with
+  // nothing left the layer is as it was. Redo brings them back, until something
+  // else is done.
+  function dropAdjust(group) {
+    const part = group || (adjust ? adjust.part : 'colour');
+    if (adjust) droppedAdjust = { kind: adjust.kind, part, layerId: adjust.layerId, settings: SHOWN[adjust.kind].take(), next: droppedAdjust };
+    SHOWN[part].reset();
+    if (adjust && SHOWN[adjust.kind].changes()) {
+      adjust.part = partShown(part);
+      adjust.compare = false;
+      queueAdjust();
+    } else if (adjust) {
       showOriginal(adjust.layerId);
       adjust = null;
       stopWorker();
     }
-    SHOWN[kind].reset();
     renderShown();
     renderControls();
-    setStatus(SHOWN[kind].dropped + (droppedAdjust ? '. Redo brings the changes back' : ''));
+    setStatus(SHOWN[part].dropped + (droppedAdjust ? '. Redo brings the changes back' : ''));
   }
 
   // Redo after a drop: the same changes, shown again. False when there is nothing to bring back.
@@ -2193,9 +2216,12 @@
     droppedAdjust = null;
     if (!dropped || !canAdjust() || state.doc.active !== dropped.layerId) return false;
     SHOWN[dropped.kind].give(dropped.settings);
-    adjustChanged(dropped.kind);
-    if (adjust) setStatus(SHOWN[dropped.kind].back);
-    return !!adjust;
+    adjustChanged(dropped.part);
+    if (!adjust) return false;
+    droppedAdjust = dropped.next; // what was dropped before it can come back too
+    renderControls();
+    setStatus(SHOWN[dropped.part].back);
+    return true;
   }
 
   const signed = (v) => (v > 0 ? '+' : '') + v;
@@ -2307,9 +2333,17 @@
 
   function setCurve(points, index) {
     if (!beginShown('colour')) return;
-    adjSettings = { ...adjSettings, curves: { ...adjSettings.curves, [curveChannel()]: points } };
-    curvePoint = index;
-    adjustChanged();
+    if (setColour({ ...adjSettings, curves: { ...adjSettings.curves, [curveChannel()]: points } }, index)) return;
+    renderAdjust();
+  }
+
+  // New light and colour settings, and the curve point that is then selected. False when there is no room for them beside the filters.
+  function setColour(next, point = curvePoint) {
+    if (!lookFits(next, fxSettings)) return false;
+    adjSettings = next;
+    curvePoint = point;
+    adjustChanged('colour');
+    return true;
   }
 
   // The first and the last point hold the curve's ends: they move but do not go.
@@ -2341,12 +2375,7 @@
     $('adj-' + key).addEventListener('input', () => {
       // The value is read first: putting down another kind of change redraws the sliders.
       const value = $('adj-' + key).value;
-      if (beginShown('colour')) {
-        adjSettings = Adjust.clean({ ...adjSettings, [key]: value });
-        adjustChanged();
-      } else {
-        renderAdjust(); // puts the slider back
-      }
+      if (!beginShown('colour') || !setColour(Adjust.clean({ ...adjSettings, [key]: value }))) renderAdjust(); // puts the slider back
     });
   }
 
@@ -2446,8 +2475,8 @@
   // ---------- background and filters ----------
 
   // Removing a background and the simple filters are shown before they are
-  // applied in the same way as light and colour (see `adjust` above): each is a
-  // kind of shown change, with its own settings and its own words.
+  // applied in the same way as light and colour (see `adjust` above): each has
+  // its own settings and its own words.
 
   const MATTE_SLIDERS = ['tolerance', 'softness'];
   const FILTER_SLIDERS = ['pixel', 'flatten', 'blur', 'sharpen', 'noise', 'scanlines', 'gap'];
@@ -2462,11 +2491,35 @@
   let cutKept = null;        // the last one, for Redo after Reset
   let cuts = 0;
 
+  // The kinds (`look`, `matte`, `cutout`), and the two parts of `look`, `colour`
+  // and `filter`, which have words and settings but are worked out by it.
+  const LOOK = ['colour', 'filter'];
+  const kindOf = (part) => (LOOK.includes(part) ? 'look' : part);
+  const lookShown = () => LOOK.filter((part) => SHOWN[part].changes());
+  // Whether these settings fit in memory together; the status line says it when they do not.
+  const lookFits = (colour, filter) => !overBudget('look', { colour, filter },
+    Adjust.isIdentity(colour) ? SHOWN.filter.what : SHOWN.colour.what + ' and ' + SHOWN.filter.what);
+  // The group that counts as changed last: `part`, or the other one when `part` changes nothing any more.
+  const partShown = (part) => (SHOWN[part].changes() ? part : lookShown()[0]);
+
   const SHOWN = {
+    look: {
+      get label() { return lookShown().length > 1 ? 'Light and colour, filters' : SHOWN[lookShown()[0]].label; },
+      get what() { return lookShown().map((part) => SHOWN[part].what).join(' and '); },
+      get applied() { return lookShown().length > 1 ? 'Applied light and colour and the filters to ' : SHOWN[lookShown()[0]].applied; },
+      get offThread() { return SHOWN.filter.changes(); }, // light and colour alone is quick
+      paint: (source, out) => { Work.run('look', source.data, source.width, source.height, SHOWN.look.take(), out.data); },
+      changes: () => lookShown().length > 0,
+      reset() { for (const part of LOOK) SHOWN[part].reset(); },
+      take: () => ({ colour: SHOWN.colour.take(), filter: SHOWN.filter.take() }),
+      give(settings) { for (const part of LOOK) SHOWN[part].give(settings[part]); },
+      shown: (where) => (lookShown().length > 1
+        ? 'Light and colour and the filters are shown on ' + where + '. Enter or Apply keeps both, Escape drops the ' + SHOWN[adjust.part].what
+        : SHOWN[lookShown()[0]].shown(where)),
+    },
     colour: {
       label: 'Light and colour',
       what: 'light and colour changes',
-      paint: (source, out) => Adjust.apply(source.data, adjSettings, out.data),
       changes: () => !Adjust.isIdentity(adjSettings),
       reset() {
         adjSettings = Adjust.defaults();
@@ -2527,8 +2580,6 @@
     filter: {
       label: 'Filters',
       what: 'filters',
-      offThread: true,
-      paint: (source, out) => Work.run('filter', source.data, source.width, source.height, fxSettings, out.data),
       changes: () => !Filters.isIdentity(fxSettings),
       reset() { fxSettings = Filters.defaults(); },
       take: () => fxSettings,
@@ -2541,7 +2592,7 @@
     },
   };
 
-  const shownIs = (kind) => !!adjust && adjust.kind === kind;
+  const shownIs = (part) => !!adjust && adjust.kind === kindOf(part) && SHOWN[part].changes();
   // The Background group's Apply, Reset and Compare serve both its kinds: a colour taken away, and a model's mask.
   function backgroundShown() { return shownIs('matte') || shownIs('cutout'); }
 
@@ -2559,12 +2610,12 @@
     setStatus(adjust.compare ? 'Showing the layer as it was. Press Compare again for the changes' : 'Showing the changes');
   }
 
-  // A change in one of these groups: light and colour changes that are only
+  // A change in one of these groups: changes of another kind that are only
   // shown, or a selection being moved, are put down first.
-  function beginShown(kind) {
+  function beginShown(part) {
     if (!canAdjust()) return false;
     setPeek(false);
-    if (adjust && adjust.kind !== kind) settleAdjust(true);
+    if (adjust && adjust.kind !== kindOf(part)) settleAdjust(true);
     settleTransform(true);
     return true;
   }
@@ -2813,7 +2864,7 @@
         return;
       }
       const next = Filters.clean({ ...fxSettings, [key]: value });
-      if (overBudget('filter', next)) {
+      if (!lookFits(adjSettings, next)) {
         renderFilters();
         return;
       }
