@@ -601,7 +601,7 @@ test('trigger words chosen in the gallery: the row adds only those when generati
   await page.click('#gen-run');
   await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 15000 });
   const texts = () => fs.readFileSync(t.asked, 'utf8').split('\n').filter((l) => l.startsWith('GRAPH ')).map((l) => Object.values(JSON.parse(l.slice(6).split(' EXTRA ')[0])).filter((n) => n.class_type === 'CLIPTextEncode').map((n) => n.inputs.text));
-  assert.deepEqual(texts().at(-1), ['a woman, eve, armour']);
+  assert.deepEqual(texts().at(-1), ['a woman, eve, armour', '']);
 
   // Later: swimsuit in armour's place, given to the row; the gallery shows the row's choice when the LoRA is shown again.
   await page.click('#gen-gallery');
@@ -624,7 +624,7 @@ test('trigger words chosen in the gallery: the row adds only those when generati
   assert.equal(await page.getAttribute('#gen-loras li .gen-lora-words', 'title'), 'Trigger words this row adds when generating, chosen in the gallery: eve, swimsuit');
   await page.click('#gen-run');
   await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 2, null, { timeout: 15000 });
-  assert.deepEqual(texts().at(-1), ['a woman, eve, swimsuit']);
+  assert.deepEqual(texts().at(-1), ['a woman, eve, swimsuit', '']);
 
   // All words again: none chosen, and the row's mark goes.
   await page.click('#gen-gallery');

@@ -60,6 +60,7 @@
   function render() {
     const button = $('btn-mat-model');
     button.textContent = job ? 'Cancel' : 'With a model';
+    button.classList.toggle('stops', !!job);
     const why = job ? null : blocked();
     button.disabled = !job && (Ed.busy() || !!why);
     button.title = job ? 'Stop the model (Escape): the layer stays as it is' : why ? TITLE + '. ' + why : TITLE + (model ? '. Model: ' + Form.stem(model) : '');

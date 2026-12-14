@@ -54,6 +54,7 @@ test('Generate makes pictures with the workflow and the boxes, shows them, names
   assert.deepEqual(await page.evaluate(() => [...document.getElementById('gen-sampler').options].map((o) => o.value)), ['euler', 'euler_ancestral', 'dpmpp_2m']);
   assert.equal(await page.isVisible('#gen-files-missing'), false);
   assert.match(await page.getAttribute('#gen-negative', 'class'), /unused/, 'CFG 1: the negative does nothing');
+  assert.equal(await page.getAttribute('#gen-negative', 'placeholder'), 'Used with CFG above 1');
 
   // A box out of bounds is said in the status line at the bottom, as Edit's are, and the box is marked; nothing is sent. Generate's
   // messages stood under the LoRA list, and the status line said Edit's "Ready" (uicheck 2026-12-09, M8).
@@ -239,10 +240,10 @@ test('Steps and CFG have sliders that follow their boxes; the prompt and the neg
   await page.selectOption('#gen-workflow', 'SDXL: text to image');
   assert.deepEqual([await page.inputValue('#gen-prompt'), await page.inputValue('#gen-negative')], ['a fox in the rain', 'blurry, text']);
   await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
-  assert.equal(await page.inputValue('#gen-prompt'), 'a fox in the rain');
+  assert.deepEqual([await page.inputValue('#gen-prompt'), await page.inputValue('#gen-negative')], ['a fox in the rain', 'blurry, text'], 'Krea 2 has one too (John, 2026-12-14)');
   assert.deepEqual([await page.inputValue('#gen-steps'), await slider('gen-steps')], ['12', '12'], 'the rest is the workflow\'s own, as left there');
   await page.selectOption('#gen-workflow', 'Illustrious: text to image');
-  assert.equal(await page.inputValue('#gen-negative'), 'blurry, text', 'Krea has no negative to bring: Illustrious keeps its own');
+  assert.equal(await page.inputValue('#gen-negative'), 'blurry, text', 'and back');
   assert.deepEqual(errors, []);
 });
 
@@ -652,8 +653,7 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
   assert.deepEqual([await text(page, 'gen-hr-out'), await page.getAttribute('#gen-hr-out', 'title')], ['', 'The size Hires fix ends at, while it is on. Hires width must be from 0 to 8192']);
   await page.fill('#gen-hr-width', '0');
   // A prompt of its own, under More and kept with the workflow, is said in the heading (security review 2026-12-10-hires, 1).
-  // (Krea 2 has no negative: its box is hidden.)
-  assert.equal(await page.isVisible('#gen-hr-negative'), false);
+  assert.equal(await page.isVisible('#gen-hr-negative'), true);
   await page.fill('#gen-hr-prompt', 'fur');
   assert.equal(await text(page, 'gen-hr-out'), 'to 2048 × 1536, own prompt');
   await page.fill('#gen-hr-prompt', ' ');
@@ -818,13 +818,13 @@ test('styles from Forge, Take from prompt and the LoRA list make the prompt Comf
   await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 15000 });
   const graph = JSON.parse(fs.readFileSync(log, 'utf8').split('\n').find((l) => l.startsWith('GRAPH ')).slice(6).split(' EXTRA ')[0]);
   const texts = Object.values(graph).filter((n) => n.class_type === 'CLIPTextEncode').map((n) => n.inputs.text);
-  assert.deepEqual(texts, ['a red fox, sharp focus, detailtrig']);
+  assert.deepEqual(texts, ['a red fox, sharp focus, detailtrig', '']);
   const chain = Object.values(graph).filter((n) => /^Lora/.test(n.class_type)).map((n) => [n.inputs.lora_name, n.inputs.strength_model]);
   assert.deepEqual(chain, [['WarmLightSlider-KREA2_v1.safetensors', 0.4], ['Detailer-KREA2.safetensors', 0.7]]);
 
   // The styles and rows are kept with the workflow.
   await page.reload();
-  await page.waitForFunction(() => document.querySelectorAll('#gen-styles .chip').length === 1 && document.querySelectorAll('#gen-loras li').length === 3);
+  await page.waitForFunction(() => document.querySelectorAll('#gen-styles .chip').length === 1 && document.querySelectorAll('#gen-loras li').length === 2);
   assert.deepEqual(errors, []);
 });
 
@@ -848,7 +848,7 @@ test('Load workflow makes a ComfyUI workflow one of Bloom\'s: the guess shown, w
   const rows = await page.$$eval('#gen-load-fields .gen-load-label', (els) => els.map((e) => e.textContent));
   assert.deepEqual(rows, ['Prompt', 'Negative', 'Model', 'Text encoders', 'VAE', 'Width', 'Height', 'Batch', 'Sampler', 'Scheduler', 'Steps', 'CFG', 'Seed', 'Denoise']);
   assert.equal(await page.$eval('[data-key="prompt"] select', (s) => s.selectedOptions[0].textContent), 'CLIPTextEncode: text = ""');
-  assert.equal(await page.$eval('[data-key="negative"] select', (s) => s.value), '-1', 'Krea 2 zeroes the negative: no field of its own');
+  assert.equal(await page.$eval('[data-key="negative"] select', (s) => s.selectedOptions[0].textContent), 'Negative: text = ""', 'Krea 2 zeroes the negative: a text in its place');
   // Steps not shown; a name another workflow has is refused, in the box.
   await page.selectOption('[data-key="steps"] select', '-1');
   await page.fill('#gen-load-name', 'Krea 2 Turbo: text to image');
@@ -945,7 +945,7 @@ test('PNG Info takes a Forge picture\'s settings into the boxes, its LoRA tag as
   const rows = await ask(forge);
   assert.equal(rows.Sampler, 'Sampler euler_ancestral');
   assert.equal(rows.Model, 'Model Krea2_Turbo_convrot_int8mixed');
-  assert.equal(rows['Negative prompt'], 'Not in this workflow', 'Krea 2 has no negative');
+  assert.equal(rows['Negative prompt'], 'Negative');
   assert.match(rows.Seed, /will not be the same/);
   assert.equal(rows.Spectrum, 'Not in Bloom');
   await page.click('#gen-png-use');
@@ -1322,7 +1322,11 @@ test('Create fits its panel: the prompt box gives way to a long note and gets it
   };
   const fits = () => document.getElementById('gen-panel').scrollHeight <= document.getElementById('gen-panel').clientHeight;
   const promptIs = (h) => Math.round(document.getElementById('gen-prompt').getBoundingClientRect().height) === h;
-  const krea = await until(fits);
+  const first = await until(fits);
+  // With no LoRA there is room to spare (no row is kept for one): the prompt takes all of it with End, and so has some to give.
+  await page.focus('#gen-prompt-split');
+  await page.keyboard.press('End');
+  const krea = await until((h) => document.getElementById('gen-prompt').getBoundingClientRect().height > h + 8, first.prompt);
   assert.deepEqual([krea.over, krea.listInside], [0, true]);
   await page.selectOption('#gen-workflow', 'Qwen-Image 2.1: text to image');
   await page.waitForFunction(() => !document.getElementById('gen-files-missing').hidden);
@@ -1332,7 +1336,7 @@ test('Create fits its panel: the prompt box gives way to a long note and gets it
     const p = document.getElementById('gen-panel');
     return p.scrollHeight <= p.clientHeight && document.getElementById('gen-prompt').getBoundingClientRect().height < h - 1;
   }, krea.prompt);
-  assert.ok(qwen.list >= 62 && qwen.listInside, 'the LoRA list keeps its row: ' + JSON.stringify(qwen));
+  assert.ok(qwen.listInside, JSON.stringify(qwen));
   assert.ok(qwen.prompt >= 80, 'the prompt gave way, to its least at most: ' + JSON.stringify([krea, qwen]));
   await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
   await page.waitForFunction(() => document.getElementById('gen-files-missing').hidden);
@@ -1342,7 +1346,7 @@ test('Create fits its panel: the prompt box gives way to a long note and gets it
   // ta"). Its scroll bar leaves Add LoRA inside the panel (UX review 2026-12-11-7, M1: it went 6 px under it).
   await page.focus('#gen-prompt-split');
   await page.keyboard.press('End');
-  const fitted = await until((h) => document.getElementById('gen-prompt').getBoundingClientRect().height > h + 8, krea.prompt);
+  const fitted = await until(promptIs, krea.prompt);
   assert.equal(fitted.over, 0, 'End: as tall as fits');
   const handleAt = await page.$eval('#gen-prompt-split', (s) => s.getBoundingClientRect().toJSON());
   await page.mouse.move(handleAt.x + 20, handleAt.y + 4);
@@ -1693,5 +1697,68 @@ test('Cancel while the Detailer works saves the picture as it came, without the 
   await page.waitForFunction(() => document.getElementById('gen-workflow').value);
   assert.equal(await page.isChecked('#gen-ad-on'), true);
   assert.equal(await page.getAttribute('#gen-tab-detail', 'aria-selected'), 'true');
+  assert.deepEqual(errors, []);
+});
+
+// John, 2026-12-14: "Det borde inte finnas några Lora-fält från början om ingen Lora är laddad."
+test('there is a LoRA row only for a LoRA: one whose list is closed with nothing chosen goes, and is never kept', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  const rows = () => page.$$eval('#gen-loras li', (els) => els.map((li) => li.querySelector('.gen-lora-name').textContent));
+  const focused = () => page.evaluate(() => document.activeElement.id);
+  const promptHigh = () => page.$eval('#gen-prompt', (b) => b.getBoundingClientRect().height);
+  assert.deepEqual(await rows(), []);
+  assert.equal(await page.$eval('#gen-loras', (l) => l.getBoundingClientRect().height < 62 || getComputedStyle(l, '::before').content === 'none'), true);
+  await page.focus('#gen-prompt-split');
+  await page.keyboard.press('End');
+  const high = await promptHigh();
+
+  await page.click('#gen-lora-add');
+  assert.equal((await rows()).length, 1, 'a row while the list is open');
+  await page.waitForFunction((h) => document.getElementById('gen-prompt').getBoundingClientRect().height <= h - 61, high);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await rows(), []);
+  assert.equal(await focused(), 'gen-lora-add');
+  // A click outside, and Add LoRA again from the keyboard with the list open.
+  await page.click('#gen-lora-add');
+  await page.click('#gen-w');
+  assert.deepEqual(await rows(), []);
+  assert.equal(await focused(), 'gen-w');
+  await page.click('#gen-lora-add');
+  await page.focus('#gen-lora-add');
+  await page.keyboard.press('Enter');
+  assert.equal((await rows()).length, 1);
+
+  // Left with the list open, the row is not kept; one kept by an earlier Bloom does not come back.
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('gen-workflow').value);
+  assert.deepEqual(await rows(), []);
+  assert.equal(await page.evaluate(() => Object.values(localStorage).some((v) => /"loras":\[\{/.test(v))), false);
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => /"byWorkflow"/.test(localStorage.getItem(k))), kept = JSON.parse(localStorage.getItem(key));
+    for (const one of Object.values(kept.byWorkflow)) one.loras = [{ name: '', on: true, weight: '1' }, { name: 'Detailer-KREA2.safetensors', on: true, weight: '0.5' }];
+    window.addEventListener('pagehide', () => localStorage.setItem(key, JSON.stringify(kept)));
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.querySelectorAll('#gen-loras li').length);
+  assert.deepEqual(await rows(), ['Detailer-KREA2']);
+  await page.click('#gen-loras .ic-x');
+  assert.deepEqual(await rows(), []);
+  await page.waitForFunction((h) => document.getElementById('gen-prompt').getBoundingClientRect().height === h, high); // as high as before
+  assert.deepEqual(errors, []);
+});
+
+// John, 2026-12-14: "Cancel-knappen efter att ha tryckt Generate är grå, den borde vara röd och stå ut mer."
+test('Cancel is red where Generate stood and as large, and a double click on Generate starts one run and does not stop it', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--step 150');
+  const look = () => page.$eval('#gen-run', (b) => ({ said: b.textContent, colour: getComputedStyle(b).backgroundColor, high: b.offsetHeight }));
+  const before = await look();
+  await page.fill('#gen-prompt', 'a fox');
+  await page.dblclick('#gen-run');
+  const during = await look();
+  assert.deepEqual([during.said, during.colour, during.high], ['Cancel', 'rgb(176, 24, 24)', before.high]);
+  await page.waitForFunction(() => /^Step/.test(document.getElementById('gen-progress').textContent));
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate');
+  assert.deepEqual(await look(), before);
   assert.deepEqual(errors, []);
 });

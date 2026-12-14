@@ -33,6 +33,9 @@
   --accent: #e8e8e8;
   --accent-text: #131313;
   --playhead: #ff6b6b;
+  --stop: #b01818;       /* the button that stops a run (John, 2026-12-14: red, to stand out) */
+  --stop-text: #ffffff;
+  --stop-edge: #ff8f8f;
   --control-h: 30px;
   --font: "Inter", system-ui, sans-serif;
   --font-name: "Science Gothic", var(--font);

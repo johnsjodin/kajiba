@@ -11,9 +11,9 @@ const KREA = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'main', 'work
 
 test('the guess finds what was written by hand for Krea 2, and the denoise too', () => {
   const d = Guess.guess(KREA.graph, 'Krea');
-  assert.deepEqual(d.controls, { ...KREA.controls, denoise: { node: '3', input: 'denoise' } });
+  assert.deepEqual(d.controls, { ...KREA.controls, denoise: { node: '3', input: 'denoise' }, negative: { node: '13', input: 'text' } });
   assert.deepEqual([d.loras, d.outputs, d.family, d.kind], [KREA.loras, KREA.outputs, 'krea2', 'generate']);
-  assert.equal(d.fields.negative.guess, -1, 'the negative is zeroed: no field of its own');
+  assert.equal(d.fields.negative.list[d.fields.negative.guess].node, '13', 'the negative was zeroed: it is a text now (main/negative.js)');
   const file = Guess.finish(d, { from: 'krea.json', when: '2026-12-09' });
   assert.deepEqual(Workflow.read(JSON.stringify(file)).controls, file.controls, 'what it makes reads as a Bloom workflow');
 });

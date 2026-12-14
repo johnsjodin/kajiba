@@ -694,14 +694,15 @@
             <button id="gen-style-add" class="ic-text ic-plus" aria-haspopup="dialog" title="Choose styles: text they add to the prompt and the negative when it is sent">Style</button>
             <button id="gen-style-more" aria-haspopup="dialog" title="The chosen styles that have no room here; opens the Styles menu" hidden>+N</button>
           </div>
-          <button id="gen-enhance" class="ic-only ic-magic-wand" title="Enhance: a language model writes a whole prompt from the keywords in the prompt, in the preset chosen in File &gt; Settings. Ctrl+Z in the prompt brings the keywords back">Enhance</button>
+          <button id="gen-original" class="ic-only ic-arrow-u-up-left" title="Original prompt: puts back the prompt you wrote, as it was before Enhance" hidden>Original</button>
+          <button id="gen-enhance" class="ic-only ic-magic-wand" title="Enhance: a language model writes a whole prompt from the keywords in the prompt, in the preset chosen in File &gt; Settings. The arrow beside it then brings your own prompt back">Enhance</button>
         </div>
         <textarea id="gen-prompt" rows="12" spellcheck="false" data-tags title="What to make"></textarea>
         <div id="gen-prompt-split" class="gen-split" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Prompt height" aria-controls="gen-prompt" title="Drag, or press Up and Down, to make the prompt taller or lower; the LoRAs below follow"></div>
       </div>
       <div class="gen-text" id="gen-negative-box">
-        <label for="gen-negative" title="What not to make. At CFG 1 it does nothing, and is greyed">Negative</label>
-        <textarea id="gen-negative" rows="2" spellcheck="false" data-tags title="What not to make. At CFG 1 it does nothing, and is greyed"></textarea>
+        <label for="gen-negative" title="What not to make. At CFG 1 it does nothing, and is greyed: raise CFG a little, such as to 1.5, to use it">Negative</label>
+        <textarea id="gen-negative" rows="2" spellcheck="false" data-tags title="What not to make. At CFG 1 it does nothing, and is greyed: raise CFG a little, such as to 1.5, to use it"></textarea>
         <div id="gen-negative-split" class="gen-split" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Negative height" aria-controls="gen-negative" title="Drag, or press Up and Down, to make the negative taller or lower; the LoRAs below follow"></div>
       </div>
     </div>
@@ -719,7 +720,7 @@
       <p class="fold-title ic-text ic-stack" title="LoRAs: small models that change the main one. Each row is a LoRA and its weight">LoRAs</p>
       <div class="row">
         <button id="gen-lora-take" class="ic-text ic-arrow-line-down" title="Take from prompt: moves the prompt's &lt;lora:name:weight&gt; tags into rows, with their weights, and the LoRA's trigger words with them (they are added again when generating). A LoRA that is not on this computer stays in the prompt">Take from prompt</button>
-        <button id="gen-lora-add" class="ic-text ic-plus" title="Add LoRA: a new row, with the list of your LoRAs open">Add LoRA</button>
+        <button id="gen-lora-add" class="ic-text ic-plus" title="Add LoRA: choose one from the list of your LoRAs, and it becomes a row">Add LoRA</button>
       </div>
     </div>
     <ul id="gen-loras" aria-label="LoRAs"></ul>

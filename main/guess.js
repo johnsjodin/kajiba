@@ -7,6 +7,7 @@
 'use strict';
 const Families = require('./families.js');
 const Own = require('./own-controls.js');
+const Negative = require('./negative.js');
 
 // The inputs that can be each control, by name.
 const FIELDS = {
@@ -121,6 +122,7 @@ function guess(api, name, { info = {}, ui = '' } = {}) {
   for (const node of Object.values(graph)) {
     if (!node || typeof node.class_type !== 'string' || !node.inputs) throw new Error('This is not a ComfyUI workflow in the API form');
   }
+  Negative.open(graph);
   const outputs = Object.keys(graph).filter((id) => givesPictures(graph[id], info));
   if (!outputs.length) throw new Error('The workflow gives no picture: it has no Save Image or Preview Image node');
   const reachOut = distances(graph, outputs);

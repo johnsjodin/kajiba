@@ -186,7 +186,7 @@
     const run = $('cg-run');
     const busy = making();
     run.textContent = busy ? (job && job.cancelling ? 'Cancelling' : 'Cancel') : 'Generate';
-    run.className = busy ? 'ic-text ic-x' : 'primary ic-text ic-sparkle';
+    run.className = busy ? 'stops ic-text ic-stop' : 'primary ic-text ic-sparkle';
     run.title = busy ? 'Stop (Escape). The clips that are done stay' : 'Make the clip (Ctrl+Enter)';
     run.disabled = !busy && !!why; // never while it runs: a button that is turned off loses the keyboard's focus
     run.setAttribute('aria-disabled', String(!!job && (job.cancelling || !job.id)));

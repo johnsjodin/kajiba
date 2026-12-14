@@ -52,7 +52,7 @@ const generate = async (page) => {
   await page.evaluate((name) => {
     document.getElementById('mode-gen').click();
     document.getElementById('gen-prompt').value = 'A quiet evening over rolling purple hills. '.repeat(20);
-    for (let i = 0; i < 8; i++) document.getElementById('gen-lora-add').click();
+    for (let i = 0; i < 8; i++) window.BloomGenerate.takeLora(null, { name: name + i + '.safetensors', stem: name + i, weight: 1 });
     document.getElementById('gen-file-name').textContent = name + '.png, 1024 × 1024, seed 3495800397';
   }, LONG);
 };

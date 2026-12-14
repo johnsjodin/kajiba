@@ -167,13 +167,28 @@
     return String(reply || '').trimEnd() + '\n' + loras.map((l) => l.tag + (l.words.length ? ' ' + l.words.join(', ') : '')).join(', ');
   }
 
+  // What Enhance has written over, the latest last, so that one's own words are a click away (John, 2026-12-14: "Det måste finnas en
+  // "original prompt"-knapp"). field: the prompt Enhance was given; last: what it wrote the time before. An answer enhanced once more
+  // as it came is not one's own words, so the ones before it stay the original.
+  const MOST_BEFORE = 10;
+  function keepBefore(before, field, last) {
+    if (before.length && field === last) return before;
+    const at = before.indexOf(field);
+    return (at < 0 ? before.concat(field) : before.slice(0, at + 1)).slice(-MOST_BEFORE);
+  }
+  // The one the button goes back to from `prompt`: the latest, or from one of them the one before it; undefined: there is none.
+  function originalOf(before, prompt) {
+    const at = before.indexOf(prompt);
+    return before[(at < 0 ? before.length : at) - 1];
+  }
+
   // A LoRA's trigger phrases from what Bloom knows of it: its activation text, split at commas, and the words it was trained on.
   const triggers = (entry) => (entry ? String(entry.activation || '').split(',').concat(entry.trained || []).map(trim).filter(Boolean) : []);
 
   const api = {
     DEFAULT_ENDPOINT, FREE_STYLE, FALLBACK_SYSTEM, TEMPERATURE, MAX_TOKENS, MAX_KEYWORDS, MAX_LORAS, MAX_WORDS,
     isPresetName, systemOf, stripThinking, hostOf, isLocal, serviceName, isEndpoint, originOf, keySafe, keyGoesTo, shown, modelsOf, payload, cleanReply, readReply, errorText,
-    liftLoras, loraNote, putBack, triggers,
+    liftLoras, loraNote, putBack, triggers, MOST_BEFORE, keepBefore, originalOf,
   };
   root.BloomSmith = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

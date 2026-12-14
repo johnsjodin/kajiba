@@ -15,7 +15,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   med ett tvingat format (`-f wav -protocol_whitelist pipe`), och `isWav` nekar annat först, så att inga filer eller listor läses.
   Blooms motor (`docs/bloom-generate.md`): `comfy.js` (ComfyUI:s kommando och svar), `engine.js` (startar ComfyUI när Bloom
   öppnas, släpper modellerna när man lämnar Bloom, stänger processträdet när Kajiba stängs), `workflow.js` (Bloom-workflows i
-  `main/workflows/`, grafen ett jobb skickar), `runner.js` (kön, websocketen, Cancel; ett jobbs händelser går bara till sidan
+  `main/workflows/`, grafen ett jobb skickar), `negative.js` (en workflow som nollar sin negativ får en tom text i stället, så att varje modell har rutan; John, 2026-12-14), `runner.js` (kön, websocketen, Cancel; ett jobbs händelser går bara till sidan
   som bad om det; `saved(fil)` säger om Kajiba sparat bilden, och bara en sådan visas i Utforskaren, `comfy:reveal`), `output.js` och `png.js` (bilden i `<mapp>/<datum>/` med Forges namn och infotext; mappen är `picturesFor` i `ipc.js`: med ett projekt i sidans adress `<projekt>/image/output`, utan Pictures-mappen, `docs/first-run.md`).
   **Video i Cut** (`docs/cut-generate.md`): `wan.js` (ren: Wan 2.2:s graf, vilka filer ComfyUI måste ha, gränserna för storlek och längd) är
   runnerns jobbsort `video`: rutorna hämtas, FFmpeg gör dem till en MP4 med infotexten i (`fromFrames`), och sidan får läsa filen. Wan
@@ -175,6 +175,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   min och max, eller med decimaler där rutan har `data-whole`, och en tömd ruta, när rutan lämnas; en ruta där tomt betyder något (Hires fix CFG: första passets) har `data-empty`. Gränserna i HTML är reglernas
   (`editors/bloom/tests/number-bounds.test.js`), och kod som skriver i en sådan ruta anropar `NumberBox.check`. Rutor som rättar
   sitt tal själva har inget `data-bounds`.
+- **En knapp som stoppar en körning är röd** (`button.stops` i `shared/base.css`, `--stop` i temat; John, 2026-12-14): den står där
+  startknappen stod, så den andra klicken i ett dubbelklick (`ev.detail > 1`) räknas inte.
 - **Statusraden är en rad** i alla tre, med hela texten i hovertexten.
 - **En flikrad får sina tangenter av `KajibaTabs.attach(rad)`** (`shared/tabs.js`: pilarna, Home och End, ett tabbstopp); sidan
   sätter bara `aria-selected` vid klicket. Något annat än flikar i raden (Creates kryss): ge `role="tablist"` åt ett eget element

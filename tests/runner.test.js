@@ -56,7 +56,7 @@ test('the names ComfyUI offers are read for each choice, in both of its forms', 
   };
   const lists = Runner.listsFor(info, KREA);
   assert.deepEqual(lists, { sampler: ['euler'], scheduler: ['simple'], model: ['a.safetensors'], text_encoders: ['c.safetensors'], vae: ['v.safetensors'], loras: ['l.safetensors'] });
-  assert.deepEqual(Runner.missingNodes(info, KREA).sort(), ['CLIPTextEncode', 'ConditioningZeroOut', 'EmptyLatentImage', 'LoraLoader', 'PreviewImage', 'VAEDecode']);
+  assert.deepEqual(Runner.missingNodes(info, KREA).sort(), ['CLIPTextEncode', 'EmptyLatentImage', 'LoraLoader', 'PreviewImage', 'VAEDecode']);
 });
 
 test('seeds go on by the batch after each run; -1 is a new one', () => {
@@ -125,7 +125,7 @@ test('each run\'s prompt is made before it is sent: styles, a tag into the chain
   const texts = graphs.map((g) => Object.values(g).filter((n) => n.class_type === 'CLIPTextEncode').map((n) => n.inputs.text));
   for (const [i, seed] of [10, 11].entries()) {
     const colour = Prompt.expand('__colour__', (n) => library.wildcard(n), Prompt.seeded(seed));
-    assert.deepEqual(texts[i], ['a ' + colour + ' fox, sharp focus, detailtrig'], 'run ' + (i + 1) + ': the wildcard by its own seed');
+    assert.deepEqual(texts[i], ['a ' + colour + ' fox, sharp focus, detailtrig', 'blurry, embedding:lazyneg'], 'run ' + (i + 1) + ': the wildcard by its own seed');
   }
   const chain = Object.values(graphs[0]).filter((n) => /^Lora/.test(n.class_type)).map((n) => [n.inputs.lora_name, n.inputs.strength_model]);
   assert.deepEqual(chain, [['Detailer-KREA2.safetensors', 0.6], ['WarmLightSlider-KREA2_v1.safetensors', 0.4]]);

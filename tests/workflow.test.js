@@ -57,7 +57,8 @@ test('a value out of bounds, or a name ComfyUI does not have, is refused', () =>
   assert.throws(() => Workflow.build(w, { values: { model: '..\\..\\x.safetensors' } }, { model: ['JANK2_v1.0_INT8_CONVROT.safetensors'] }), /ComfyUI has no model called/);
   assert.throws(() => Workflow.build(w, { values: { text_encoders: ['a', 'b'] } }), /has 1 text encoder$/);
   // A value for a field the workflow has not got is let go of: Bloom shows no control for it.
-  assert.equal(Workflow.build(w, { values: { negative: 'blurry' } })['13'].class_type, 'ConditioningZeroOut');
+  assert.equal(w.controls.denoise, undefined);
+  assert.equal(Workflow.build(w, { values: { denoise: 0.3 } })['3'].inputs.denoise, 1);
 });
 
 test('a spot\'s clicks go to SAM 3 as JSON of whole numbers only; one on the thing is needed, none off it is fine', () => {
@@ -151,7 +152,9 @@ test('a name every object has is refused as a node, its type, a control or the f
   w.controls.seed = { ...w.controls.seed, more: 'x'.repeat(1000) };
   w.controls.text_encoders = w.controls.text_encoders.map((f) => ({ ...f, more: 1 }));
   assert.deepEqual(Workflow.read(JSON.stringify(w), 'x.json').controls, krea().controls);
-  assert.deepEqual(krea().controls, file().controls, 'all a file of Kajiba\'s own says is kept');
+  const { negative, ...said } = krea().controls; // the negative is put in as it is read (main/negative.js)
+  assert.deepEqual(negative, { node: '13', input: 'text' });
+  assert.deepEqual(said, file().controls, 'all a file of Kajiba\'s own says is kept');
 });
 
 test('a page is told each control with the workflow\'s own value; a folder\'s bad file is named and the others still read', (t) => {

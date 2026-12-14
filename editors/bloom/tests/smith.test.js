@@ -107,6 +107,30 @@ test('a LoRA tag and its trigger words are lifted out of the keywords and put ba
   assert.equal(S.loraNote([{ tag: '<lora:add-detail-xl:1>', words: [] }]), '');
 });
 
+// John, 2026-12-14: "Det måste finnas en "original prompt"-knapp efter att ha enhancat prompten".
+test('Original goes back to one\'s own words, past an answer enhanced once more, and one step at a time past words changed in between', () => {
+  const { keepBefore: keep, originalOf: back } = S;
+  assert.equal(back([], 'a fox'), undefined, 'nothing enhanced: no original');
+  const one = keep([], 'a fox', null);
+  assert.equal(back(one, 'A fox in deep snow.'), 'a fox');
+  assert.equal(back(one, 'A fox in deep snow, at night.'), 'a fox', 'also after the answer was changed');
+  assert.equal(back(one, 'a fox'), undefined, 'there already');
+  // The answer enhanced once more as it came is not one's own words.
+  assert.deepEqual(keep(one, 'A fox in deep snow.', 'A fox in deep snow.'), ['a fox']);
+  // Changed first, it is: back to it, and then to the first words.
+  const two = keep(one, 'A fox in deep snow, at night.', 'A fox in deep snow.');
+  assert.equal(back(two, 'A red fox at night.'), 'A fox in deep snow, at night.');
+  assert.equal(back(two, 'A fox in deep snow, at night.'), 'a fox');
+  // Enhanced again from the original: what came after it is let go.
+  assert.deepEqual(keep(two, 'a fox', 'A red fox at night.'), ['a fox']);
+  // The answer given with nothing kept (its original was let go) is kept: there is always a way back.
+  assert.deepEqual(keep([], 'A fox.', 'A fox.'), ['A fox.']);
+  let many = [];
+  for (let i = 0; i < 30; i++) many = keep(many, 'prompt ' + i, null);
+  assert.equal(many.length, S.MOST_BEFORE);
+  assert.equal(back(many, 'x'), 'prompt 29');
+});
+
 test('a LoRA\'s trigger phrases come from its activation text and the words it was trained on', () => {
   assert.deepEqual(S.triggers({ activation: 'kegant style, ink ,', trained: ['kegant'] }), ['kegant style', 'ink', 'kegant']);
   assert.deepEqual(S.triggers({}), []);

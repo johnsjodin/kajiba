@@ -569,6 +569,7 @@ body[data-mode="generate"] [aria-invalid="true"] { border-bottom-color: #ff8f8f;
 /* 6 px, not 8: the row fits beside the panel's scroll bar too (UX review 2026-12-11-7, M1: Add LoRA went 6 px under it). */
 .gen-loras-head .row button { width: auto; padding: 0 6px; }
 #gen-loras { list-style: none; margin: 0; padding: 0 10px 4px; flex: 1; min-height: 62px; overflow-y: auto; }
+#gen-loras:empty { min-height: 0; padding: 0; }
 #gen-loras li { padding-bottom: 4px; }
 .gen-lora-top { display: flex; align-items: center; gap: 6px; height: 28px; }
 .gen-lora-top input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex: none; }
@@ -586,7 +587,6 @@ body[data-mode="generate"] [aria-invalid="true"] { border-bottom-color: #ff8f8f;
 .gen-lora-words { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .gen-lora-words.error { color: #ff8f8f; }
 .gen-lora-words[hidden] { display: none; }
-#gen-loras:empty::before { content: "No LoRAs: Add LoRA puts one in"; display: block; color: var(--muted); font-size: 12px; padding: 6px 0; }
 
 /* A slider drawn by Bloom, the same in every browser (John, 2026-12-09: "jag vill ha det som det ser ut i dina skärmdumpar"):
    the track in the accent up to the thumb (--fill, set by the page), the rest in the control border; an accent thumb. */
@@ -620,6 +620,9 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 /* An icon, as Stop is, so that the button stays under the pointer when it becomes Stop (UX review 2026-12-11-4, M1); with its
    name written out it took the room of the style chips beside Style (CI 2026-12-11: none fitted). */
 #gen-enhance { flex: none; width: 26px; height: 26px; padding: 0; }
+/* An icon, as Enhance: its name took the room of the styles' chips, and one style showed only as +1. */
+#gen-original { flex: none; width: 26px; height: 26px; padding: 0; }
+#gen-original[hidden] { display: none; }
 .gen-lora-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 4px 4px; }
 .gen-lora-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 6px; background: none; border: 0; text-align: left;
   justify-content: flex-start; }

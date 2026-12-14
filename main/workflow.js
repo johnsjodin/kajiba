@@ -15,6 +15,7 @@ const Families = require('./families.js');
 const Derive = require('./derive.js');
 const Own = require('./own-controls.js');
 const LocalFiles = require('./local-files.js');
+const Negative = require('./negative.js');
 // A LoRA's weight has its bounds in one place, Bloom's form rules (ComfyUI's own: -100 to 100), so the page and this agree.
 const WEIGHT = require('../editors/bloom/src/gen-form.js').NUMBERS.weight;
 
@@ -87,6 +88,8 @@ function read(text, from = 'the workflow') {
     if (w.loras.clip && (!isLink(w.loras.clip) || !w.graph[w.loras.clip[0]])) bad('its LoRA place for the text encoder is not a node\'s output');
   }
   if (!Array.isArray(w.outputs) || !w.outputs.length || !w.outputs.every((id) => Object.hasOwn(w.graph, String(id)))) bad('it says no node gives the pictures');
+  const negative = controls.negative ? null : Negative.open(w.graph);
+  if (negative) controls.negative = negative;
   const own = Own.read(w.own, w.graph, bad), family = String(w.family || '');
   if (isBuiltIn(family)) bad('its family is not a name for one');
   return {
