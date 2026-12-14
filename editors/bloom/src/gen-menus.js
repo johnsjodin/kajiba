@@ -71,12 +71,13 @@
     el.style.top = (below >= h || below >= above ? a.bottom + 2 : a.top - 2 - h) + 'px';
   }
 
-  // Under the anchor, its right edge at the window's, as high as the window lets it be.
-  function underRight(el, anchor) {
+  // Over the anchor, as high as there is room for; never lower than LEAST, so over a section dragged tall it covers the anchor.
+  const LEAST = 400, TOP = 50; // the header's 44 and some air
+  function over(el, anchor) {
     const a = anchor.getBoundingClientRect();
-    el.style.right = '8px';
-    el.style.top = a.bottom + 4 + 'px';
-    el.style.maxHeight = window.innerHeight - a.bottom - 12 + 'px';
+    el.style.maxHeight = Math.max(LEAST, a.top - 4 - TOP) + 'px';
+    el.style.left = a.left + 'px';
+    el.style.top = Math.max(TOP, a.top - 4 - el.offsetHeight) + 'px';
   }
 
   // The LoRA list's items. shown: gen-form's loraShown; current: the file the row has; pick(entry).
@@ -111,7 +112,10 @@
   // The styles menu's list: a tick box per style, in groups. groups: gen-form's styleGroups; chosen: the names ticked;
   // toggle(style, on); hover(style) shows it below.
   function renderStyles(list, groups, chosen, toggle, hover) {
-    list.textContent = '';
+    // The columns in a box of their own: a list with a height of its own makes more of them sideways, and does not roll.
+    const columns = document.createElement('div');
+    columns.className = 'gen-style-columns';
+    list.replaceChildren(columns);
     for (const g of groups) {
       // A group in a block of its own, so that the columns do not part its heading from its styles.
       const block = document.createElement('div');
@@ -120,7 +124,7 @@
       head.className = 'gen-style-group';
       head.textContent = g.group;
       block.append(head);
-      list.append(block);
+      columns.append(block);
       for (const s of g.styles) {
         const label = document.createElement('label');
         label.className = 'check gen-style-row';
@@ -146,5 +150,5 @@
     }
   }
 
-  root.BloomGenMenus = { popup, underPanel, underRight, renderLoras, renderStyles, isOpen: () => !!openOne };
+  root.BloomGenMenus = { popup, underPanel, over, renderLoras, renderStyles, isOpen: () => !!openOne };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

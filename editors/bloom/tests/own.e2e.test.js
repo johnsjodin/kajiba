@@ -230,6 +230,18 @@ test('a column as full as Load workflow lets it be fits John\'s window, with lon
   assert.deepEqual(place.slice(1), [true, true, true, 'ellipsis']);
   assert.ok(place[0] >= 0 && place[0] <= 2, 'right after the settings: ' + place[0]);
   assert.ok(fit.stage >= 640, 'the picture keeps its room: ' + fit.stage);
+  // Create's prompt and the line with Generate fit in what is left (src/prompt-line.js), folded out and in.
+  const line = () => page.evaluate(() => {
+    const box = (id) => document.getElementById(id).getBoundingClientRect(), stage = box('stage');
+    const inside = ['gen-prompt-fold', 'gen-count', 'gen-batch', 'gen-run', 'gen-prompt-pin', 'gen-prompt', 'gen-negative'].filter((id) => box(id).width).every((id) => box(id).left >= stage.left && box(id).right <= stage.right);
+    return { inside, over: document.getElementById('gen-line').scrollWidth - document.getElementById('gen-line').clientWidth, prompt: box('gen-prompt').width, said: box('gen-prompt-fold').width };
+  });
+  const unfolded = await line();
+  assert.ok(unfolded.inside && unfolded.over === 0 && unfolded.prompt >= 380, JSON.stringify(unfolded));
+  await page.evaluate(() => { document.getElementById('gen-prompt').value = 'a long prompt of many words '.repeat(20); });
+  await page.click('#gen-prompt-fold');
+  const folded = await line();
+  assert.ok(folded.inside && folded.over === 0 && folded.said >= 200, JSON.stringify(folded));
 
   // The same in Load workflow: too many to tick, and the line says so.
   const many = graph();

@@ -7,16 +7,14 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const comfy = window.kajiba && window.kajiba.comfy;
-  const OwnForm = window.BloomOwnForm, Own = window.BloomOwn; // a loaded workflow's own controls, in a column of their own
+  const OwnForm = window.BloomOwnForm, Own = window.BloomOwn, Line = window.BloomPromptLine; // a loaded workflow's own controls, in a column of their own; the prompt and the line under the picture
   const Form = window.BloomGenForm, Prompt = window.BloomPrompt, Menus = window.BloomGenMenus, Info = window.BloomPngInfo;
-  if (!$('gen-panel') || !comfy || !Form || !Prompt || !Menus || !Info || !OwnForm || !Own) return;
+  if (!$('gen-panel') || !comfy || !Form || !Prompt || !Menus || !Info || !OwnForm || !Own || !Line) return;
 
   const STORE = 'bloom-generate'; // what the form held, per workflow, so that it is there the next time
   const MODE = 'bloom-mode';
   // What the row under the picture has room for in John's window, and beside a workflow's own controls (288 px less).
   const MAX_THUMBS = 12, THUMBS_BESIDE = 7;
-  const LORA_MIN_ROOM = 62; // the LoRA list keeps room for one row, once there is one, when a box is dragged taller
-  const FIT_LEAST = 80; // the lowest the prompt box gives way to when Create needs room (about three lines)
 
   const stored = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
   stored.byWorkflow = stored.byWorkflow || {};
@@ -88,6 +86,7 @@
     const gen = mode === 'generate';
     document.body.dataset.mode = mode;
     for (const id of ['gen-settings', 'gen-panel', 'gen-results', 'gen-file-name']) $(id).hidden = !gen;
+    Line.show(gen);
     $('gen-own').hidden = !gen || !Own.has();
     $('mode-edit').setAttribute('aria-pressed', String(!gen));
     $('mode-gen').setAttribute('aria-pressed', String(gen));
@@ -1088,6 +1087,7 @@
     const got = Prompt.takeFromPrompt($('gen-prompt').value, loraRows(), (stem) => Prompt.fileFor(stem, lists.loras || []), words);
     $('gen-prompt').value = got.prompt;
     $('gen-prompt').dispatchEvent(new Event('retext')); // the same prompt still, for Original (src/enhance.js)
+    Line.render();
     for (const row of got.rows) {
       const li = [...$('gen-loras').children].find((x) => x.querySelector('.gen-lora-name').dataset.name === row.name) || addLora(row);
       setWeight(li, row.weight);
@@ -1125,17 +1125,18 @@
       box.insertBefore(chip, $('gen-style-more'));
     }
     fitStyleChips();
+    Line.render();
   }
 
-  // The chips on one line after Style, in the order ticked: the last ones that have no room are hidden and counted in +N, whose
-  // hover text names them. Style and the prompt never move (uicheck 2026-12-09, M4: they went down under the open menu).
+  // The chips after Style, in the order ticked, on three rows at most (styles.css): the last ones that have no room are hidden and
+  // counted in +N, whose hover text names them. Style never moves (uicheck 2026-12-09, M4): the prompt under it gives the rows their room.
   function fitStyleChips() {
     const box = $('gen-styles'), more = $('gen-style-more'), chips = [...box.querySelectorAll('.chip')];
     for (const chip of chips) chip.hidden = false;
     more.hidden = true;
     if (!box.clientWidth) return; // Generate is not shown: the observer fits them when it is
     let n = chips.length;
-    while (n > 0 && box.scrollWidth > box.clientWidth) {
+    while (n > 0 && box.scrollHeight > box.clientHeight) {
       chips[--n].hidden = true;
       more.hidden = false;
       more.textContent = '+' + (chips.length - n);
@@ -1152,7 +1153,7 @@
     remember();
   }
 
-  const styleMenu = Menus.popup($('gen-style-menu'), Menus.underRight);
+  const styleMenu = Menus.popup($('gen-style-menu'), Menus.over);
   function showStyle(s) {
     $('gen-style-shown').textContent = s ? s.name : 'No style';
     $('gen-style-text').textContent = s ? s.prompt || '(no prompt)' : '';
@@ -1339,7 +1340,7 @@
     stored.count = form.count;
     keep();
   }
-  for (const id of ['gen-settings', 'gen-own', 'gen-panel']) {
+  for (const id of ['gen-settings', 'gen-own', 'gen-panel', 'gen-prompt-box', 'gen-line']) {
     $(id).addEventListener('change', remember);
     $(id).addEventListener('input', () => { clearTimeout(remember.t); remember.t = setTimeout(remember, 400); });
   }
@@ -1457,116 +1458,6 @@
   $('gen-cfg').addEventListener('input', renderNegative);
   $('gen-cfg').addEventListener('step', renderNegative);
 
-  // The handles under the boxes drag their height; the LoRA list below takes what is left, and always has room for a row.
-  // A handle is a tab stop too (uicheck 2026-12-09, L6; John: "Ja, tangentbordet"): Up and Down step 8 px, with Shift 40,
-  // Home and End go to the ends; a screen reader hears the height.
-  const KEY_STEP = 8, SHIFT_STEP = 40;
-  // The LoRA list's room past its one row: what a box can take without the panel overflowing.
-  const listRoom = () => {
-    const list = $('gen-loras'), inner = list.getBoundingClientRect().height - (list.offsetHeight - list.clientHeight);
-    return Math.max(0, inner - (list.children.length ? LORA_MIN_ROOM : 0));
-  };
-  // How far the panel's content goes past its bottom, in fractions of a pixel (scrollHeight rounds them away, and 0.67 px left a
-  // scroll bar: UX review 2026-12-11-7, M1), or, when it does not, minus the LoRA list's room past its row. The list is last.
-  function overflow() {
-    const panel = $('gen-panel');
-    const bottom = panel.getBoundingClientRect().top + panel.clientTop + panel.clientHeight - parseFloat(getComputedStyle(panel).paddingBottom);
-    const past = $('gen-loras').getBoundingClientRect().bottom + panel.scrollTop - bottom;
-    return past > 0.01 ? past : -listRoom();
-  }
-  // The boxes with a handle, in the order they give way when Create needs room (fitBoxes); `want` is the height the user gave it
-  // (dragged, keys, saved), or its first height.
-  const BOXES = [
-    { box: $('gen-prompt'), split: $('gen-prompt-split'), least: 52, fitLeast: FIT_LEAST, want: null },
-    { box: $('gen-negative'), split: $('gen-negative-split'), least: 32, fitLeast: 32, want: null },
-  ];
-  for (const one of BOXES) {
-    const { box, split, least } = one;
-    const saved = stored.heights && stored.heights[box.id];
-    if (saved) {
-      box.style.height = saved + 'px';
-      one.want = saved;
-    }
-    const height = () => Math.round(box.getBoundingClientRect().height);
-    // The tallest the box can be without the panel scrolling, from the heights as they are, so that it stays the same whatever the
-    // box's height; rounded down. End and the keys go there. The prompt can be dragged taller still with the mouse, to the panel's
-    // height, and then the panel scrolls (John, 2026-12-11: "prompt-rutan kan dras ut av användaren om den behöver mer plats och då
-    // är eventuellt rullande nåt man får ta"); the negative stops there.
-    const most = () => Math.floor(box.getBoundingClientRect().height - overflow());
-    const say = () => {
-      split.setAttribute('aria-valuemin', String(least));
-      split.setAttribute('aria-valuemax', String(Math.max(most(), height())));
-      split.setAttribute('aria-valuenow', String(height()));
-    };
-    const save = () => {
-      stored.heights = { ...(stored.heights || {}), [box.id]: height() };
-      one.want = height();
-      keep();
-    };
-    split.addEventListener('focus', say);
-    split.addEventListener('pointerdown', (ev) => {
-      const y0 = ev.clientY, h0 = box.getBoundingClientRect().height;
-      const limit = box === $('gen-prompt') ? Math.max(most(), Math.round($('gen-panel').clientHeight)) : most();
-      split.setPointerCapture(ev.pointerId);
-      split.classList.add('dragging');
-      const move = (e) => { box.style.height = Math.round(Math.max(least, Math.min(limit, h0 + e.clientY - y0))) + 'px'; };
-      const up = () => {
-        split.classList.remove('dragging');
-        split.removeEventListener('pointermove', move);
-        split.removeEventListener('pointerup', up);
-        save();
-        say();
-      };
-      split.addEventListener('pointermove', move);
-      split.addEventListener('pointerup', up);
-    });
-    split.addEventListener('keydown', (ev) => {
-      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      const step = ev.shiftKey ? SHIFT_STEP : KEY_STEP, h = height();
-      const to = ev.key === 'ArrowDown' ? h + step : ev.key === 'ArrowUp' ? h - step
-        : ev.key === 'Home' && !ev.shiftKey ? least : ev.key === 'End' && !ev.shiftKey ? most() : null;
-      if (to === null) return;
-      ev.preventDefault();
-      // The keys stay within what fits (UX review 2026-12-11-7, L6: the handle's most is End's); one dragged past keeps its height.
-      box.style.height = Math.max(least, Math.min(Math.max(most(), h), to)) + 'px';
-      save();
-      say();
-    });
-  }
-
-  // Create fits in its panel (UX review 2026-12-11-5, L10; John, 2026-12-11: "Kör så"): when something above the LoRA list needs
-  // room (a long note of missing files, another workflow's files, a smaller window), the prompt box gives way, down to
-  // FIT_LEAST, then the negative (2026-12-11-7, L2), and the panel no longer cuts off its bottom; the heights the user gave them
-  // come back when there is room again (Form.fitHeights). The boxes it watches are those that can grow, not the prompt itself: a
-  // prompt dragged taller than fits stays so, and the panel scrolls, until something else changes or Bloom opens again. Nothing
-  // gives way under a handle being dragged (L8: the box jumped under the pointer).
-  function fitBoxes() {
-    const panel = $('gen-panel');
-    if (panel.hidden || !panel.clientHeight || BOXES.some((b) => b.split.classList.contains('dragging'))) return;
-    const shown = BOXES.filter((b) => b.box.getClientRects().length); // a loaded workflow may have no negative
-    const now = shown.map((b) => b.box.getBoundingClientRect().height);
-    shown.forEach((b, i) => { if (b.want === null) b.want = now[i]; }); // its first height, as the page made it
-    const to = Form.fitHeights(shown.map((b, i) => ({ now: now[i], want: b.want, least: b.fitLeast })), overflow());
-    shown.forEach((b, i) => { if (Math.abs(to[i] - now[i]) >= 1) b.box.style.height = to[i] + 'px'; });
-  }
-  // Heights only: the panel's scroll bar, when a prompt dragged taller makes it scroll, narrows everything, and that must not count as
-  // something needing room (it shrank the dragged box back at once).
-  const watched = new WeakMap();
-  const fitWatch = new ResizeObserver((seen) => {
-    let grew = false;
-    for (const s of seen) {
-      const h = Math.round(s.contentRect.height);
-      if (watched.get(s.target) !== h) grew = true;
-      watched.set(s.target, h);
-    }
-    if (grew) fitBoxes();
-  });
-  new MutationObserver(fitBoxes).observe($('gen-loras'), { childList: true }); // the first row needs its room, the last one gives it back
-  for (const el of [$('gen-panel'), $('gen-files'), $('gen-files-missing'), $('gen-negative-box'), $('gen-loras-head'),
-    document.querySelector('#gen-panel .gen-workflow-row'), document.querySelector('#gen-panel .gen-text-head'), document.querySelector('#gen-panel .gen-go')]) {
-    if (el) fitWatch.observe(el);
-  }
-
   // --- Generate, the job, the results ---------------------------------------------------------------------------------------
 
   function renderGo() {
@@ -1583,6 +1474,7 @@
     if (waiting) $('gen-progress').textContent = 'Waits for ComfyUI to start';
     if (!job) $('gen-progress-bar').style.setProperty('--done', '0%');
     renderTime();
+    Line.render();
     for (const fn of changeListeners) fn();
   }
 
@@ -1676,6 +1568,7 @@
     });
     $('gen-progress').textContent = 'Starting';
     renderGo();
+    Line.started(); // the picture is what there is to look at now
     try {
       mine.id = await comfy.run(request);
       // Cancel pressed before ComfyUI had the job had no id to send (codecheck 2026-12-09): it is sent now.
@@ -1916,17 +1809,22 @@
   // pressed again or held while a job runs it does nothing (codecheck 2026-12-09: it cancelled the run it had started).
   window.addEventListener('keydown', (ev) => {
     if (document.body.dataset.mode !== 'generate' || document.querySelector('dialog[open]')) return;
-    const act = Keys.action(BLOOM_KEYS, ev);
+    const act = Keys.action(BLOOM_KEYS, ev), menu = !!document.querySelector('#menus details[open]');
     if (act === 'generate') {
       ev.preventDefault();
       if (!job && !ev.repeat) generate();
-    } else if (act === 'cancel' && job && !document.querySelector('#menus details[open]')) {
+    } else if (act === 'cancel' && job && !menu) {
       ev.preventDefault();
       cancel();
-    } else if (act === 'cancel' && waiting && !document.querySelector('#menus details[open]')) {
+    } else if (act === 'cancel' && waiting && !menu) {
       ev.preventDefault();
       waiting = false;
       renderGo();
+    } else if (act === 'cancel' && !menu) {
+      if (Line.escape()) ev.preventDefault();
+    } else if (act === 'prompt' && !menu && !ev.repeat && !Menus.isOpen() && !ev.target.closest('textarea, select, input:not([type="checkbox"], [type="range"])')) {
+      ev.preventDefault(); // else the letter is written in the prompt
+      Line.toggle();
     }
   });
 

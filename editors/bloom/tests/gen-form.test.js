@@ -250,23 +250,20 @@ test('a Hires box out of bounds says which, and sends nothing', () => {
   }
 });
 
-// Create fits its panel (UX review 2026-12-11-7, L2 and code review finding 1): the prompt gives way first, then the negative.
-test('fitHeights: past the bottom the prompt gives way to its least, then the negative; one already lower stays', () => {
-  const box = (now, want, least) => ({ now, want, least });
-  assert.deepEqual(Form.fitHeights([box(250, 250, 80), box(100, 100, 32)], 42.3), [207, 100], 'rounded down: nothing left over');
-  assert.deepEqual(Form.fitHeights([box(250, 250, 80), box(100, 100, 32)], 200), [80, 70]);
-  assert.deepEqual(Form.fitHeights([box(250, 250, 80), box(100, 100, 32)], 900), [80, 32], 'never past the least: the panel scrolls');
-  assert.deepEqual(Form.fitHeights([box(52, 52, 80), box(378, 378, 32)], 167), [52, 211], 'a prompt dragged low stays');
-  assert.deepEqual(Form.fitHeights([box(250, 250, 80)], 0.67), [249]);
+// The section with the prompt over the foot of the picture (John, 2026-12-14; src/prompt-line.js).
+test('promptHeight: the height wanted, never so tall that the picture has less than its least, never lower than the section needs', () => {
+  const { least, picture, high } = Form.PROMPT;
+  assert.equal(Form.promptHeight(high, 691), high, "in John's window, the first time");
+  assert.equal(Form.promptHeight(300.4, 691), 300);
+  assert.equal(Form.promptHeight(Infinity, 691), 691 - picture);
+  assert.equal(Form.promptHeight(20, 691), least);
+  assert.equal(Form.promptHeight(400, 200), least, 'a window with no room for both: the section keeps its least');
 });
 
-test('fitHeights: with room each gets back toward what it wants, the last to give way first; never past it', () => {
-  const box = (now, want, least) => ({ now, want, least });
-  assert.deepEqual(Form.fitHeights([box(80, 250, 80), box(70, 100, 32)], -50), [100, 100]);
-  assert.deepEqual(Form.fitHeights([box(80, 250, 80), box(70, 100, 32)], -20), [80, 90]);
-  assert.deepEqual(Form.fitHeights([box(80, 250, 80), box(100, 100, 32)], -1000), [250, 100]);
-  assert.deepEqual(Form.fitHeights([box(300, 250, 80)], -100), [300], 'a box taller than it wants is not made lower by room');
-  assert.deepEqual(Form.fitHeights([box(120.6, 250, 80)], 0), [120]);
-  assert.deepEqual(Form.fitHeights([box(210, 252.9, 80)], -60), [252.9], 'all it wants, exactly: rounded down it lost a pixel');
-  assert.deepEqual(Form.fitHeights([box(210, 252.9, 80)], -42.5), [252]);
+test('promptLine: the prompt on one line, how many styles, and the whole prompt in the hover text', () => {
+  assert.deepEqual(Form.promptLine('  a fox,\n\n at  dusk ', 0), { text: 'a fox, at dusk', styles: '', title: 'Show the prompt, the negative and the styles (P). The prompt: a fox, at dusk' });
+  assert.equal(Form.promptLine('a', 1).styles, '1 style');
+  assert.equal(Form.promptLine('a', 5).styles, '5 styles');
+  assert.deepEqual(Form.promptLine(' \n ', 2), { text: 'Write a prompt', styles: '2 styles', title: 'Show the prompt, the negative and the styles (P)' });
+  assert.ok(Form.promptLine('word '.repeat(2000), 0).title.length < 700, 'a long prompt is cut in the hover text');
 });

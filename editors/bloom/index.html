@@ -404,6 +404,35 @@
       <div id="gen-hint" hidden>Write a prompt and press Generate (Ctrl+Enter). The pictures come here, and are saved in the output folder</div>
       <div id="drop-hint">Drop an image here, paste one with Ctrl+V, or use Open file in the File menu (Ctrl+O)</div>
     </div>
+    <!-- The prompt: a section that folds out over the foot of the picture, and the line under it with Generate (John, 2026-12-14; src/prompt-line.js). -->
+    <section id="gen-prompt-box" aria-label="Prompt" hidden>
+      <div id="gen-prompt-split" class="gen-split" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Prompt height" aria-controls="gen-prompt-box" title="Drag up, or press Up and Down, to make the prompt taller or lower"></div>
+      <div class="gen-text-head">
+        <label for="gen-prompt" title="What to make. (word:1.3) weighs a word, __name__ takes a line from a wildcard file, {a|b} one of the two, &lt;lora:name:0.8&gt; adds a LoRA">Prompt</label>
+        <div id="gen-styles" class="gen-styles" title="Styles add their text to the prompt when it is sent: {prompt} in a style is where yours goes">
+          <button id="gen-style-add" class="ic-text ic-plus" aria-haspopup="dialog" title="Choose styles: text they add to the prompt and the negative when it is sent">Style</button>
+          <button id="gen-style-more" aria-haspopup="dialog" title="The chosen styles that have no room here; opens the Styles menu" hidden>+N</button>
+        </div>
+        <button id="gen-original" class="ic-only ic-arrow-u-up-left" title="Original prompt: puts back the prompt you wrote, as it was before Enhance" hidden>Original</button>
+        <button id="gen-enhance" class="ic-only ic-magic-wand" title="Enhance: a language model writes a whole prompt from the keywords in the prompt, in the preset chosen in File &gt; Settings. The arrow beside it then brings your own prompt back">Enhance</button>
+        <button id="gen-prompt-pin" title="Keep open: the prompt stays when a run starts, and the picture stands above it, smaller, instead of under it" aria-pressed="false">Keep open</button>
+      </div>
+      <div class="gen-texts">
+        <textarea id="gen-prompt" spellcheck="false" data-tags title="What to make"></textarea>
+        <div id="gen-negative-box">
+          <label for="gen-negative" title="What not to make. At CFG 1 it does nothing, and is greyed: raise CFG a little, such as to 1.5, to use it">Negative</label>
+          <textarea id="gen-negative" spellcheck="false" data-tags title="What not to make. At CFG 1 it does nothing, and is greyed: raise CFG a little, such as to 1.5, to use it"></textarea>
+        </div>
+      </div>
+    </section>
+    <div id="gen-line" data-bounds hidden>
+      <button id="gen-prompt-fold" class="ic-text ic-caret-down" aria-expanded="true" aria-controls="gen-prompt-box" title="Fold the prompt, the negative and the styles in, so that the whole picture shows (P)"><span id="gen-prompt-said">Fold the prompt in</span><span id="gen-prompt-styles"></span></button>
+      <div class="gen-go">
+        <label id="gen-count-box" title="How many times to run, one after another, each with the next seed">Count <input id="gen-count" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="1" title="How many times to run, one after another, each with the next seed"></label>
+        <label id="gen-batch-box" data-key="batch" title="How many pictures one run makes at once, side by side on the graphics card">Batch <input id="gen-batch" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="16" step="1" value="1" title="How many pictures one run makes at once, side by side on the graphics card"></label>
+        <button id="gen-run" class="primary ic-text ic-sparkle" title="Generate with the workflow (Ctrl+Enter)">Generate</button>
+      </div>
+    </div>
     <div id="gen-results" role="group" aria-label="Results" hidden>
       <div id="gen-thumbs"></div>
       <div class="gen-results-end">
@@ -687,34 +716,10 @@
       </div>
       <div id="gen-files" class="gen-files"></div>
       <p id="gen-files-missing" class="gen-missing" hidden></p>
-      <div class="gen-text">
-        <div class="gen-text-head">
-          <label for="gen-prompt" title="What to make. (word:1.3) weighs a word, __name__ takes a line from a wildcard file, {a|b} one of the two, &lt;lora:name:0.8&gt; adds a LoRA">Prompt</label>
-          <div id="gen-styles" class="gen-styles" title="Styles add their text to the prompt when it is sent: {prompt} in a style is where yours goes">
-            <button id="gen-style-add" class="ic-text ic-plus" aria-haspopup="dialog" title="Choose styles: text they add to the prompt and the negative when it is sent">Style</button>
-            <button id="gen-style-more" aria-haspopup="dialog" title="The chosen styles that have no room here; opens the Styles menu" hidden>+N</button>
-          </div>
-          <button id="gen-original" class="ic-only ic-arrow-u-up-left" title="Original prompt: puts back the prompt you wrote, as it was before Enhance" hidden>Original</button>
-          <button id="gen-enhance" class="ic-only ic-magic-wand" title="Enhance: a language model writes a whole prompt from the keywords in the prompt, in the preset chosen in File &gt; Settings. The arrow beside it then brings your own prompt back">Enhance</button>
-        </div>
-        <textarea id="gen-prompt" rows="12" spellcheck="false" data-tags title="What to make"></textarea>
-        <div id="gen-prompt-split" class="gen-split" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Prompt height" aria-controls="gen-prompt" title="Drag, or press Up and Down, to make the prompt taller or lower; the LoRAs below follow"></div>
-      </div>
-      <div class="gen-text" id="gen-negative-box">
-        <label for="gen-negative" title="What not to make. At CFG 1 it does nothing, and is greyed: raise CFG a little, such as to 1.5, to use it">Negative</label>
-        <textarea id="gen-negative" rows="2" spellcheck="false" data-tags title="What not to make. At CFG 1 it does nothing, and is greyed: raise CFG a little, such as to 1.5, to use it"></textarea>
-        <div id="gen-negative-split" class="gen-split" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Negative height" aria-controls="gen-negative" title="Drag, or press Up and Down, to make the negative taller or lower; the LoRAs below follow"></div>
-      </div>
     </div>
     <!-- Create makes a picture from text; pictures made from pictures have a box of their own (John, 2026-12-13; src/pictures.js). -->
     <div class="gen-from-row">
       <button id="gen-from-open" class="ic-text ic-images" data-drop aria-haspopup="dialog" title="Make a picture from pictures, with a model of its own: References (put the woman in image 1 on the street in image 2) or ControlNet (a picture that steers the shape). A picture dropped here, or pasted with Ctrl+V, goes in it">From pictures</button>
-    </div>
-    <!-- Generate right under the negative (John, 2026-12-09), where the eye is after writing the prompt -->
-    <div class="gen-go">
-      <button id="gen-run" class="primary ic-text ic-sparkle" title="Generate with the workflow (Ctrl+Enter)">Generate</button>
-      <label id="gen-count-box" title="How many times to run, one after another, each with the next seed">Count <input id="gen-count" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="1" title="How many times to run, one after another, each with the next seed"></label>
-      <label id="gen-batch-box" data-key="batch" title="How many pictures one run makes at once, side by side on the graphics card">Batch <input id="gen-batch" data-whole type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="16" step="1" value="1" title="How many pictures one run makes at once, side by side on the graphics card"></label>
     </div>
     <div class="fold-head gen-loras-head" id="gen-loras-head">
       <p class="fold-title ic-text ic-stack" title="LoRAs: small models that change the main one. Each row is a LoRA and its weight">LoRAs</p>
@@ -1025,6 +1030,7 @@
 <script src="src/gen-form.js"></script>
 <script src="src/gen-menus.js"></script>
 <script src="src/own.js"></script>
+<script src="src/prompt-line.js"></script>
 <script src="src/generate.js"></script>
 <script src="src/ref-form.js"></script>
 <script src="src/detail-form.js"></script>

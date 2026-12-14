@@ -1,6 +1,6 @@
 /* The picture viewer (viewer.html): the picture fit to the window, larger or smaller, on black, as Forge's. */
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; cursor: default; }
-#viewer-picture { display: block; width: 100%; height: 100%; object-fit: contain; }
+#viewer-picture { display: block; width: 100%; height: 100%; object-fit: contain; cursor: zoom-out; }
 
 /* The arrows at the sides and Close in the corner (John, 2026-12-11: "Ja, pilar och stäng"): flat, white on a dark veil, so that
    they are seen on any picture. */

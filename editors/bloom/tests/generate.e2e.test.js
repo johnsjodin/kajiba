@@ -29,6 +29,8 @@ async function open(t, args, forge, starting = false, own = {}) {
   // Pictures made with no project open go in the Pictures folder (docs/first-run.md), here beside the projects.
   const { app, page, errors, userData, home } = await launch({ settings: { projectsRoot: projects, outputRoot: path.join(projects, 'output'), ...own }, comfy: { script: FAKE, port, args }, forge });
   t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  // The prompt stays out when a run starts, so that each test can write in it again; that it folds in: prompt-line.e2e.test.js.
+  await page.evaluate(() => localStorage.setItem('bloom-prompt-box', '{"pinned":true}'));
   await page.click('#open-bloom');
   await page.waitForURL('**/editors/bloom/index.html');
   await page.click('#mode-gen');
@@ -186,11 +188,11 @@ test('Create saves in the open project, and after Close project in the Pictures 
   assert.deepEqual(files(pictures), ['00000-8.png'], 'not in the Pictures folder either');
 });
 
-test('Generate is right under the negative and the tab is not a button; the run has a meter and a timer; Saved in opens the folder', { skip }, async (t) => {
+test('Generate is right under the prompt and the tab is not a button; the run has a meter and a timer; Saved in opens the folder', { skip }, async (t) => {
   const { app, page, errors } = await open(t, '--step 300');
   const box = (sel) => page.$eval(sel, (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
-  const [negative, run, loras] = [await box('#gen-negative-box'), await box('#gen-run'), await box('#gen-loras-head')];
-  assert.ok(run.top > negative.bottom && run.bottom < loras.top, JSON.stringify({ negative, run, loras }));
+  const [prompt, run, results] = [await box('#gen-prompt'), await box('#gen-run'), await box('#gen-results')];
+  assert.ok(run.top > prompt.bottom && run.top < prompt.bottom + 30 && run.bottom < results.top, JSON.stringify({ prompt, run, results }));
   assert.equal(await text(page, 'mode-gen'), 'Create');
   const fill = (sel) => page.$eval(sel, (el) => getComputedStyle(el).backgroundColor);
   assert.notEqual(await fill('#mode-gen'), await fill('#gen-run'), 'the tab shown is not filled as Generate is');
@@ -1133,17 +1135,17 @@ test('Edit styles lets a change not saved go only when the same is done twice: a
   assert.deepEqual(errors, []);
 });
 
-test('Style stays where it is while styles are ticked: the chips follow it on one line, and the rest show as +N', { skip }, async (t) => {
+test('Style stays where it is while styles are ticked: the chips follow it on up to three rows, and the rest show as +N', { skip }, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-chips-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const forge = path.join(root, 'forge'), names = Array.from({ length: 8 }, (_, i) => 'Mood number ' + (i + 1));
+  const forge = path.join(root, 'forge'), names = Array.from({ length: 24 }, (_, i) => 'Mood number ' + (i + 1));
   fs.mkdirSync(forge);
   fs.writeFileSync(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\n' + names.map((n) => n + ',"{prompt}, ' + n + '",\r\n').join(''));
   const { page, errors } = await open(t, undefined, forge);
   const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const where = () => page.evaluate(() => {
     const r = (id) => document.getElementById(id).getBoundingClientRect();
-    return { style: [r('gen-style-add').left, r('gen-style-add').top], prompt: r('gen-prompt').top, loras: r('gen-loras').height };
+    return { style: [r('gen-style-add').left, r('gen-style-add').top], section: [r('gen-prompt-box').top, r('gen-prompt-box').height], run: r('gen-run').top };
   });
 
   // Six ticks in the open menu moved Style 120 px down, under its own menu, and the LoRA list lost as much (uicheck 2026-12-09, M4).
@@ -1151,7 +1153,7 @@ test('Style stays where it is while styles are ticked: the chips follow it on on
   await page.waitForFunction((n) => document.querySelectorAll('.gen-style-row').length === n, names.length);
   const before = await where();
   for (const name of names) {
-    await page.click('.gen-style-row:has-text("' + name + '") input');
+    await page.click('.gen-style-row:has(.gen-style-label:text-is("' + name + '")) input');
     await frame();
     assert.deepEqual(await where(), before, 'after ticking ' + name);
   }
@@ -1165,16 +1167,17 @@ test('Style stays where it is while styles are ticked: the chips follow it on on
     const more = document.getElementById('gen-style-more');
     return {
       shown: shown.map((c) => c.firstChild.textContent), hidden: chips.filter((c) => c.hidden).map((c) => c.firstChild.textContent),
-      oneLine: shown.every((c) => Math.abs(c.getBoundingClientRect().top - add.top) < 2),
-      inside: shown.concat(more.hidden ? [] : [more]).every((c) => c.getBoundingClientRect().right <= box.right + 0.5),
-      afterStyle: shown.every((c) => c.getBoundingClientRect().left >= add.right),
+      rows: new Set(shown.map((c) => Math.round(c.getBoundingClientRect().top))).size,
+      inside: shown.concat(more.hidden ? [] : [more]).every((c) => { const r = c.getBoundingClientRect(); return r.right <= box.right + 0.5 && r.bottom <= box.bottom + 0.5; }),
+      afterStyle: shown[0].getBoundingClientRect().left >= add.right && Math.abs(shown[0].getBoundingClientRect().top - add.top) < 2,
+      prompt: document.getElementById('gen-prompt').getBoundingClientRect().top >= box.bottom,
       more: more.hidden ? null : more.textContent, title: more.title,
     };
   });
   const got = await row();
-  assert.ok(got.shown.length >= 1 && got.hidden.length >= 1, JSON.stringify(got));
+  assert.ok(got.shown.length >= 10 && got.hidden.length >= 1 && got.rows === 3, JSON.stringify(got));
   assert.deepEqual(got.shown.concat(got.hidden), names, 'the chips in the order ticked');
-  assert.equal(got.oneLine && got.inside && got.afterStyle, true, JSON.stringify(got));
+  assert.equal(got.inside && got.afterStyle && got.prompt, true, JSON.stringify(got));
   assert.equal(got.more, '+' + got.hidden.length);
   for (const n of got.hidden) assert.ok(got.title.includes(n), n + ' in +N\'s hover text: ' + got.title);
 
@@ -1191,7 +1194,7 @@ test('Style stays where it is while styles are ticked: the chips follow it on on
     const now = await row();
     assert.equal(now.shown.length + now.hidden.length, left - 1);
     assert.equal(now.more, now.hidden.length ? '+' + now.hidden.length : null);
-    assert.equal(now.oneLine && now.inside && now.afterStyle, true, JSON.stringify(now));
+    assert.equal(now.rows <= 3 && now.inside && now.afterStyle && now.prompt, true, JSON.stringify(now));
   }
   assert.deepEqual(await where(), before);
   assert.deepEqual(errors, []);
@@ -1247,8 +1250,8 @@ test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s
   await page.waitForFunction(() => document.querySelectorAll('.gen-style-row').length === 1);
   await page.click('.gen-style-row input');
   await page.keyboard.press('Escape');
-  const [x, panel] = await page.evaluate(() => [document.querySelector('#gen-styles .chip button').getBoundingClientRect().toJSON(), document.getElementById('gen-panel').getBoundingClientRect().toJSON()]);
-  assert.ok(x.width > 0 && x.right <= panel.right && x.left >= panel.left, 'Remove is inside the panel: ' + JSON.stringify([x.left, x.right, panel.right]));
+  const [x, panel] = await page.evaluate(() => [document.querySelector('#gen-styles .chip button').getBoundingClientRect().toJSON(), document.getElementById('gen-styles').getBoundingClientRect().toJSON()]);
+  assert.ok(x.width > 0 && x.right <= panel.right && x.left >= panel.left, 'Remove is inside the row: ' + JSON.stringify([x.left, x.right, panel.right]));
   assert.equal(await page.$eval('#gen-styles .chip', (e) => e.firstChild.textContent), long);
   await page.click('#gen-styles .chip button');
   assert.equal(await page.$$eval('#gen-styles .chip', (els) => els.length), 0);
@@ -1267,139 +1270,9 @@ test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s
   assert.deepEqual(errors, []);
 });
 
-// uicheck 2026-12-09, L6 (John: "Ja, tangentbordet"): the handles under Prompt and Negative went only with the mouse.
-test('The handles under Prompt and Negative are tab stops: Up and Down change the height, Shift more, Home and End to the ends', { skip }, async (t) => {
-  const { page, errors } = await open(t);
-  const handle = () => page.evaluate(() => { const s = document.activeElement; return { id: s.id, now: Number(s.getAttribute('aria-valuenow')), min: Number(s.getAttribute('aria-valuemin')), max: Number(s.getAttribute('aria-valuemax')), height: Math.round(document.getElementById('gen-prompt').getBoundingClientRect().height) }; });
-  await page.focus('#gen-prompt');
-  await page.keyboard.press('Tab');
-  const first = await handle();
-  assert.equal(first.id, 'gen-prompt-split', 'Tab from the prompt reaches its handle');
-  assert.equal(first.now, first.height);
-  assert.equal(first.min, 52);
-  assert.ok(first.max > first.now, JSON.stringify(first));
-  await page.keyboard.press('ArrowDown');
-  assert.equal((await handle()).height, first.height + 8);
-  await page.keyboard.press('Shift+ArrowDown');
-  assert.equal((await handle()).height, first.height + 48);
-  await page.keyboard.press('ArrowUp');
-  assert.equal((await handle()).height, first.height + 40);
-  await page.keyboard.press('Home');
-  assert.deepEqual(await handle(), { ...first, now: 52, height: 52 });
-  await page.keyboard.press('End');
-  const end = await handle();
-  // End is the handle's most (UX review 2026-12-11-7, L6): as tall as it can be without the panel scrolling; the keys go no further.
-  assert.deepEqual([end.now, end.height, end.max], [first.max, first.max, first.max]);
-  const fits = () => page.evaluate(() => { const p = document.getElementById('gen-panel'); return p.scrollHeight - p.clientHeight; });
-  assert.equal(await fits(), 0, 'End: as tall as it can be without scrolling');
-  await page.keyboard.press('Shift+ArrowDown');
-  assert.equal((await handle()).height, end.height, 'the keys stop there');
-  assert.equal(await page.inputValue('#gen-prompt'), '', 'nothing typed in the prompt');
-
-  // Kept for the next time, as a drag is.
-  await page.reload();
-  await page.waitForFunction(() => document.getElementById('gen-workflow').value);
-  assert.equal(Math.round(await page.evaluate(() => document.getElementById('gen-prompt').getBoundingClientRect().height)), end.height);
-  assert.deepEqual(errors, []);
-});
-
-// UX review 2026-12-11-5, L10 (John, 2026-12-11: "Kör så"): Qwen-Image 2.1's long note of missing files cut 42 px off Create's bottom.
-// The prompt box gives way instead, and gets its height back; dragged taller than fits, the panel scrolls rather than cuts.
-test('Create fits its panel: the prompt box gives way to a long note and gets its height back; dragged taller, the panel scrolls', { skip }, async (t) => {
-  const { app, page, errors } = await open(t);
-  const { sizePage } = require('../../../tests/helpers/app.js');
-  await sizePage(app, page);
-  const look = () => page.evaluate(() => {
-    const p = document.getElementById('gen-panel'), list = document.getElementById('gen-loras').getBoundingClientRect();
-    return { over: p.scrollHeight - p.clientHeight, prompt: Math.round(document.getElementById('gen-prompt').getBoundingClientRect().height),
-      list: Math.round(list.height), listInside: list.bottom <= p.getBoundingClientRect().bottom + 0.5 };
-  });
-  // Kajiba's CLAUDE.md, "Grönt här och rött på GitHub": the page is read when what should happen has happened (the boxes are fit
-  // by a ResizeObserver, a frame or more after the change), never after a count of frames. `until` waits for it, then reads.
-  const until = async (fn, arg) => {
-    await page.waitForFunction(fn, arg, { timeout: 5000 });
-    return look();
-  };
-  const fits = () => document.getElementById('gen-panel').scrollHeight <= document.getElementById('gen-panel').clientHeight;
-  const promptIs = (h) => Math.round(document.getElementById('gen-prompt').getBoundingClientRect().height) === h;
-  const first = await until(fits);
-  // With no LoRA there is room to spare (no row is kept for one): the prompt takes all of it with End, and so has some to give.
-  await page.focus('#gen-prompt-split');
-  await page.keyboard.press('End');
-  const krea = await until((h) => document.getElementById('gen-prompt').getBoundingClientRect().height > h + 8, first.prompt);
-  assert.deepEqual([krea.over, krea.listInside], [0, true]);
-  await page.selectOption('#gen-workflow', 'Qwen-Image 2.1: text to image');
-  await page.waitForFunction(() => !document.getElementById('gen-files-missing').hidden);
-  assert.match(await page.textContent('#gen-files-missing'), /Not on this computer: .*ComfyUI has not got the node/);
-  // Nothing cut, nothing to scroll: the prompt gave way.
-  const qwen = await until((h) => {
-    const p = document.getElementById('gen-panel');
-    return p.scrollHeight <= p.clientHeight && document.getElementById('gen-prompt').getBoundingClientRect().height < h - 1;
-  }, krea.prompt);
-  assert.ok(qwen.listInside, JSON.stringify(qwen));
-  assert.ok(qwen.prompt >= 80, 'the prompt gave way, to its least at most: ' + JSON.stringify([krea, qwen]));
-  await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
-  await page.waitForFunction(() => document.getElementById('gen-files-missing').hidden);
-  await until(promptIs, krea.prompt); // its height back
-
-  // Dragged taller than fits with the mouse: the user's choice, and the panel scrolls (John: "då är eventuellt rullande nåt man får
-  // ta"). Its scroll bar leaves Add LoRA inside the panel (UX review 2026-12-11-7, M1: it went 6 px under it).
-  await page.focus('#gen-prompt-split');
-  await page.keyboard.press('End');
-  const fitted = await until(promptIs, krea.prompt);
-  assert.equal(fitted.over, 0, 'End: as tall as fits');
-  const handleAt = await page.$eval('#gen-prompt-split', (s) => s.getBoundingClientRect().toJSON());
-  await page.mouse.move(handleAt.x + 20, handleAt.y + 4);
-  await page.mouse.down();
-  await page.mouse.move(handleAt.x + 20, handleAt.y + 44, { steps: 4 });
-  await page.mouse.up();
-  const tall = await until(() => { const p = document.getElementById('gen-panel'); return p.scrollHeight - p.clientHeight > 30; });
-  assert.ok(tall.over <= 40, 'scrolls by what was dragged past: ' + JSON.stringify(tall));
-  const inside = () => page.evaluate(() => {
-    const p = document.getElementById('gen-panel'), inner = p.getBoundingClientRect().left + p.clientLeft + p.clientWidth;
-    return { bar: p.offsetWidth - p.clientWidth, add: document.getElementById('gen-lora-add').getBoundingClientRect().right <= inner + 0.5 };
-  });
-  await page.waitForFunction(() => { const p = document.getElementById('gen-panel'); return p.offsetWidth > p.clientWidth; });
-  assert.ok((await inside()).add, 'Add LoRA beside the scroll bar');
-
-  // Opened again with that height kept: as tall as fits, and no scroll bar left for a fraction of a pixel (M1).
-  await page.reload();
-  await page.waitForFunction(() => document.getElementById('gen-workflow').value);
-  const again = await until((h) => {
-    const p = document.getElementById('gen-panel');
-    return Math.abs(document.getElementById('gen-prompt').getBoundingClientRect().height - h) <= 1 && p.offsetWidth === p.clientWidth;
-  }, fitted.prompt);
-  assert.equal(again.over, 0);
-
-  // The negative gives way too, once the prompt is at its least (L2): Illustrious with the negative at its End, then Qwen.
-  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
-  await page.waitForFunction(() => document.getElementById('gen-negative').getClientRects().length);
-  const negative = () => Math.round(document.getElementById('gen-negative').getBoundingClientRect().height);
-  const lowNegative = await page.evaluate(negative);
-  // The prompt at its least first (the review's case): the room is the negative's, and in Qwen only the negative can give way.
-  await page.focus('#gen-prompt-split');
-  await page.keyboard.press('Home');
-  await page.waitForFunction(() => Math.round(document.getElementById('gen-prompt').getBoundingClientRect().height) === 52);
-  await page.focus('#gen-negative-split');
-  await page.keyboard.press('End');
-  await page.waitForFunction((h) => Math.round(document.getElementById('gen-negative').getBoundingClientRect().height) > h, lowNegative);
-  const tallNegative = await page.evaluate(negative);
-  await page.selectOption('#gen-workflow', 'Qwen-Image 2.1: text to image');
-  await page.waitForFunction(() => !document.getElementById('gen-files-missing').hidden);
-  // Nothing to scroll, no scroll bar: the negative gave way after the prompt.
-  await until((h) => {
-    const p = document.getElementById('gen-panel');
-    return p.offsetWidth === p.clientWidth && p.scrollHeight <= p.clientHeight
-      && Math.round(document.getElementById('gen-negative').getBoundingClientRect().height) < h;
-  }, tallNegative);
-  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
-  await page.waitForFunction((h) => Math.round(document.getElementById('gen-negative').getBoundingClientRect().height) === h, tallNegative); // its height back
-  assert.deepEqual(errors, []);
-});
-
 // John, 2026-12-11: "Kan vi göra så att den genererade bilden i Create öppnas i ... ett nytt bildvisarfönster när man klickar på
 // den? Som i Forge" and "Fit to screen snarare".
-test('A click on Create\'s picture opens it fit to the screen in a viewer window; the arrows go through the row, Escape closes', { skip }, async (t) => {
+test('A click on Create\'s picture opens it fit to the screen in a viewer window; the arrows go through the row, Escape or a click closes', { skip }, async (t) => {
   const { app, page, errors } = await open(t);
   await page.fill('#gen-prompt', 'a fox at dusk');
   await page.fill('#gen-seed', '40');
@@ -1431,7 +1304,8 @@ test('A click on Create\'s picture opens it fit to the screen in a viewer window
       fills: [Math.round(box.width), Math.round(box.height)], room: [innerWidth, innerHeight], drawn: [Math.round(img.naturalWidth * scale), Math.round(img.naturalHeight * scale)] };
   });
   // The title is read when it is the one looked for (Kajiba's CLAUDE.md, "Grönt här och rött på GitHub"), never right after a key.
-  const titled = (title) => viewer.waitForFunction((t) => document.title === t, title, { timeout: 5000 });
+  const titledIn = (win, title) => win.waitForFunction((t) => document.title === t, title, { timeout: 5000 });
+  const titled = (title) => titledIn(viewer, title);
   await titled('00002-42.png, seed 42, 3 of 3');
   const first = await look();
   assert.equal(first.src, (await page.$eval('#gen-view', (v) => v.src)).slice(-40), 'the picture on the stage');
@@ -1506,6 +1380,20 @@ test('A click on Create\'s picture opens it fit to the screen in a viewer window
   const shut = closing.waitForEvent('close');
   await closing.click('#viewer-close').catch(() => {}); // closed in the middle of the click, as Escape is
   await shut;
+
+  // A click on the picture closes it (John, 2026-12-14), but not the second click of the double click that opened it.
+  opened = app.waitForEvent('window');
+  await page.click('#gen-view');
+  const clicked = await opened;
+  await clicked.waitForFunction(() => document.getElementById('viewer-picture').naturalWidth > 0);
+  await clicked.evaluate(() => { window.BloomViewer.show(window.opener.BloomGenerate.pictures().list[0]); document.getElementById('viewer-picture').click(); });
+  await titledIn(clicked, '00000-40.png, seed 40, 1 of 4');
+  assert.equal(app.windows().length, 2, 'the click right after it was shown leaves it open');
+  await clicked.waitForTimeout(600); // past a double click's time (src/viewer.js DOUBLE_MS)
+  const gone2 = clicked.waitForEvent('close');
+  await clicked.click('#viewer-picture').catch(() => {}); // closed in the middle of the click, as Escape is
+  await gone2;
+  assert.equal(app.windows().length, 1);
 
   // Leaving Bloom closes it: it reads Bloom's pictures.
   opened = app.waitForEvent('window');
@@ -1705,16 +1593,11 @@ test('there is a LoRA row only for a LoRA: one whose list is closed with nothing
   const { page, errors } = await open(t);
   const rows = () => page.$$eval('#gen-loras li', (els) => els.map((li) => li.querySelector('.gen-lora-name').textContent));
   const focused = () => page.evaluate(() => document.activeElement.id);
-  const promptHigh = () => page.$eval('#gen-prompt', (b) => b.getBoundingClientRect().height);
   assert.deepEqual(await rows(), []);
   assert.equal(await page.$eval('#gen-loras', (l) => l.getBoundingClientRect().height < 62 || getComputedStyle(l, '::before').content === 'none'), true);
-  await page.focus('#gen-prompt-split');
-  await page.keyboard.press('End');
-  const high = await promptHigh();
 
   await page.click('#gen-lora-add');
   assert.equal((await rows()).length, 1, 'a row while the list is open');
-  await page.waitForFunction((h) => document.getElementById('gen-prompt').getBoundingClientRect().height <= h - 61, high);
   await page.keyboard.press('Escape');
   assert.deepEqual(await rows(), []);
   assert.equal(await focused(), 'gen-lora-add');
@@ -1743,7 +1626,6 @@ test('there is a LoRA row only for a LoRA: one whose list is closed with nothing
   assert.deepEqual(await rows(), ['Detailer-KREA2']);
   await page.click('#gen-loras .ic-x');
   assert.deepEqual(await rows(), []);
-  await page.waitForFunction((h) => document.getElementById('gen-prompt').getBoundingClientRect().height === h, high); // as high as before
   assert.deepEqual(errors, []);
 });
 
