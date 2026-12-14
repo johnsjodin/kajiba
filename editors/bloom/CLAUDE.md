@@ -136,7 +136,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   porterade med Prompt Smiths tester) och `src/tags.js` (`BloomTags`, ren sökning och insättning); `src/enhance.js` (knappen bredvid
   Style och Settings-raderna) och `src/tag-complete.js` (listan `#gen-tags` för varje `textarea[data-tags]`). Anropet och nyckeln bor i
   `main/smith.js`. Text skrivs in med `execCommand('insertText')`, så att Ctrl+Z i rutan tar tillbaka den. `tests/enhance.e2e.test.js`
-  kör båda mot en låtsasmodell.
+  kör båda mot en låtsasmodell. Pilen `#gen-original` tar tillbaka det man själv skrev (John, 2026-12-14; `S.keepBefore`, `S.originalOf`):
+  den räknas ur texten i rutan och det som sparats i `bloom-enhanced`, så den finns kvar efter omstart.
   **Galleriet** (etapp 8a, Forges Checkpoints- och Lora-flikar som en ruta; John, 2026-12-11): `src/gallery-form.js`
   (`BloomGalleryForm`, rena regler: vad som visas, ordningen, familjerna, vilken workflow en checkpoint väljs i) och `src/gallery.js`
   (rutan `#gen-pics`, knappen `#gen-gallery` och LoRA-listans Pictures). Ett kort gör det det gör i Forge genom `BloomGenerate`
@@ -162,6 +163,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   PNG Info och huvudprocessen (`Runner.rowOf`); en bilds text kan bära hur många som helst (säkerhetsgranskningen 2026-12-11: 50 000
   ord frös sidan vid varje start). Detaljen följer kortet pekaren vilar på (`REST_MS`), inte ett den passerar på väg till orden;
   `page.hover` hoppar utan väg, så provet går vägen med `mouse.move(..., { steps })`.
+  **En LoRA-rad finns bara för en vald LoRA** (John, 2026-12-14): Add LoRA lägger raden när listan öppnas, och `dropEmpty` tar bort
+  den när listan stängs utan val.
   **Create får plats i sin panel** (UX-granskningen 2026-12-11-5, L10; John, 2026-12-11: "prompt-rutan kan dras ut av användaren om
   den behöver mer plats och då är eventuellt rullande nåt man får ta"): `fitBoxes` krymper prompt-rutan (ned till `FIT_LEAST`, 80 px)
   och sedan Negative när något ovanför LoRA-listan växer, och ger tillbaka höjderna användaren gav dem när platsen finns igen (regeln

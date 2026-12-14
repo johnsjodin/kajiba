@@ -1,13 +1,14 @@
 // Create's Enhance button (Prompt Smith, docs/bloom-generate.md stage 7; John, 2026-12-11: "Enhance-knappen är den enda som behövs"):
 // the keywords in the prompt go to the language model chosen in File > Settings, Bloom, with its preset, and the prompt it writes
-// takes their place, as one step Ctrl+Z in the prompt takes back. LoRA tags and their trigger words are kept from the model and put
+// takes their place, as one step Ctrl+Z in the prompt takes back, and the Original button too, also after more was typed or Bloom was
+// opened again (John, 2026-12-14). LoRA tags and their trigger words are kept from the model and put
 // back after (src/smith.js). While it asks, the button is Stop, and Escape stops too. The request is the main process's (main/smith.js).
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const smith = window.kajiba && window.kajiba.smith;
   const Smith = window.BloomSmith, Gen = window.BloomGenerate;
-  const button = $('gen-enhance'), box = $('gen-prompt');
+  const button = $('gen-enhance'), box = $('gen-prompt'), original = $('gen-original');
   if (!smith || !Smith || !Gen || !button || !box) return;
 
   const NAME = button.textContent, TITLE = button.title;
@@ -19,7 +20,54 @@
     button.textContent = asking ? 'Stop' : NAME;
     button.title = asking ? 'Stop: Enhance lets go of the answer and the prompt stays as it is (Escape)' : TITLE;
     button.setAttribute('aria-pressed', String(asking));
+    showOriginal();
   }
+
+  // --- Original: what Enhance wrote over (the rules are BloomSmith's keepBefore and originalOf) ------------------------------------
+  // Kept with the prompt, which stays from one workflow to the next and until Bloom opens again.
+  const KEEP = 'bloom-enhanced';
+  const ORIGINAL = original.title;
+  let before = [], last = null; // the prompts written over, and the last answer
+  let seen = null; // the prompt as it was last looked at; null: none is in yet
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEEP)) || {};
+    if (Array.isArray(kept.before)) before = kept.before.filter((x) => typeof x === 'string').slice(-Smith.MOST_BEFORE);
+    if (typeof kept.last === 'string') last = kept.last;
+  } catch (err) { /* nothing kept, or not readable: there is no original */ }
+
+  function setBefore(list, answer = last) {
+    before = list;
+    last = answer;
+    try { localStorage.setItem(KEEP, JSON.stringify({ before, last })); } catch { /* full or off: kept until Bloom closes */ }
+  }
+  function showOriginal() {
+    const to = Smith.originalOf(before, box.value);
+    original.hidden = to === undefined;
+    original.disabled = asking;
+    original.title = ORIGINAL + (to ? '. It was: ' + (to.length > 200 ? to.slice(0, 200).trim() + '...' : to) : '');
+  }
+  // Words typed into one's own prompt make a new one: that and what came after it are let go. Undo and redo only walk between them.
+  box.addEventListener('input', (ev) => {
+    const at = before.indexOf(seen);
+    if (at >= 0 && box.value !== seen && !/^history/.test(ev.inputType || '')) setBefore(before.slice(0, at));
+    seen = box.value;
+    showOriginal();
+  });
+  // The same prompt without its LoRA tags (Take from prompt).
+  box.addEventListener('retext', () => { seen = box.value; showOriginal(); });
+  // A prompt that came from somewhere else (PNG Info) has nothing to do with what Enhance wrote over.
+  Gen.onChange(() => {
+    if (box.value === seen || (seen === null && !box.value)) return;
+    if (seen !== null && box.value !== last && !before.includes(box.value)) setBefore([], null);
+    seen = box.value;
+    showOriginal();
+  });
+  original.addEventListener('click', () => {
+    const to = Smith.originalOf(before, box.value);
+    if (to === undefined) return;
+    writeOver(to);
+    Gen.say('Your own prompt is back. Ctrl+Z in the prompt brings the other one back');
+  });
 
   // A LoRA tag's trigger phrases, from the LoRA of that name ComfyUI has for the workflow.
   function triggersOf(alias) {
@@ -67,10 +115,13 @@
         Gen.say('The prompt was changed while Enhance asked, so the answer was not put in', true);
         return;
       }
+      const list = Smith.keepBefore(before, field, last);
       writeOver(Smith.putBack(out.prompt, lifted.loras));
+      setBefore(list, box.value);
+      showOriginal();
       const n = lifted.loras.length;
       Gen.say('Enhanced in ' + out.seconds.toFixed(1) + ' s with ' + (out.preset || 'the free style') + (n ? ', ' + n + ' LoRA' + (n > 1 ? 's' : '') + ' put back after it' : '')
-        + '. Ctrl+Z in the prompt brings the keywords back');
+        + '. The arrow beside Enhance brings your own prompt back');
     } catch (err) {
       const message = String(err && err.message);
       if (message === 'Stopped') Gen.say('Enhance stopped: the prompt is as it was');

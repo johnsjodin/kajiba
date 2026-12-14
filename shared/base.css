@@ -77,6 +77,9 @@ button:hover:not(:disabled), a.button:hover { background: var(--hover); }
 /* What is chosen or pressed, and the one main action, are filled with the accent. */
 button.primary, button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-bottom-color: var(--accent); }
 button.primary:hover:not(:disabled), button[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+/* A button that stops the run it started: red, in every editor. */
+button.stops { background: var(--stop); color: var(--stop-text); border-bottom-color: var(--stop-edge); font-weight: 600; }
+button.stops:hover:not(:disabled) { background: var(--stop); filter: brightness(1.12); }
 /* An icon button is square. */
 button.ic-only { width: var(--control-h); padding: 0; }
 

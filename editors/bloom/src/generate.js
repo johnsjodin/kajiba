@@ -15,7 +15,7 @@
   const MODE = 'bloom-mode';
   // What the row under the picture has room for in John's window, and beside a workflow's own controls (288 px less).
   const MAX_THUMBS = 12, THUMBS_BESIDE = 7;
-  const LORA_MIN_ROOM = 62; // the LoRA list keeps room for one row when a box is dragged taller
+  const LORA_MIN_ROOM = 62; // the LoRA list keeps room for one row, once there is one, when a box is dragged taller
   const FIT_LEAST = 80; // the lowest the prompt box gives way to when Create needs room (about three lines)
 
   const stored = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
@@ -249,7 +249,7 @@
     for (const box of document.querySelectorAll('#gen-settings input, .gen-go input')) window.NumberBox.check(box);
     buildFiles(values);
     $('gen-loras').textContent = '';
-    for (const row of loras) addLora(row);
+    for (const row of loras) if (row.name) addLora(row); // one with none was kept before 2026-12-14
     renderStyleChips();
     renderSize();
     renderNegative();
@@ -923,9 +923,11 @@
     openLoraMenu(li);
   });
 
-  const loraRows = () => [...$('gen-loras').children].map((li) => ({
+  // The rows with a LoRA: one whose list is still open has none, and is nothing yet.
+  const nameIn = (li) => li.querySelector('.gen-lora-name').dataset.name || '';
+  const loraRows = () => [...$('gen-loras').children].filter(nameIn).map((li) => ({
     on: li.querySelector('input[type="checkbox"]').checked,
-    name: li.querySelector('.gen-lora-name').dataset.name || '',
+    name: nameIn(li),
     weight: li.querySelector('input[inputmode="decimal"]').value,
     ...(rowWords(li) ? { words: rowWords(li) } : {}),
   }));
@@ -940,9 +942,22 @@
   // --- The LoRA list a row's name opens ---------------------------------------------------------------------------------------
 
   let loraMenuFor = null; // the row the list is open for
-  const loraMenu = Menus.popup($('gen-lora-menu'), Menus.underPanel, () => { loraMenuFor = null; });
+  const loraMenu = Menus.popup($('gen-lora-menu'), Menus.underPanel, () => {
+    const li = loraMenuFor;
+    loraMenuFor = null;
+    dropEmpty(li);
+  });
+  // A new row whose list closed with nothing chosen goes again, and the focus back to Add LoRA (John, 2026-12-14: "Det borde inte
+  // finnas några Lora-fält från början om ingen Lora är laddad").
+  function dropEmpty(li) {
+    if (!li || nameIn(li)) return;
+    const had = li.contains(document.activeElement);
+    li.remove();
+    if (had) $('gen-lora-add').focus();
+  }
 
   function openLoraMenu(li) {
+    if (loraMenuFor !== li) dropEmpty(loraMenuFor); // Add LoRA pressed from the keyboard while the list is open
     loraMenuFor = li;
     $('gen-lora-search').value = '';
     renderLoraMenu();
@@ -1072,6 +1087,7 @@
     const words = (file) => (loraEntries.find((e) => e.name === file) || {}).activation;
     const got = Prompt.takeFromPrompt($('gen-prompt').value, loraRows(), (stem) => Prompt.fileFor(stem, lists.loras || []), words);
     $('gen-prompt').value = got.prompt;
+    $('gen-prompt').dispatchEvent(new Event('retext')); // the same prompt still, for Original (src/enhance.js)
     for (const row of got.rows) {
       const li = [...$('gen-loras').children].find((x) => x.querySelector('.gen-lora-name').dataset.name === row.name) || addLora(row);
       setWeight(li, row.weight);
@@ -1436,6 +1452,7 @@
   function renderNegative() {
     const used = Form.negativeUsed($('gen-cfg').value);
     $('gen-negative').classList.toggle('unused', !used);
+    $('gen-negative').placeholder = used ? '' : 'Used with CFG above 1';
   }
   $('gen-cfg').addEventListener('input', renderNegative);
   $('gen-cfg').addEventListener('step', renderNegative);
@@ -1447,7 +1464,7 @@
   // The LoRA list's room past its one row: what a box can take without the panel overflowing.
   const listRoom = () => {
     const list = $('gen-loras'), inner = list.getBoundingClientRect().height - (list.offsetHeight - list.clientHeight);
-    return Math.max(0, inner - LORA_MIN_ROOM);
+    return Math.max(0, inner - (list.children.length ? LORA_MIN_ROOM : 0));
   };
   // How far the panel's content goes past its bottom, in fractions of a pixel (scrollHeight rounds them away, and 0.67 px left a
   // scroll bar: UX review 2026-12-11-7, M1), or, when it does not, minus the LoRA list's room past its row. The list is last.
@@ -1526,7 +1543,7 @@
   function fitBoxes() {
     const panel = $('gen-panel');
     if (panel.hidden || !panel.clientHeight || BOXES.some((b) => b.split.classList.contains('dragging'))) return;
-    const shown = BOXES.filter((b) => b.box.getClientRects().length); // Krea 2 has no negative
+    const shown = BOXES.filter((b) => b.box.getClientRects().length); // a loaded workflow may have no negative
     const now = shown.map((b) => b.box.getBoundingClientRect().height);
     shown.forEach((b, i) => { if (b.want === null) b.want = now[i]; }); // its first height, as the page made it
     const to = Form.fitHeights(shown.map((b, i) => ({ now: now[i], want: b.want, least: b.fitLeast })), overflow());
@@ -1544,6 +1561,7 @@
     }
     if (grew) fitBoxes();
   });
+  new MutationObserver(fitBoxes).observe($('gen-loras'), { childList: true }); // the first row needs its room, the last one gives it back
   for (const el of [$('gen-panel'), $('gen-files'), $('gen-files-missing'), $('gen-negative-box'), $('gen-loras-head'),
     document.querySelector('#gen-panel .gen-workflow-row'), document.querySelector('#gen-panel .gen-text-head'), document.querySelector('#gen-panel .gen-go')]) {
     if (el) fitWatch.observe(el);
@@ -1556,7 +1574,7 @@
     const blocked = Form.blocked({ workflow: !!current, missing: missing.length, engine: st });
     $('gen-hint').textContent = Form.hint(blocked);
     run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : 'Generate';
-    run.className = job ? 'ic-text ic-stop' : 'primary ic-text ic-sparkle';
+    run.className = job ? 'stops ic-text ic-stop' : 'primary ic-text ic-sparkle';
     run.disabled = job ? !!job.cancelling : !!blocked;
     run.title = job ? 'Stop (Escape). The pictures made so far are kept' : blocked || (ready() ? 'Generate with the workflow (Ctrl+Enter)' : 'Generate as soon as ComfyUI is ready (Ctrl+Enter)');
     $('gen-count-box').hidden = !!job || waiting;
@@ -1669,7 +1687,8 @@
       Own.mark(null, String(err && err.message));
     }
   }
-  $('gen-run').addEventListener('click', generate);
+  // The second click of a double click would cancel what the first began.
+  $('gen-run').addEventListener('click', (ev) => { if (ev.detail <= 1) generate(); });
 
   async function cancel() {
     if (!job || job.cancelling) return;

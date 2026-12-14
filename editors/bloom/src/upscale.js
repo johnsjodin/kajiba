@@ -80,6 +80,7 @@
   function render() {
     const button = $('btn-upscale');
     button.textContent = job ? 'Cancel' : 'Upscale';
+    button.classList.toggle('stops', !!job);
     const why = job ? null : blocked();
     button.disabled = !job && (Ed.busy() || !!why);
     // The model's whole name ends it, as the box cuts a long one (UX review 2026-12-10, L4).

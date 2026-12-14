@@ -123,7 +123,7 @@ test('Enhance writes the prompt with Forge\'s model, key and the preset chosen i
   await page.click('#gen-enhance');
   await page.waitForFunction(() => /^Enhanced in/.test(document.getElementById('status').textContent));
   assert.equal(await page.inputValue('#gen-prompt'), 'A fox in deep snow at dawn.\n<lora:Detailer-KREA2:0.7> detailtrig');
-  assert.match(await status(page), /^Enhanced in \d+\.\d s with amateur-snapshot, 1 LoRA put back after it\. Ctrl\+Z in the prompt brings the keywords back$/);
+  assert.match(await status(page), /^Enhanced in \d+\.\d s with amateur-snapshot, 1 LoRA put back after it\. The arrow beside Enhance brings your own prompt back$/);
   const sent = llm.asked.filter((a) => a.url === '/v1/chat/completions').pop();
   assert.equal(sent.auth, 'Bearer sk-test');
   assert.equal(sent.body.model, 'test/model');
@@ -244,8 +244,7 @@ test('Tag autocomplete suggests tags, wildcards and LoRAs at the caret, takes on
   assert.equal(await page.isHidden('#gen-tags'), true);
   assert.equal(await page.inputValue('#gen-prompt'), 'long hair, __colour__ <lora:Detailer-KREA2:0.7> mas');
 
-  // A click takes one, and the prompt keeps the focus. (Krea 2 has no negative to show: the negative and the second passes' boxes
-  // are data-tags as well, the same code.)
+  // A click takes one, and the prompt keeps the focus. (The negative and the second passes' boxes are data-tags as well, the same code.)
   await page.fill('#gen-prompt', '');
   await page.focus('#gen-prompt');
   await page.keyboard.type('mast');
@@ -283,5 +282,62 @@ test('Tag autocomplete suggests tags, wildcards and LoRAs at the caret, takes on
   await page.keyboard.type(', hai');
   assert.equal(await page.isHidden('#gen-tags'), true);
   assert.equal(await page.evaluate(() => localStorage.getItem('bloom-tags')), 'off');
+  assert.deepEqual(errors, []);
+});
+
+// John, 2026-12-14: "Det måste finnas en "original prompt"-knapp efter att ha enhancat prompten för att komma tillbaks till det man
+// själv skrev innan."
+test('Original shows after Enhance and brings one\'s own prompt back, also after typing, another workflow and a restart of the page', { skip }, async (t) => {
+  const llm = await model(t);
+  const { page, errors } = await open(t, llm);
+  const prompt = () => page.inputValue('#gen-prompt');
+  const shown = () => page.isVisible('#gen-original');
+  const enhance = async (answer) => {
+    llm.answer({ content: answer });
+    await page.click('#gen-enhance');
+    await page.waitForFunction((a) => document.getElementById('gen-prompt').value === a && /^Enhanced in/.test(document.getElementById('status').textContent), answer);
+  };
+  const chip = () => page.$eval('#gen-style-add', (b) => b.getBoundingClientRect().left);
+
+  await page.fill('#gen-prompt', 'a fox, snow');
+  assert.equal(await shown(), false, 'nothing to go back to');
+  const styleAt = await chip();
+  await enhance('A fox in deep snow at dawn.');
+  assert.equal(await shown(), true);
+  assert.equal(await chip(), styleAt, 'Style stays where it is');
+  assert.match(await page.getAttribute('#gen-original', 'title'), /^Original prompt: .* It was: a fox, snow$/);
+
+  await page.click('#gen-original');
+  assert.equal(await prompt(), 'a fox, snow');
+  assert.equal(await shown(), false, 'there already');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-prompt');
+  // Ctrl+Z brings the answer back, and Original with it.
+  await page.keyboard.press('Control+z');
+  assert.equal(await prompt(), 'A fox in deep snow at dawn.');
+  assert.equal(await shown(), true);
+
+  // After the answer was changed, with another workflow, and when Bloom opens again: still there.
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' Blue light.');
+  assert.equal(await shown(), true);
+  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
+  assert.equal(await prompt(), 'A fox in deep snow at dawn. Blue light.');
+  assert.equal(await shown(), true);
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('gen-prompt').value === 'A fox in deep snow at dawn. Blue light.');
+  assert.equal(await shown(), true);
+
+  // Enhanced again after the change: one step at a time, the changed answer and then one's own words.
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
+  await enhance('Another fox.');
+  await page.click('#gen-original');
+  assert.equal(await prompt(), 'A fox in deep snow at dawn. Blue light.');
+  await page.click('#gen-original');
+  assert.equal(await prompt(), 'a fox, snow');
+
+  // One's own prompt written on is a new one, with nothing to go back to.
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(', night');
+  assert.equal(await shown(), false);
   assert.deepEqual(errors, []);
 });

@@ -119,6 +119,7 @@
     const job = isWorking(), rendering = App.isRendering();
     // It says Cancel only for what it stops: a render, not Length or Pitch in Edit (UX review 2026-12-06-3, L6).
     write(button, rendering ? 'Cancel' : 'Render and open in Edit');
+    button.classList.toggle('stops', rendering);
     titled(button, rendering ? 'Stop the render. Nothing is changed (Escape)' : 'Make the sound, and show it in Edit (Ctrl+Shift+E)');
     button.disabled = state.busy && !rendering;
     // Neither the song nor the sound can be changed meanwhile, so nothing looks as if it could: Edit's panels and its

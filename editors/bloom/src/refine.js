@@ -189,7 +189,7 @@
     // "again" says that it starts from the original, not from the result: seen on the button, not only in its hover text (UX review
     // 2026-12-13-5, M3).
     run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : label + (at && at.again ? ' again' : '');
-    run.className = job ? 'ic-text ic-stop' : 'primary ic-text ic-sparkle';
+    run.className = job ? 'stops ic-text ic-stop' : 'primary ic-text ic-sparkle';
     run.disabled = job ? !!job.cancelling : !at || !!why;
     run.title = job ? 'Stop (Escape). The pictures made so far are kept' : !at ? 'Open a picture first' : why || label + ' with ComfyUI (Ctrl+Enter). The result becomes a layer';
     // Hidden while it runs, keeping its room, so that the button keeps its width (UX review 2026-12-09-2, M4).
@@ -327,7 +327,7 @@
   const letGo = (ev) => { if (ev.detail) ev.currentTarget.blur(); };
   $('ref-run').addEventListener('click', (ev) => {
     letGo(ev);
-    run();
+    if (ev.detail <= 1) run(); // the second click of a double click would cancel what the first began
   });
 
   // Spots (src/spots.js): each made again with its line, Count versions, each a result as the whole picture with the spots changed.

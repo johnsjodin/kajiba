@@ -35,6 +35,7 @@ const PAIRS = [
   ['text', 'field', 7], ['muted', 'field', 7], // what one types, and what a box says when it is empty
   ['accent', 'panel', 7], // the editor's name and the start page's card names are text in the accent
   ['accent-text', 'accent', 7],
+  ['stop-text', 'stop', 7], ['stop-edge', 'panel', 3], // a button that stops a run
   ['accent', 'panel-2', 3], ['control-border', 'panel', 3], ['control-border', 'bg', 3],
 ];
 
