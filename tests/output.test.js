@@ -86,6 +86,21 @@ test('a saved picture lands in the day\'s folder with the next number, its infot
   assert.equal(fs.readFileSync(path.join(day, '00041-7.png'), 'utf8'), 'x');
 });
 
+test('a picture saved from Edit takes the next number among Create\'s, as it is, and only a PNG is taken', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-output-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const when = new Date(2026, 11, 14, 22, 0);
+  const day = Output.dayFolder(root, when);
+  const first = Output.save(root, tinyPng(), JOB, 5, '0.44.0', when);
+  const file = Output.saveEdited(root, new Uint8Array(tinyPng()), when);
+  assert.deepEqual([first, file], [path.join(day, '00000-5.png'), path.join(day, '00001-edit.png')]);
+  assert.ok(fs.readFileSync(file).equals(tinyPng()));
+  assert.equal(Output.saveEdited(root, tinyPng(), when), path.join(day, '00002-edit.png'), 'never over a file');
+  assert.equal(path.basename(Output.save(root, tinyPng(), JOB, 5, '0.44.0', when)), '00003-5.png', 'and Create goes on after it');
+  for (const bad of [Buffer.from('<html>'), null, 'x']) assert.throws(() => Output.saveEdited(root, bad, when), /Not a PNG/);
+  assert.equal(fs.readdirSync(day).length, 4);
+});
+
 test('writing a text twice leaves one, and a file that is not a PNG is refused', () => {
   const once = Png.withText(tinyPng(), { parameters: 'a' });
   const twice = Png.withText(once, { parameters: 'b' });

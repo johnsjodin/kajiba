@@ -13,6 +13,7 @@
     ...Keys.COMMON,
     // Open file, Open project, Save project, Save project as, Export (design: "Menyn").
     ...Keys.FILES,
+    savePicture: { keys: ['Ctrl+E'], does: 'Save the picture where Create saves its own' },
     // Alt and a letter open a menu (shared/menubar.js; the letters are the page's data-access).
     ...Keys.MENUS,
     menuImage: Keys.menu('Image', 'I'),

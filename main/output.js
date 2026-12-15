@@ -134,6 +134,14 @@ function save(folder, png, job, seed, version, when = new Date()) {
   return put(folder, Png.withText(png, { parameters: infotext(job, seed, version), kajiba: JSON.stringify({ ...job, seed }) }), seed, '.png', when);
 }
 
+// A picture saved from Edit (File > Save picture), a PNG as it is, beside Create's in the day's folder: the next number, then "edit"
+// where a made picture has its seed.
+function saveEdited(folder, png, when = new Date()) {
+  const bytes = png instanceof Uint8Array ? Buffer.from(png.buffer, png.byteOffset, png.byteLength) : null;
+  if (!Png.isPng(bytes)) throw new Error('Not a PNG file');
+  return put(folder, bytes, 'edit', '.png', when);
+}
+
 // A clip from Cut's Create, which carries its text already (clipText), in the day's folder as a picture is.
 const saveClip = (folder, mp4, seed, when = new Date()) => put(folder, mp4, seed, '.mp4', when);
 
@@ -163,4 +171,4 @@ function put(folder, bytes, seed, ext, when) {
   throw new Error('No free name in ' + dir);
 }
 
-module.exports = { FOLDER, dayFolder, nextNumber, fileName, infotext, detailPasses, save, saveClip, clipText };
+module.exports = { FOLDER, dayFolder, nextNumber, fileName, infotext, detailPasses, save, saveEdited, saveClip, clipText };

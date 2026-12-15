@@ -67,7 +67,7 @@ function start(setup, replace) {
 }
 
 const BUTTONS = [
-  'btn-undo', 'btn-redo', 'btn-copy', 'btn-project-save', 'btn-project-save-as', 'btn-file-export', 'tool-brush', 'tool-eraser', 'tool-pipette', 'tool-move', 'tool-crop',
+  'btn-undo', 'btn-redo', 'btn-copy', 'btn-project-save', 'btn-project-save-as', 'btn-file-export', 'btn-picture-save', 'tool-brush', 'tool-eraser', 'tool-pipette', 'tool-move', 'tool-crop',
   'btn-zoom-fit', 'btn-zoom-100', 'btn-zoom-out', 'btn-zoom-in', 'btn-layer-add', 'btn-layer-duplicate', 'btn-layer-remove',
   'btn-layer-up', 'btn-layer-down', 'btn-merge-down', 'btn-flatten', 'btn-crop-apply', 'btn-crop-clear', 'btn-scale',
   'btn-rotate-left', 'btn-rotate-right', 'btn-flip-h', 'btn-flip-v', 'btn-extend',
@@ -516,7 +516,7 @@ test('tool keys pick tools, but not while typing in a box', async () => {
   }
   h.key('e', {}, h.$('layer-name'));
   h.key('e', {}, h.$('crop-x'));
-  h.key('e', { ctrlKey: true });
+  h.key('l', { ctrlKey: true });
   assert.equal(h.state.tool, 'brush');
   assert.deepEqual(h.disabled('brush-size', 'brush-hardness', 'brush-opacity'), [false, false, false]);
   h.key('v');
@@ -2440,8 +2440,8 @@ test('the keys of the table do what they say, and only with their own modifiers'
   }
   h.key('e', { altKey: true });
   assert.equal(h.state.tool, 'brush', 'Alt+E is no tool');
-  h.key('e', { ctrlKey: true });
-  assert.equal(h.state.tool, 'brush', 'Ctrl+E is no tool');
+  h.key('l', { ctrlKey: true });
+  assert.equal(h.state.tool, 'brush', 'Ctrl+L is no tool');
   const zoom = h.state.view.zoom;
   h.key('=');
   assert.ok(near(h.state.view.zoom, zoom * 1.25), '= zooms in like +');
