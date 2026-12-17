@@ -23,6 +23,7 @@
   let engine = null;       // ComfyUI's state, as the main process sends it
   let workflows = [];      // the workflows, described (main/workflow.js describe)
   let current = null;      // the one chosen
+  let modelNow = null;     // the model its form shows (switchModel)
   let lists = null;        // what ComfyUI offers for its lists, once it is ready
   let loraEntries = [];    // its LoRAs with their info, for the workflow (main/library.js loraList)
   let styles = [];         // Bloom's styles (main/library.js)
@@ -247,6 +248,7 @@
     fillSame($('gen-hr-scheduler'), null, values.hr_scheduler);
     for (const box of document.querySelectorAll('#gen-settings input, .gen-go input')) window.NumberBox.check(box);
     buildFiles(values);
+    modelNow = $('gen-file-model') ? $('gen-file-model').value : null;
     $('gen-loras').textContent = '';
     for (const row of loras) if (row.name) addLora(row); // one with none was kept before 2026-12-14
     renderStyleChips();
@@ -625,7 +627,8 @@
       missing = taken.missing.length > 0;
       if (missing) note = ' Not on this computer, left in the prompt: ' + taken.missing.join(', ') + '.';
     }
-    stored.byWorkflow[target] = { values, loras, styles: got.styles || base.styles, own: { ...base.own, ...got.own } };
+    // The models' kept parts stay: choose() below shows the picture's, and remember keeps them for its model.
+    stored.byWorkflow[target] = { values, loras, styles: got.styles || base.styles, own: { ...base.own, ...got.own }, byModel: (stored.byWorkflow[target] || {}).byModel };
     // The Detailer's passes (ADetailer's keys): its settings are the same for every workflow (src/detailer.js).
     if (got.detailer && window.BloomDetailer) window.BloomDetailer.take(got.detailer);
     // ControlNet's units are From pictures', with the model they were made with where it takes them.
@@ -768,7 +771,35 @@
     note.hidden = !parts.length;
     note.textContent = parts.join(' ');
   }
-  $('gen-files').addEventListener('change', () => { renderMissing(); renderGo(); remember(); });
+  $('gen-files').addEventListener('change', (ev) => {
+    if (ev.target.dataset.key === 'model') switchModel(ev.target.value);
+    renderMissing(); renderGo(); remember();
+  });
+  // Another model in the workflow: the one left keeps its LoRAs and sampling as they are now (a typed box that remember has not
+  // heard yet too), and the one chosen gets back those it had last (Form.withModel).
+  function switchModel(model) {
+    clearTimeout(remember.t);
+    const form = readForm(), byModel = modelsKept();
+    if (modelNow && modelNow !== model) byModel[modelNow] = Form.modelPart(form.values, form.loras);
+    modelNow = model;
+    const kept = byModel[model];
+    if (!kept) return;
+    const { values, loras } = Form.withModel(form.values, form.loras, kept);
+    $('gen-steps').value = String(values.steps); $('gen-cfg').value = String(values.cfg);
+    for (const range of slides()) syncSlide(range);
+    fillSelect($('gen-sampler'), lists && lists.sampler, values.sampler);
+    fillSelect($('gen-scheduler'), lists && lists.scheduler, values.scheduler);
+    for (const id of ['gen-steps', 'gen-cfg']) window.NumberBox.check($(id));
+    $('gen-loras').textContent = '';
+    for (const row of loras) if (row.name) addLora(row);
+    renderSize();
+    renderNegative();
+  }
+  // The part of the form each model of the workflow shown had last (Form.modelPart), by the model's file.
+  function modelsKept() {
+    const kept = stored.byWorkflow[current.name] = stored.byWorkflow[current.name] || {};
+    return (kept.byModel = kept.byModel || {});
+  }
   $('nodes-open').addEventListener('click', async () => {
     try {
       await window.kajiba.comfy.openNodes();
@@ -1342,8 +1373,9 @@
   // What the form holds, kept for the workflow (as text, so that a half-typed box comes back as it was).
   function remember() {
     if (!current) return;
-    const form = readForm();
-    stored.byWorkflow[current.name] = { values: form.values, loras: form.loras, styles: form.styles, own: form.own };
+    const form = readForm(), byModel = modelsKept();
+    if (form.values.model) byModel[form.values.model] = Form.modelPart(form.values, form.loras);
+    stored.byWorkflow[current.name] = { values: form.values, loras: form.loras, styles: form.styles, own: form.own, byModel };
     stored.count = form.count;
     keep();
   }

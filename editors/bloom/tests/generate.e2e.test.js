@@ -1660,3 +1660,55 @@ test('Cancel is red where Generate stood and as large, and a double click on Gen
   assert.deepEqual(await look(), before);
   assert.deepEqual(errors, []);
 });
+
+// John, 2026-12-16: "Kan inställningarna även ställas in per modell? Eftersom MOSS och Kromoss inte använder samma turbo-lora".
+test('the LoRAs, Steps, CFG, sampler and scheduler are kept per model in a workflow; the prompt and the size are the workflow\'s', { skip }, async (t) => {
+  const { app, page, errors } = await open(t);
+  const take = (name) => page.evaluate((n) => window.BloomGenerate.takeLora(null, window.BloomGenerate.loras().find((e) => e.name === n)), name);
+  const rows = () => page.evaluate(() => [...document.querySelectorAll('#gen-loras .gen-lora-name')].map((el) => el.dataset.name));
+  const form = () => page.evaluate(() => ['gen-steps', 'gen-steps-slide', 'gen-cfg', 'gen-sampler', 'gen-scheduler', 'gen-prompt', 'gen-w'].map((id) => document.getElementById(id).value));
+  const model = (name) => page.selectOption('#gen-file-model', name);
+  const A = 'JANK2_v1.0_INT8_CONVROT.safetensors', B = 'Krea2_Turbo_convrot_int8mixed.safetensors';
+
+  assert.equal(await page.inputValue('#gen-file-model'), A);
+  assert.equal(await take('Detailer-KREA2.safetensors'), '');
+  await page.fill('#gen-steps', '6');
+  await page.selectOption('#gen-sampler', 'euler_ancestral');
+  await page.fill('#gen-prompt', 'a fox on the ice');
+  await page.fill('#gen-w', '1152');
+  await model(B);
+  assert.deepEqual(await rows(), ['Detailer-KREA2.safetensors'], 'a model never used with the workflow takes the form as it is');
+  assert.deepEqual(await form(), ['6', '6', '1', 'euler_ancestral', 'simple', 'a fox on the ice', '1152']);
+
+  await page.evaluate(() => window.BloomGenerate.dropLora('Detailer-KREA2.safetensors'));
+  assert.equal(await take('WarmLightSlider-KREA2_v1.safetensors'), '');
+  await page.fill('#gen-steps', '20');
+  await page.fill('#gen-cfg', '3.5');
+  await page.selectOption('#gen-scheduler', 'karras');
+  await page.fill('#gen-prompt', 'a fox in the snow');
+  await model(A);
+  assert.deepEqual(await rows(), ['Detailer-KREA2.safetensors'], 'back: the first model\'s LoRA');
+  assert.deepEqual(await form(), ['6', '6', '1', 'euler_ancestral', 'simple', 'a fox in the snow', '1152'], 'its sampling; the prompt stays');
+  await model(B);
+  assert.deepEqual(await rows(), ['WarmLightSlider-KREA2_v1.safetensors']);
+  assert.deepEqual(await form(), ['20', '20', '3.5', 'euler_ancestral', 'karras', 'a fox in the snow', '1152']);
+
+  // Steps typed just before the model changes (remember waits 400 ms for typing) is the one left's.
+  await page.fill('#gen-steps', '24');
+  await model(A);
+  await model(B);
+  assert.equal(await page.inputValue('#gen-steps'), '24');
+
+  // Kept over a start: the page opened again comes with B and its LoRA, and A still has its own.
+  await page.reload();
+  await page.click('#mode-gen');
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
+  assert.equal(await page.inputValue('#gen-file-model'), B);
+  assert.deepEqual(await rows(), ['WarmLightSlider-KREA2_v1.safetensors']);
+  await model(A);
+  assert.deepEqual(await rows(), ['Detailer-KREA2.safetensors']);
+  assert.deepEqual((await form()).slice(0, 5), ['6', '6', '1', 'euler_ancestral', 'simple']);
+  assert.ok(app);
+  assert.deepEqual(errors, []);
+});

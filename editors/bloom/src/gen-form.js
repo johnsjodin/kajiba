@@ -373,7 +373,22 @@
     return { text: long || 'Write a prompt', styles: many, title: 'Show the prompt, the negative and the styles (P)' + (text ? '. The prompt: ' + long : '') };
   }
 
-  const api = { PROMPT, promptHeight, promptLine, HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, foreignLines, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, modelLine, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, resultsShown, groups };
+  // What goes with the model (John, 2026-12-16: MOSS and Kromoss take different turbo LoRAs): the LoRAs and the sampling, which a
+  // turbo LoRA sets. The prompt, the size, the styles, the files and the rest stay the workflow's.
+  const MODEL_KEYS = ['steps', 'cfg', 'sampler', 'scheduler'];
+  // What the form keeps for the model it shows.
+  function modelPart(values, loras) {
+    const kept = {};
+    for (const key of MODEL_KEYS) if (values[key] !== undefined) kept[key] = values[key];
+    return { values: kept, loras: loras.map((row) => ({ ...row })) };
+  }
+  // The form with `kept`, the part last kept for the model chosen; one never used with the workflow takes the form as it is.
+  function withModel(values, loras, kept) {
+    if (!kept) return { values, loras };
+    return { values: { ...values, ...kept.values }, loras: (kept.loras || []).map((row) => ({ ...row })) };
+  }
+
+  const api = { MODEL_KEYS, modelPart, withModel, PROMPT, promptHeight, promptLine,HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, foreignLines, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, modelLine, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, resultsShown, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
