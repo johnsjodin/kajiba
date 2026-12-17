@@ -268,3 +268,22 @@ test('promptLine: the prompt on one line, how many styles, and the whole prompt 
   const long = Form.promptLine('word '.repeat(2000), 0);
   assert.ok(long.title.length < 700 && long.text.length < 610, 'a long prompt is cut, on the line and in the hover text');
 });
+
+// John, 2026-12-16: MOSS and Kromoss take different turbo LoRAs, in the same workflow.
+test('the LoRAs and the sampling go with the model; the rest stays the workflow\'s', () => {
+  const rows = [{ name: 'turbo-a.safetensors', on: true, weight: 1 }];
+  const kept = Form.modelPart(form().values, rows);
+  assert.deepEqual(kept, { values: { steps: '8', cfg: '1', sampler: 'euler', scheduler: 'simple' }, loras: rows });
+  rows[0].weight = 0.5;
+  assert.equal(kept.loras[0].weight, 1, 'a copy: a row changed later is not the one kept');
+
+  const now = { ...form().values, steps: '20', cfg: '4', sampler: 'dpmpp_2m', prompt: 'a cat' };
+  const other = [{ name: 'turbo-b.safetensors', on: true, weight: 0.8 }];
+  const back = Form.withModel(now, other, kept);
+  assert.deepEqual([back.values.steps, back.values.cfg, back.values.sampler, back.values.scheduler], ['8', '1', 'euler', 'simple']);
+  assert.equal(back.values.prompt, 'a cat', 'the prompt is the workflow\'s');
+  assert.equal(back.values.width, '1024', 'and the size');
+  assert.deepEqual(back.loras, [{ name: 'turbo-a.safetensors', on: true, weight: 1 }]);
+  assert.deepEqual(Form.withModel(now, other, null), { values: now, loras: other }, 'a model never used takes the form as it is');
+  assert.deepEqual(Form.withModel(now, other, { values: {}, loras: [] }).loras, [], 'one kept with no LoRAs has none');
+});
