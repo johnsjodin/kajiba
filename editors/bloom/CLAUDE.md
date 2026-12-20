@@ -66,6 +66,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   Flikraden är lika låg som en kryssrad (18 px), och Detailerns More
   visar sina rutor i stället för de första (`#gen-ad-basic`, `#gen-ad-extra`), så att gruppen aldrig blir högre än Hires fix var
   ensam. `BloomGenerate.showTab`; ett fel visar sin flik. `tests/panels.e2e.test.js` mäter båda flikarna och More.
+  **Detailern är aldrig på utan ett pass på** (John, 2026-12-20; `D.settled`, `D.switchedOn` i `detail-form.js`): ett nytt ställe
+  som ändrar passen eller krysset går genom dem, så att Generate inte kan nekas för det.
   **Hires fix** (etapp 3): `Form.request` lägger till andra passet (`hires` och `hr_*`-värden)
   när rutan är ikryssad och `Form.hiresFits` (där Refine kan göras och workflowen har en storlek); huvudprocessen gör grafen
   (`Derive.hires`). Refine ber utan (`{ hires: false }`) och läser inga Hires-rutor. Förvalen är Forges och familjens

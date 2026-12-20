@@ -44,8 +44,19 @@
     $('status').textContent = $('status').title = line.text; // one line, so a long one is cut
     $('status').classList.toggle('error', line.error);
   };
+  // A Generate that made nothing is also said above the button (John, 2026-12-20: the line at the bottom was not read; mockup B),
+  // until the next message or run, or until something is changed.
+  const refusal = $('gen-refused');
+  const unsay = () => { refusal.hidden = true; };
+  const refuse = (text) => {
+    say(text, true);
+    refusal.textContent = text;
+    refusal.hidden = false;
+  };
+  for (const type of ['input', 'change']) document.addEventListener(type, unsay, true);
   const say = (text, error) => {
-    line = { text: text || '', error: !!(text && error) };
+    unsay();
+    line ={ text: text || '', error: !!(text && error) };
     if (document.body.dataset.mode === 'generate') showLine();
     // An error goes into Bloom's error log too (Help > Error log, shared/help-menu.js); ComfyUI's own words are in its tab.
     if (line.error && window.KajibaErrorLog) window.KajibaErrorLog.report('Create: ' + line.text);
@@ -1564,7 +1575,7 @@
     if (blocked) {
       waiting = false;
       renderGo();
-      return say(blocked, true);
+      return refuse(blocked);
     }
     const { request, error, field, lora, own } = Form.request(readForm(), current);
     unmark();
@@ -1573,7 +1584,7 @@
       renderGo();
       if (field === 'own') Own.mark(own);
       else markBox(field, lora);
-      return say(error, true);
+      return refuse(error);
     }
     say('');
     remember();
@@ -1595,7 +1606,7 @@
     if (detail && detail.error) {
       renderGo();
       Detailer.mark(detail.field, detail.pass, detail.error);
-      return say(detail.error, true);
+      return refuse(detail.error);
     }
     launch(request, detail && detail.passes, detail && Form.request(readForm(), current, { hires: false }).request, waited);
   }
@@ -1608,6 +1619,7 @@
       id: null, runs: request.count, started: Date.now(), seen: null,
       detail: passes, base, held: [], detailing: false, ended: null,
     });
+    unsay();
     $('gen-progress').textContent = 'Starting';
     renderGo();
     if (!waited) Line.started(); // the picture is what there is to look at now
@@ -1617,7 +1629,7 @@
       if (mine.cancelling) await comfy.cancel(mine.id);
     } catch (err) {
       if (job === mine) job = null;
-      say(String(err && err.message), true);
+      refuse(String(err && err.message));
       renderGo();
       Own.mark(null, String(err && err.message));
     }
@@ -1696,7 +1708,7 @@
     }
     if (e.type === 'done' || e.type === 'cancelled' || e.type === 'error') {
       lastDone = Math.max(lastDone, e.id);
-      if (e.type === 'error') say(e.message, true);
+      if (e.type === 'error') refuse(e.message);
       if (job.held.length || job.detailing) {
         job.ended = e.type;
         renderGo();

@@ -71,8 +71,7 @@
     $('gen-ad-order').value = p.order;
     $('gen-ad-on').checked = settings.on;
     $('gen-ad-pass-on').checked = p.on;
-    const on = settings.passes.filter((q) => q.on);
-    $('gen-ad-out').textContent = settings.on ? (on.length ? on.map(D.label).join(', ') : 'no pass on') : '';
+    $('gen-ad-out').textContent = settings.on ? settings.passes.filter((q) => q.on).map(D.label).join(', ') : '';
     // All of it in the hover text, since the heading cuts a long list (UX review 2026-12-11, L12).
     $('gen-ad-out').title = 'What the Detailer finds, while it is on' + ($('gen-ad-out').textContent ? ': ' + $('gen-ad-out').textContent : '');
     // The boxes are greyed out while the tick is not in, as Hires fix's (John, 2026-12-10, UX review L11).
@@ -96,8 +95,20 @@
       if (key === 'words') render();
     });
   }
-  $('gen-ad-on').addEventListener('change', () => { settings.on = $('gen-ad-on').checked; keep(); unmark(); render(); });
-  $('gen-ad-pass-on').addEventListener('change', () => { shownPass().on = $('gen-ad-pass-on').checked; keep(); render(); });
+  $('gen-ad-on').addEventListener('change', () => {
+    settings = $('gen-ad-on').checked ? D.switchedOn(settings) : { ...settings, on: false };
+    keep();
+    unmark();
+    render();
+  });
+  // The last pass off takes the Detailer's tick out (D.settled); its own box is then greyed out, so the focus goes to that tick.
+  $('gen-ad-pass-on').addEventListener('change', () => {
+    shownPass().on = $('gen-ad-pass-on').checked;
+    settings = D.settled(settings);
+    keep();
+    render();
+    if (!settings.on) $('gen-ad-on').focus();
+  });
   $('gen-ad-add').addEventListener('click', () => {
     if (settings.passes.length >= D.MAX_PASSES) return;
     settings.passes.push(D.pass('', true));
@@ -111,10 +122,11 @@
     if (settings.passes.length <= 1) return;
     settings.passes.splice(settings.at, 1);
     settings.at = Math.min(settings.at, settings.passes.length - 1);
+    settings = D.settled(settings);
     keep();
     unmark();
     render();
-    $('gen-ad-remove').focus();
+    $(settings.on ? 'gen-ad-remove' : 'gen-ad-on').focus();
   });
 
   // More shows the pass's other boxes in place of the first ones, so that the group is no taller than Hires fix's (John, 2026-12-11:
@@ -130,7 +142,7 @@
   function mark(field, at, why) {
     unmark();
     if (at !== undefined && at !== settings.at) { settings.at = at; keep(); render(); }
-    const box = $(BOXES[field]) || $('gen-ad-pass-on');
+    const box = $(BOXES[field]);
     // The model is in the Settings window: the window shows it, and says why.
     if (window.KajibaSettings && window.KajibaSettings.holds(box)) {
       window.KajibaSettings.reveal(box, why);
@@ -147,7 +159,7 @@
   }
 
   // The passes Generate runs with, as numbers: { passes }, { error, field, pass } for the first box that is wrong, or null when the
-  // Detailer is not ticked. on: ticked elsewhere (From pictures has a tick of its own, src/pictures.js).
+  // Detailer is not ticked or no pass is on. on: ticked elsewhere (From pictures has a tick of its own, src/pictures.js).
   function prepare(on = settings.on) {
     if (!on) return null;
     const got = lists(), out = [];
@@ -158,8 +170,15 @@
       if (got && got.detect && !got.detect.includes(p.model)) return { error: 'Detailer pass ' + (i + 1) + ': ComfyUI has not got ' + Form.fileName(p.model, false), field: 'model', pass: i };
       out.push(c.pass);
     }
-    if (!out.length) return { error: 'The Detailer is ticked, but none of its passes is On', field: null, pass: settings.at };
-    return { passes: out };
+    return out.length ? { passes: out } : null;
+  }
+
+  // From pictures' tick (src/pictures.js): it stands only while a pass is on, and putting it in puts the pass shown on.
+  const hasPass = () => settings.passes.some((p) => p.on);
+  function needPass() {
+    settings = D.withPass(settings);
+    keep();
+    render();
   }
 
   // --- The work on a picture ------------------------------------------------------------------------------------------------
@@ -352,7 +371,7 @@
   }
 
   // jobs and redo are Spots' too (src/spots.js): a spot is made again as a part is.
-  window.BloomDetailer = { render, prepare, mark, unmark, run, keepAsMade, cancel, take, jobs, redo };
+  window.BloomDetailer = { render, prepare, mark, unmark, run, keepAsMade, cancel, take, jobs, redo, hasPass, needPass };
   if (window.KajibaSettings) window.KajibaSettings.onOpen(render); // the model list as ComfyUI last said it
   if (window.BloomGenerate) window.BloomGenerate.onChange(() => { if (lists() !== render.lists) { render.lists = lists(); render(); } });
   render();

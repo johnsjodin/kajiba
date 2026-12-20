@@ -1452,6 +1452,86 @@ const pixelsAt = (page, points) => page.evaluate(async (pts) => {
   return pts.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data]);
 }, points);
 
+// A click that made nothing was told only by the status line at the bottom, which John did not read (2026-12-20; mockup B).
+const refusal = (page) => page.evaluate(() => { const box = document.getElementById('gen-refused'); return !box || box.hidden ? null : box.textContent; });
+
+test('a Generate that is refused says why above the button, until something is changed or it is pressed again', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  assert.equal(await refusal(page), null);
+  await page.fill('#gen-steps', '0');
+  await page.click('#gen-run');
+  assert.equal(await refusal(page), 'Steps must be from 1 to 1000');
+  // Above the button, ending where it ends, inside the window.
+  assert.deepEqual(await page.evaluate(() => {
+    const box = document.getElementById('gen-refused').getBoundingClientRect(), go = document.getElementById('gen-run').getBoundingClientRect();
+    return [box.height > 0, box.bottom <= go.top, Math.abs(box.right - go.right) < 2, box.left > 0];
+  }), [true, true, true, true]);
+  await page.fill('#gen-steps', '8');
+  assert.equal(await refusal(page), null, 'gone when the box is put right');
+  // A tick is a change too, and Ctrl+Enter is a press.
+  await page.fill('#gen-steps', '0');
+  await page.keyboard.press('Control+Enter');
+  assert.equal(await refusal(page), 'Steps must be from 1 to 1000');
+  await page.evaluate(() => { document.getElementById('gen-second').open = true; });
+  await page.check('#gen-hr-on');
+  assert.equal(await refusal(page), null);
+  // Set from code, which tells nobody: the next run takes the box away.
+  await page.click('#gen-run');
+  assert.equal(await refusal(page), 'Steps must be from 1 to 1000');
+  await page.evaluate(() => { document.getElementById('gen-steps').value = '8'; });
+  await page.click('#gen-run');
+  assert.equal(await refusal(page), null);
+  assert.deepEqual(errors, []);
+});
+
+test('a run ComfyUI breaks off says why above the button', { skip }, async (t) => {
+  const { page } = await open(t, '--error');
+  await page.fill('#gen-prompt', 'a fox');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.getElementById('status').classList.contains('error'), null, { timeout: 20000 });
+  assert.equal(await refusal(page), await text(page, 'status'));
+});
+
+// The Detailer ticked with no pass On made Generate refuse every click (John, 2026-12-20: "det inte ska vara möjligt").
+test('the Detailer is never on with no pass on, however the passes are changed', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  const state = () => page.evaluate(() => [document.getElementById('gen-ad-on').checked, document.getElementById('gen-ad-pass-on').checked, document.getElementById('gen-ad-out').textContent]);
+  const focus = () => page.evaluate(() => document.activeElement.id);
+  const showDetailer = async () => {
+    await page.evaluate(() => { document.getElementById('gen-second').open = true; });
+    await page.click('#gen-tab-detail');
+  };
+  await showDetailer();
+  await page.check('#gen-ad-on');
+  await page.uncheck('#gen-ad-pass-on');
+  assert.deepEqual(await state(), [false, false, ''], 'the last pass off');
+  assert.equal(await focus(), 'gen-ad-on', 'the pass\'s On is greyed out now');
+  await page.check('#gen-ad-on');
+  assert.deepEqual(await state(), [true, true, 'face'], 'ticked again: the pass shown');
+  await page.click('#gen-ad-remove'); // face goes, and the hands are off
+  assert.deepEqual(await state(), [false, false, ''], 'the only pass that was On removed');
+  assert.equal(await focus(), 'gen-ad-on');
+
+  // Kept so from before (the state John's app was in).
+  await page.evaluate(() => localStorage.setItem('bloom-detailer', JSON.stringify({ on: true, at: 0, passes: [{ words: 'face', on: false }] })));
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
+  assert.deepEqual(await state(), [false, false, '']);
+
+  // From pictures has a tick of its own for the same passes.
+  await page.click('#gen-from-open');
+  await page.click('#gen-from-more');
+  await page.check('#gen-from-detail');
+  await page.click('#gen-from-close');
+  assert.deepEqual(await state(), [false, true, ''], 'the pass shown is On, and Create\'s Detailer still off');
+  await showDetailer();
+  await page.check('#gen-ad-on');
+  await page.uncheck('#gen-ad-pass-on');
+  await page.click('#gen-from-open');
+  assert.equal(await page.isChecked('#gen-from-detail'), false, 'no pass is On');
+  assert.deepEqual(errors, []);
+});
+
 // Etapp 4c: the Detailer, as Forge's ADetailer. The stand-in's SAM 3 finds two boxes (fake-comfy.js SHAPES first and second).
 test('the Detailer finds the parts with SAM 3, makes each again cut by its mask, and saves the picture once with ADetailer\'s keys', { skip }, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-detail-'));

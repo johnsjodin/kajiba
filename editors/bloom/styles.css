@@ -674,7 +674,12 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 .gen-style-menu .gen-pop-foot input[type="text"] { flex: 1; min-width: 0; }
 .gen-style-menu .gen-pop-foot button { flex: none; padding: 0 10px; }
 
-.gen-go { flex: none; display: flex; align-items: center; gap: 12px; }
+.gen-go { flex: none; position: relative; display: flex; align-items: center; gap: 12px; }
+/* A Generate that made nothing, said above the button (src/generate.js). It takes no clicks: what it covers still works. */
+#gen-refused { position: absolute; right: 0; bottom: calc(100% + 14px); z-index: 4; width: max-content; max-width: 640px; max-height: 120px;
+  overflow: hidden; overflow-wrap: anywhere; padding: 10px 14px; background: #2b1b1b; border: 1px solid #ff8f8f; color: #ff8f8f;
+  font-size: 14px; pointer-events: none; }
+#gen-refused[hidden] { display: none; }
 .gen-go #gen-run { width: 190px; height: 40px; font-size: 16px; font-weight: 600; }
 .gen-go label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .gen-go label[hidden] { display: none; }
