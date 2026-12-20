@@ -53,6 +53,16 @@ test('off by default, with a pass for faces and one for hands; kept settings are
   assert.equal('evil' in kept.passes[0], false);
 });
 
+test('the Detailer is never on with no pass on: the last pass off takes its tick out, and ticking it turns on the pass shown', () => {
+  const of = (on, at, ...passes) => ({ on, at, passes: passes.map((p) => D.pass('face', p)) });
+  const ons = (s) => [s.on, s.passes.map((p) => p.on)];
+  assert.deepEqual(ons(D.settled(of(true, 0, false, false))), [false, [false, false]]);
+  assert.deepEqual(ons(D.settled(of(true, 0, false, true))), [true, [false, true]]);
+  assert.deepEqual(ons(D.switchedOn(of(false, 1, false, false))), [true, [false, true]], 'the pass shown');
+  assert.deepEqual(ons(D.switchedOn(of(false, 0, false, true))), [true, [false, true]], 'a pass is on: none is changed');
+  assert.deepEqual(ons(D.clean(of(true, 0, false, false))), [false, [false, false]], 'kept from before, or from a picture');
+});
+
 test('every pass uses one SAM 3 model: the first a pass has, else ComfyUI\'s first, else none', () => {
   const passes = (...models) => models.map((model) => ({ ...D.pass('face', true), model }));
   assert.equal(D.oneModel(passes('', 'sam3.safetensors', 'sam3.1.safetensors'), 'sam3.1.safetensors'), 'sam3.safetensors', 'kept from before Settings, each its own: the first that has one');

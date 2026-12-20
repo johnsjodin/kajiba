@@ -310,7 +310,7 @@
     }
     $('gen-from-hires').checked = t.hires;
     $('gen-from-hires').disabled = !c || !Form.hiresFits(c.d);
-    $('gen-from-detail').checked = t.detail;
+    $('gen-from-detail').checked = t.detail && !!window.BloomDetailer && window.BloomDetailer.hasPass();
 
     put($('gen-from-prompt'), t.prompt);
     put($('gen-from-negative'), t.negative);
@@ -456,7 +456,14 @@
       keep();
     });
   }
-  for (const key of ['loras', 'hires', 'detail']) $('gen-from-' + key).addEventListener('change', () => { shown()[key] = $('gen-from-' + key).checked; keep(); render(); });
+  for (const key of ['loras', 'hires', 'detail']) {
+    $('gen-from-' + key).addEventListener('change', () => {
+      shown()[key] = $('gen-from-' + key).checked;
+      if (key === 'detail' && shown()[key] && window.BloomDetailer) window.BloomDetailer.needPass();
+      keep();
+      render();
+    });
+  }
   for (const key of ['prompt', 'negative']) $('gen-from-' + key).addEventListener('input', () => { shown()[key] = $('gen-from-' + key).value; keep(); renderAlong(); });
   units.forEach((_, i) => {
     cn('on', i).addEventListener('change', () => { control[i].on = cn('on', i).checked; keep(); render(); });

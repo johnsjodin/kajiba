@@ -31,6 +31,14 @@
   // Off, with a pass for faces and one for hands (ADetailer has face first, the second pass empty).
   const defaults = () => ({ on: false, at: 0, passes: [pass('face', true), pass('hand', false)] });
 
+  // The Detailer is never on with no pass on (John, 2026-12-20: Generate refused that, so it should not be possible to set).
+  const anyOn = (passes) => passes.some((p) => p.on);
+  // After a pass was unticked or removed: with none left on, the Detailer is off.
+  const settled = (s) => (s.on && !anyOn(s.passes) ? { ...s, on: false } : s);
+  // With no pass on, the one shown is put on: for the Detailer's ticks, Create's and From pictures'.
+  const withPass = (s) => (anyOn(s.passes) ? s : { ...s, passes: s.passes.map((p, i) => (i === s.at ? { ...p, on: true } : p)) });
+  const switchedOn = (s) => ({ ...withPass(s), on: true });
+
   // Settings kept from before, made usable whatever they hold.
   function clean(kept) {
     const d = defaults();
@@ -44,7 +52,7 @@
       return out;
     });
     const at = Number.isInteger(kept.at) && kept.at >= 0 && kept.at < passes.length ? kept.at : 0;
-    return { on: kept.on === true, at, passes };
+    return settled({ on: kept.on === true, at, passes });
   }
 
   // The one SAM 3 model every pass uses (it is chosen in Settings, docs/settings.md): the first a pass has, else `first`, ComfyUI's
@@ -209,7 +217,7 @@
   // words froze the page at every start; security review 2026-12-11).
   const label = (p) => String(p.words).split(',')[0].replace(/:\s*\d+\s*$/, '').trim() || 'new';
 
-  const api = { MAX_PASSES, MOST_FOUND, NUMBERS, ORDERS, pass, defaults, clean, oneModel, number, check, samWords, measure, pack, unpack, choose, grow, growWithin, greyToAlpha, record, label };
+  const api = { MAX_PASSES, MOST_FOUND, NUMBERS, ORDERS, pass, defaults, settled, withPass, switchedOn, clean, oneModel, number, check, samWords, measure, pack, unpack, choose, grow, growWithin, greyToAlpha, record, label };
   root.BloomDetailForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

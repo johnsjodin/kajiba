@@ -1452,6 +1452,46 @@ const pixelsAt = (page, points) => page.evaluate(async (pts) => {
   return pts.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data]);
 }, points);
 
+// The Detailer ticked with no pass On made Generate refuse every click (John, 2026-12-20: "det inte ska vara möjligt").
+test('the Detailer is never on with no pass on, however the passes are changed', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  const state = () => page.evaluate(() => [document.getElementById('gen-ad-on').checked, document.getElementById('gen-ad-pass-on').checked, document.getElementById('gen-ad-out').textContent]);
+  const focus = () => page.evaluate(() => document.activeElement.id);
+  const showDetailer = async () => {
+    await page.evaluate(() => { document.getElementById('gen-second').open = true; });
+    await page.click('#gen-tab-detail');
+  };
+  await showDetailer();
+  await page.check('#gen-ad-on');
+  await page.uncheck('#gen-ad-pass-on');
+  assert.deepEqual(await state(), [false, false, ''], 'the last pass off');
+  assert.equal(await focus(), 'gen-ad-on', 'the pass\'s On is greyed out now');
+  await page.check('#gen-ad-on');
+  assert.deepEqual(await state(), [true, true, 'face'], 'ticked again: the pass shown');
+  await page.click('#gen-ad-remove'); // face goes, and the hands are off
+  assert.deepEqual(await state(), [false, false, ''], 'the only pass that was On removed');
+  assert.equal(await focus(), 'gen-ad-on');
+
+  // Kept so from before (the state John's app was in).
+  await page.evaluate(() => localStorage.setItem('bloom-detailer', JSON.stringify({ on: true, at: 0, passes: [{ words: 'face', on: false }] })));
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
+  assert.deepEqual(await state(), [false, false, '']);
+
+  // From pictures has a tick of its own for the same passes.
+  await page.click('#gen-from-open');
+  await page.click('#gen-from-more');
+  await page.check('#gen-from-detail');
+  await page.click('#gen-from-close');
+  assert.deepEqual(await state(), [false, true, ''], 'the pass shown is On, and Create\'s Detailer still off');
+  await showDetailer();
+  await page.check('#gen-ad-on');
+  await page.uncheck('#gen-ad-pass-on');
+  await page.click('#gen-from-open');
+  assert.equal(await page.isChecked('#gen-from-detail'), false, 'no pass is On');
+  assert.deepEqual(errors, []);
+});
+
 // Etapp 4c: the Detailer, as Forge's ADetailer. The stand-in's SAM 3 finds two boxes (fake-comfy.js SHAPES first and second).
 test('the Detailer finds the parts with SAM 3, makes each again cut by its mask, and saves the picture once with ADetailer\'s keys', { skip }, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-detail-'));
